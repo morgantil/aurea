@@ -9,8 +9,8 @@
 
 | Campo | Valor |
 |---|---|
-| Fase | **0 — preparación** (nada construido todavía) |
-| Repositorio de código | no creado |
+| Fase | **0 — repositorio creado**, sin código todavía |
+| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`) |
 | Entorno local | no configurado |
 | Último hito | ninguno |
 
@@ -37,9 +37,7 @@
 
 ## Bloqueos
 
-| Bloqueo | Impacto | Quién lo destraba |
-|---|---|---|
-| No existe el repo de código | no se puede empezar el paso 0.1 | quien lo cree |
+Ninguno. El repositorio existe y el primer commit está publicado.
 
 ## Riesgos asumidos
 
@@ -51,10 +49,11 @@ aparecen, se sepa que fueron una elección y no un olvido.
 | Propiedad intelectual del código sin definir | se avanza sin contrato de titularidad; si el cliente reclama autoría, el conflicto es más caro de resolver | antes de vender a un segundo cliente |
 | Validación legal pendiente (6 puntos en `cumplimiento.md`) | se construye con datos ficticios y adaptadores simulados; no se opera con datos reales hasta validar | antes del primer cliente real |
 | Manual de arquitectura sin revisión de Pablo | se toma como propuesta vigente y se corrige sobre la marcha con ADR | en la primera revisión técnica conjunta |
+| Rama `main` sin protección | repos privados requieren GitHub Pro para proteger ramas; se compensa con PR y disciplina | al sumar a Pablo como colaborador |
 
 ## Próximos pasos
 
-1. **Crear el repositorio de código** y ejecutar el paso 0.1 del flujo.
+1. **Ejecutar el paso 0.1 del flujo**: monorepo, herramientas, CI y servicios locales.
 2. Escribir las historias del primer hito (H0) a partir de los requisitos de `PLT`, `IAM`, `ORG` y
    `AUD`.
 3. Construir H0 hasta tener un negocio creado con sucursales, usuarios y auditoría.
