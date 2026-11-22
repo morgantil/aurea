@@ -1,0 +1,53 @@
+name: aurea
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aurea}
+      POSTGRES_USER: ${POSTGRES_USER:-aurea_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_migrator_cambiar}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aurea_migrator} -d ${POSTGRES_DB:-aurea}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-dev_minio}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-dev_minio_cambiar}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      sleep 5;
+      mc alias set local http://minio:9000 ${S3_ACCESS_KEY:-dev_minio} ${S3_SECRET_KEY:-dev_minio_cambiar};
+      mc mb --ignore-existing local/${S3_BUCKET:-aurea-files};
+      exit 0;
+      "
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  pgdata:
+  miniodata:

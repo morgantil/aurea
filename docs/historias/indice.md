@@ -4,33 +4,33 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 
 ## Estado
 
-| ID | Título | Módulo | Prioridad | Estado |
-|---|---|---|---|---|
-| HU-001 | Alta rápida de paciente | CLI | Must | borrador |
-| HU-002 | Turno con varios recursos | AGE | Must | borrador |
-| HU-003 | Presupuesto con descuento y conversión | VTA | Must | borrador |
-| HU-004 | Cierre de caja con arqueo | FIN | Must | borrador |
+| ID     | Título                                 | Módulo | Prioridad | Estado   |
+| ------ | -------------------------------------- | ------ | --------- | -------- |
+| HU-001 | Alta rápida de paciente                | CLI    | Must      | borrador |
+| HU-002 | Turno con varios recursos              | AGE    | Must      | borrador |
+| HU-003 | Presupuesto con descuento y conversión | VTA    | Must      | borrador |
+| HU-004 | Cierre de caja con arqueo              | FIN    | Must      | borrador |
 
 ## Épicas identificadas (sin desglosar todavía)
 
-| Épica | Historias estimadas | Fase |
-|---|---|---|
-| Fundación de plataforma | 6 | F0 |
-| Identidad y permisos | 5 | F0 |
-| Organización y sucursales | 4 | F0 |
-| Clientes | 6 | F1 |
-| Catálogo y precios | 4 | F1 |
-| Agenda y turnos | 8 | F1 |
-| Registros y fichas | 5 | F1 |
-| Ventas y presupuestos | 6 | F2 |
-| Planes y sesiones | 4 | F2 |
-| Finanzas y caja | 8 | F2 |
-| Cobros y fiscal | 5 | F3 |
-| Portal del cliente | 4 | F3 |
-| Retención y CRM | 5 | F4 |
-| Copiloto | 3 | F4 |
-| Inventario y personal | 5 | F5 |
-| Reportes y API | 6 | F5 |
+| Épica                     | Historias estimadas | Fase |
+| ------------------------- | ------------------- | ---- |
+| Fundación de plataforma   | 6                   | F0   |
+| Identidad y permisos      | 5                   | F0   |
+| Organización y sucursales | 4                   | F0   |
+| Clientes                  | 6                   | F1   |
+| Catálogo y precios        | 4                   | F1   |
+| Agenda y turnos           | 8                   | F1   |
+| Registros y fichas        | 5                   | F1   |
+| Ventas y presupuestos     | 6                   | F2   |
+| Planes y sesiones         | 4                   | F2   |
+| Finanzas y caja           | 8                   | F2   |
+| Cobros y fiscal           | 5                   | F3   |
+| Portal del cliente        | 4                   | F3   |
+| Retención y CRM           | 5                   | F4   |
+| Copiloto                  | 3                   | F4   |
+| Inventario y personal     | 5                   | F5   |
+| Reportes y API            | 6                   | F5   |
 
 ## Convención
 

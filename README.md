@@ -45,10 +45,10 @@ Resumen; el detalle está en `AGENTS.md`.
 
 Los tres documentos que definen el producto viven en `docs/source/`:
 
-| Documento | Define |
-|---|---|
-| Análisis funcional v1.0 | qué hace el sistema (243 requisitos con ID) |
-| Manual de arquitectura v1.0 | cómo se construye |
-| Modelo UX/UI v1.0 | cómo se ve y se navega |
+| Documento                   | Define                                      |
+| --------------------------- | ------------------------------------------- |
+| Análisis funcional v1.0     | qué hace el sistema (243 requisitos con ID) |
+| Manual de arquitectura v1.0 | cómo se construye                           |
+| Modelo UX/UI v1.0           | cómo se ve y se navega                      |
 
 El flujo de codificación (49 pasos) es la guía de ejecución y vive junto a ellos.

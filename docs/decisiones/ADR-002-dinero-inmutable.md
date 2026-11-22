@@ -12,11 +12,11 @@ defender frente a un contador.
 
 ## Alternativas evaluadas
 
-| Alternativa | Por qué se descartó |
-|---|---|
-| Un campo `pagado` por venta | no permite pagos parciales, ni saldo a favor, ni devoluciones, ni auditoría |
-| Un registro de pagos sin asientos | no garantiza que los totales cierren; los errores se descubren tarde |
-| Editar movimientos para corregir | destruye la trazabilidad y hace imposible auditar |
+| Alternativa                                      | Por qué se descartó                                                              |
+| ------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Un campo `pagado` por venta                      | no permite pagos parciales, ni saldo a favor, ni devoluciones, ni auditoría      |
+| Un registro de pagos sin asientos                | no garantiza que los totales cierren; los errores se descubren tarde             |
+| Editar movimientos para corregir                 | destruye la trazabilidad y hace imposible auditar                                |
 | **Libro mayor de partida doble, solo inserción** | cada hecho económico tiene dos lados que deben balancear, y el pasado no se toca |
 
 ## Decisión

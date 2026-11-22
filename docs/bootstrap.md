@@ -70,14 +70,14 @@ para verificar que el circuito completo funciona desde el inicio.
 
 ## Orden de los primeros hitos
 
-| Hito | Qué deja funcionando | Requisitos que cubre |
-|---|---|---|
-| H0 | monorepo, base con aislamiento, identidad, auditoría, instalador | `PLT`, `IAM`, `ORG`, `AUD` |
-| H1 | una sucursal operable: pacientes, catálogo, agenda | `CLI`, `CAT`, `AGE` |
-| H2 | **cerrar la caja sin planillas** — primer punto vendible | `VTA`, `PLN`, `FIN` |
-| H3 | cobros online, fiscal, consentimientos, portal | `COB`, `REG`, `DOC`, `POR` |
-| H4 | rentabilidad, segmentos, automatizaciones, copiloto | `RET`, `CMS`, `COM`, `REP`, `CPL` |
-| H5 | inventario, personal ampliado, API, app móvil | `INV`, `RRH`, `INT` |
+| Hito | Qué deja funcionando                                             | Requisitos que cubre              |
+| ---- | ---------------------------------------------------------------- | --------------------------------- |
+| H0   | monorepo, base con aislamiento, identidad, auditoría, instalador | `PLT`, `IAM`, `ORG`, `AUD`        |
+| H1   | una sucursal operable: pacientes, catálogo, agenda               | `CLI`, `CAT`, `AGE`               |
+| H2   | **cerrar la caja sin planillas** — primer punto vendible         | `VTA`, `PLN`, `FIN`               |
+| H3   | cobros online, fiscal, consentimientos, portal                   | `COB`, `REG`, `DOC`, `POR`        |
+| H4   | rentabilidad, segmentos, automatizaciones, copiloto              | `RET`, `CMS`, `COM`, `REP`, `CPL` |
+| H5   | inventario, personal ampliado, API, app móvil                    | `INV`, `RRH`, `INT`               |
 
 **Decisión comercial importante**: H2 es el primer momento en que se puede cobrar por el producto.
 No esperar a H5 para salir a vender.

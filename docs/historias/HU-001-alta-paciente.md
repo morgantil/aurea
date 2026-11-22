@@ -2,15 +2,15 @@
 
 ## Identificación
 
-| Campo | Valor |
-|---|---|
-| ID | `HU-001` |
-| Título | Alta rápida de paciente |
-| Estado | `borrador` |
-| Prioridad | Must |
-| Dueño | — |
-| Rama | `hu/001-alta-paciente` |
-| Estimación | 2 días |
+| Campo      | Valor                   |
+| ---------- | ----------------------- |
+| ID         | `HU-001`                |
+| Título     | Alta rápida de paciente |
+| Estado     | `borrador`              |
+| Prioridad  | Must                    |
+| Dueño      | —                       |
+| Rama       | `hu/001-alta-paciente`  |
+| Estimación | 2 días                  |
 
 ## La historia
 
@@ -27,49 +27,55 @@ sistema arranca con datos sucios.
 
 ## Requisitos que satisface
 
-- `CLI-01` — Alta de cliente/persona *(pendiente de numeración definitiva)*
+- `CLI-01` — Alta de cliente/persona _(pendiente de numeración definitiva)_
 - `CLI-03` — Detección de duplicados
 - `RT-01` — Aislamiento por negocio
 - `RT-08` — Auditoría
 
 ## Permisos involucrados
 
-| Acción | Permiso | Alcance |
-|---|---|---|
-| Crear paciente | `crm.party.create` | sucursal del usuario |
-| Buscar paciente | `crm.party.read` | cartera y sucursal |
-| Ver duplicados | `crm.party.read` | sucursal |
+| Acción          | Permiso            | Alcance              |
+| --------------- | ------------------ | -------------------- |
+| Crear paciente  | `crm.party.create` | sucursal del usuario |
+| Buscar paciente | `crm.party.read`   | cartera y sucursal   |
+| Ver duplicados  | `crm.party.read`   | sucursal             |
 
 ## Criterios de aceptación
 
 **CA-01 · Alta mínima**
+
 - **Dado** un usuario con permiso de alta en su sucursal
 - **Cuando** completa nombre, apellido y un teléfono, y confirma
 - **Entonces** el paciente queda creado, visible en el listado y asociado a esa sucursal, en menos
   de 30 segundos desde el inicio de la carga
 
 **CA-02 · Datos obligatorios**
+
 - **Dado** el formulario de alta
 - **Cuando** se intenta guardar sin nombre o sin apellido
 - **Entonces** se rechaza con un mensaje que indica el campo que falta, sin perder lo ya cargado
 
 **CA-03 · Documento duplicado**
+
 - **Dado** que ya existe un paciente con el documento ingresado
 - **Cuando** se intenta guardar
 - **Entonces** el sistema **no bloquea**: muestra las coincidencias con nombre y último turno, y
   permite continuar dejando constancia de que se revisó
 
 **CA-04 · Aislamiento**
+
 - **Dado** un usuario del negocio A
 - **Cuando** intenta leer o modificar un paciente del negocio B por cualquier vía
 - **Entonces** la operación falla y no se revela la existencia del registro
 
 **CA-05 · Auditoría**
+
 - **Dado** un alta exitosa
 - **Cuando** se consulta la auditoría de esa entidad
 - **Entonces** figura quién la creó, cuándo y con qué valores iniciales
 
 **CA-06 · Búsqueda inmediata**
+
 - **Dado** un paciente recién creado
 - **Cuando** se busca por apellido o documento
 - **Entonces** aparece en los resultados en la primera página

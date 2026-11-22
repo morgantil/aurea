@@ -11,12 +11,12 @@ producto: una fuga cruzada no es un bug, es el final del negocio.
 
 ## Alternativas evaluadas
 
-| Alternativa | Por qué se descartó |
-|---|---|
-| Una base por negocio | 1.000 bases significan 1.000 migraciones, respaldos y monitoreos. Inmanejable con equipo chico |
-| Un esquema por negocio | mejor que una base por negocio, pero escala mal y complica las migraciones |
-| Base compartida con filtro en el código | un `WHERE` olvidado expone datos de otra clínica. Es el error que se comete una vez y no se repite porque ya no hay empresa |
-| **Base compartida con `tenant_id` + RLS** | el motor aplica el filtro aunque el código lo olvide |
+| Alternativa                               | Por qué se descartó                                                                                                         |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Una base por negocio                      | 1.000 bases significan 1.000 migraciones, respaldos y monitoreos. Inmanejable con equipo chico                              |
+| Un esquema por negocio                    | mejor que una base por negocio, pero escala mal y complica las migraciones                                                  |
+| Base compartida con filtro en el código   | un `WHERE` olvidado expone datos de otra clínica. Es el error que se comete una vez y no se repite porque ya no hay empresa |
+| **Base compartida con `tenant_id` + RLS** | el motor aplica el filtro aunque el código lo olvide                                                                        |
 
 ## Decisión
 

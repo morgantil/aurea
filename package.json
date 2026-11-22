@@ -1,0 +1,39 @@
+{
+  "name": "aurea",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "check:boundaries": "depcruise --config .dependency-cruiser.cjs packages apps",
+    "check:rls": "node tools/check-rls.mjs",
+    "check:authz": "node tools/check-authz.mjs",
+    "verify": "pnpm lint && pnpm typecheck && pnpm check:boundaries && pnpm test && pnpm check:rls && pnpm check:authz",
+    "infra:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose --env-file .env -f infra/docker-compose.yml down",
+    "infra:reset": "docker compose --env-file .env -f infra/docker-compose.yml down -v",
+    "dev": "turbo run dev --parallel",
+    "gen:module": "node tools/gen-module.mjs",
+    "db:migrate": "node -e \"console.log('pendiente: paso 0.4')\"",
+    "db:seed": "node -e \"console.log('pendiente: paso 0.12')\"",
+    "db:reset": "node -e \"console.log('pendiente: paso 0.4')\"",
+    "test:isolation": "node -e \"console.log('pendiente: paso 0.4')\"",
+    "e2e": "node -e \"console.log('pendiente: paso 1.11')\""
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@types/node": "26.6.6",
+    "dependency-cruiser": "18.8.0",
+    "turbo": "2.11.13",
+    "typescript": "^6.0.3",
+    "vitest": "5.1.1"
+  },
+  "type": "module"
+}

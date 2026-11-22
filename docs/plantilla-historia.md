@@ -5,15 +5,15 @@
 
 ## Identificación
 
-| Campo | Valor |
-|---|---|
-| ID | `HU-000` |
-| Título | |
-| Estado | `borrador` · `lista` · `en curso` · `en revisión` · `terminada` |
-| Prioridad | `Must` · `Should` · `Could` |
-| Dueño | |
-| Rama | `hu/000-slug` |
-| Estimación | días |
+| Campo      | Valor                                                           |
+| ---------- | --------------------------------------------------------------- |
+| ID         | `HU-000`                                                        |
+| Título     |                                                                 |
+| Estado     | `borrador` · `lista` · `en curso` · `en revisión` · `terminada` |
+| Prioridad  | `Must` · `Should` · `Could`                                     |
+| Dueño      |                                                                 |
+| Rama       | `hu/000-slug`                                                   |
+| Estimación | días                                                            |
 
 ## La historia
 
@@ -34,19 +34,21 @@ IDs del análisis funcional. Si el requisito todavía no está escrito, se indic
 ## Permisos involucrados
 
 | Acción | Permiso | Alcance |
-|---|---|---|
-| | | |
+| ------ | ------- | ------- |
+|        |         |         |
 
 ## Criterios de aceptación
 
 Numerados, en formato **Dado / Cuando / Entonces**. Cada uno es una prueba automatizada.
 
 **CA-01**
+
 - **Dado** …
 - **Cuando** …
 - **Entonces** …
 
 **CA-02**
+
 - **Dado** …
 - **Cuando** …
 - **Entonces** …

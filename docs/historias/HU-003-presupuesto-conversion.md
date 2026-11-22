@@ -2,15 +2,15 @@
 
 ## Identificación
 
-| Campo | Valor |
-|---|---|
-| ID | `HU-003` |
-| Título | Presupuesto con descuento y conversión a venta |
-| Estado | `borrador` |
-| Prioridad | Must |
-| Dueño | — |
-| Rama | `hu/003-presupuesto-conversion` |
-| Estimación | 3 días |
+| Campo      | Valor                                          |
+| ---------- | ---------------------------------------------- |
+| ID         | `HU-003`                                       |
+| Título     | Presupuesto con descuento y conversión a venta |
+| Estado     | `borrador`                                     |
+| Prioridad  | Must                                           |
+| Dueño      | —                                              |
+| Rama       | `hu/003-presupuesto-conversion`                |
+| Estimación | 3 días                                         |
 
 ## La historia
 
@@ -26,63 +26,71 @@ coincide con la suma de los tratamientos, la caja no cierra y nadie confía en e
 
 ## Requisitos que satisface
 
-- `VTA-01` a `VTA-05` — Presupuesto, líneas, descuento, conversión *(pendientes de numeración)*
+- `VTA-01` a `VTA-05` — Presupuesto, líneas, descuento, conversión _(pendientes de numeración)_
 - `RT-03` — Dinero exacto y prorrateo
 - `RT-05` — Precios versionados
 - `RT-06` — Idempotencia
 
 ## Permisos involucrados
 
-| Acción | Permiso | Alcance |
-|---|---|---|
-| Crear presupuesto | `sales.quote.create` | cartera |
-| Descuento dentro del tope | `sales.discount.apply` | cartera |
-| Descuento sobre el tope | `sales.discount.override` | sucursal |
-| Convertir a venta | `sales.quote.convert` | cartera |
-| Desconvertir | `sales.quote.reverse` | sucursal |
+| Acción                    | Permiso                   | Alcance  |
+| ------------------------- | ------------------------- | -------- |
+| Crear presupuesto         | `sales.quote.create`      | cartera  |
+| Descuento dentro del tope | `sales.discount.apply`    | cartera  |
+| Descuento sobre el tope   | `sales.discount.override` | sucursal |
+| Convertir a venta         | `sales.quote.convert`     | cartera  |
+| Desconvertir              | `sales.quote.reverse`     | sucursal |
 
 ## Criterios de aceptación
 
 **CA-01 · Totales**
+
 - **Dado** un presupuesto con varias líneas
 - **Cuando** se agrega o quita una línea
 - **Entonces** el subtotal y el total se recalculan y coinciden con la suma de las líneas
 
 **CA-02 · Descuento con concepto**
+
 - **Dado** un presupuesto en edición
 - **Cuando** se aplica un descuento
 - **Entonces** queda como **línea negativa** con concepto y motivo, y sin motivo no se permite
   guardar
 
 **CA-03 · Tope de descuento**
+
 - **Dado** una asesora con tope del 10 %
 - **Cuando** intenta aplicar 15 %
 - **Entonces** el presupuesto queda en estado pendiente de autorización y no se puede convertir
   hasta que alguien con permiso lo apruebe
 
 **CA-04 · Prorrateo exacto**
+
 - **Dado** un presupuesto con descuento
 - **Cuando** se convierte a venta
 - **Entonces** cada tratamiento generado recibe una parte proporcional y **la suma de las partes es
   exactamente el total**, sin diferencias de centavos
 
 **CA-05 · Precio congelado**
+
 - **Dado** un presupuesto convertido
 - **Cuando** se modifica el precio del servicio en el catálogo
 - **Entonces** la venta y sus tratamientos mantienen el precio original
 
 **CA-06 · Cargo en cuenta corriente**
+
 - **Dado** una conversión exitosa
 - **Cuando** termina la operación
 - **Entonces** existe el cargo correspondiente en la cuenta del paciente, con el mismo total
 
 **CA-07 · Desconversión**
+
 - **Dado** una venta convertida sin pagos
 - **Cuando** un usuario con permiso la deshace indicando motivo
 - **Entonces** se generan los asientos de reversa, el saldo vuelve a cero y la venta queda anulada
   con su historial intacto
 
 **CA-08 · Idempotencia**
+
 - **Dado** un reintento de la conversión con la misma clave
 - **Cuando** falla la red y el cliente repite la operación
 - **Entonces** no se generan dos ventas ni dos cargos

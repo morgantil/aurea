@@ -2,15 +2,15 @@
 
 ## Identificación
 
-| Campo | Valor |
-|---|---|
-| ID | `HU-004` |
-| Título | Cierre de caja con arqueo y diferencias |
-| Estado | `borrador` |
-| Prioridad | Must |
-| Dueño | — |
-| Rama | `hu/004-cierre-caja` |
-| Estimación | 3 días |
+| Campo      | Valor                                   |
+| ---------- | --------------------------------------- |
+| ID         | `HU-004`                                |
+| Título     | Cierre de caja con arqueo y diferencias |
+| Estado     | `borrador`                              |
+| Prioridad  | Must                                    |
+| Dueño      | —                                       |
+| Rama       | `hu/004-cierre-caja`                    |
+| Estimación | 3 días                                  |
 
 ## La historia
 
@@ -26,50 +26,56 @@ esperando.
 
 ## Requisitos que satisface
 
-- `FIN-08` a `FIN-12` — Caja, apertura, cierre, arqueo *(pendientes de numeración)*
+- `FIN-08` a `FIN-12` — Caja, apertura, cierre, arqueo _(pendientes de numeración)_
 - `RT-04` — Inmutabilidad de lo económico
 - `RT-08` — Auditoría
 
 ## Permisos involucrados
 
-| Acción | Permiso | Alcance |
-|---|---|---|
-| Abrir caja | `finance.cash.open` | sucursal |
+| Acción          | Permiso                  | Alcance  |
+| --------------- | ------------------------ | -------- |
+| Abrir caja      | `finance.cash.open`      | sucursal |
 | Registrar cobro | `finance.payment.create` | sucursal |
-| Cerrar caja | `finance.cash.close` | sucursal |
-| Reabrir caja | `finance.cash.reopen` | negocio |
+| Cerrar caja     | `finance.cash.close`     | sucursal |
+| Reabrir caja    | `finance.cash.reopen`    | negocio  |
 
 ## Criterios de aceptación
 
 **CA-01 · Resumen por medio de pago**
+
 - **Dado** un turno de caja con cobros registrados
 - **Cuando** se abre la pantalla de cierre
 - **Entonces** se muestra el total por cada medio de pago y el total general
 
 **CA-02 · Arqueo y diferencia**
+
 - **Dado** la pantalla de cierre
 - **Cuando** se ingresa el efectivo contado
 - **Entonces** el sistema calcula la diferencia contra lo esperado, la muestra con signo y **no
   permite cerrar sin confirmarla explícitamente**
 
 **CA-03 · Cierre inmutable**
+
 - **Dado** un cierre confirmado
 - **Cuando** se intenta modificarlo
 - **Entonces** la operación se rechaza; cualquier corrección se hace con un movimiento de ajuste
   posterior, auditado
 
 **CA-04 · Caja cerrada no acepta cobros**
+
 - **Dado** un turno de caja cerrado
 - **Cuando** se intenta registrar un cobro con fecha de ese turno
 - **Entonces** se rechaza e indica que la caja está cerrada, ofreciendo reabrir si hay permiso
 
 **CA-05 · Reapertura controlada**
+
 - **Dado** un usuario con permiso de reapertura
 - **Cuando** reabre una caja cerrada indicando motivo
 - **Entonces** la caja vuelve a estado abierto, el cierre anterior se conserva y ambos hechos quedan
   auditados
 
 **CA-06 · Trazabilidad**
+
 - **Dado** un cierre realizado
 - **Cuando** se consulta la auditoría
 - **Entonces** figuran el usuario, la fecha y hora, el total esperado, el contado y la diferencia

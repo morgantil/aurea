@@ -13,12 +13,12 @@ recuperarla. Un dueño que vio un número mal no vuelve a usar la función.
 
 ## Alternativas evaluadas
 
-| Alternativa | Por qué se descartó |
-|---|---|
-| El modelo genera SQL sobre la base | alucina columnas, ignora el aislamiento y no hay forma de auditar el resultado |
-| El modelo calcula sobre datos que se le pasan | costoso en contexto, no escala y sigue siendo un cálculo no reproducible |
-| Un reporte fijo por pregunta frecuente | no es conversacional; termina siendo un menú |
-| **El modelo elige herramientas de un catálogo y el sistema ejecuta** | la cifra la produce el mismo código que alimenta el reporte |
+| Alternativa                                                          | Por qué se descartó                                                            |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| El modelo genera SQL sobre la base                                   | alucina columnas, ignora el aislamiento y no hay forma de auditar el resultado |
+| El modelo calcula sobre datos que se le pasan                        | costoso en contexto, no escala y sigue siendo un cálculo no reproducible       |
+| Un reporte fijo por pregunta frecuente                               | no es conversacional; termina siendo un menú                                   |
+| **El modelo elige herramientas de un catálogo y el sistema ejecuta** | la cifra la produce el mismo código que alimenta el reporte                    |
 
 ## Decisión
 

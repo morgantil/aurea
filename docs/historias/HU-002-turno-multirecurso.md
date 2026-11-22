@@ -2,15 +2,15 @@
 
 ## Identificación
 
-| Campo | Valor |
-|---|---|
-| ID | `HU-002` |
-| Título | Turno que reserva varios recursos a la vez |
-| Estado | `borrador` |
-| Prioridad | Must |
-| Dueño | — |
-| Rama | `hu/002-turno-multirecurso` |
-| Estimación | 3 días |
+| Campo      | Valor                                      |
+| ---------- | ------------------------------------------ |
+| ID         | `HU-002`                                   |
+| Título     | Turno que reserva varios recursos a la vez |
+| Estado     | `borrador`                                 |
+| Prioridad  | Must                                       |
+| Dueño      | —                                          |
+| Rama       | `hu/002-turno-multirecurso`                |
+| Estimación | 3 días                                     |
 
 ## La historia
 
@@ -27,48 +27,54 @@ descubre en el pasillo.
 
 ## Requisitos que satisface
 
-- `AGE-04` — Reserva atómica de varios recursos *(pendiente de numeración)*
+- `AGE-04` — Reserva atómica de varios recursos _(pendiente de numeración)_
 - `AGE-05` — Exclusión de superposición
 - `ORG-04` — Zona horaria por sucursal
 - `RT-07` — Eventos de dominio
 
 ## Permisos involucrados
 
-| Acción | Permiso | Alcance |
-|---|---|---|
-| Crear turno | `scheduling.appointment.create` | sucursal |
-| Reasignar turno | `scheduling.appointment.update` | sucursal |
-| Agenda fuera de horario | `scheduling.overbook` | sucursal |
+| Acción                  | Permiso                         | Alcance  |
+| ----------------------- | ------------------------------- | -------- |
+| Crear turno             | `scheduling.appointment.create` | sucursal |
+| Reasignar turno         | `scheduling.appointment.update` | sucursal |
+| Agenda fuera de horario | `scheduling.overbook`           | sucursal |
 
 ## Criterios de aceptación
 
 **CA-01 · Reserva atómica**
+
 - **Dado** un turno que requiere profesional, equipo y consultorio
 - **Cuando** alguno de los tres no está disponible
 - **Entonces** no se reserva **ninguno** y el turno no se crea
 
 **CA-02 · Conflicto explicado**
+
 - **Dado** que el equipo ya está ocupado en ese horario
 - **Cuando** se intenta confirmar
 - **Entonces** se rechaza indicando **cuál** recurso está en conflicto, con quién y en qué horario,
   y se sugieren dos horarios alternativos
 
 **CA-03 · No superposición por recurso**
+
 - **Dado** dos turnos que comparten un recurso
 - **Cuando** se intenta guardar el segundo con horarios superpuestos
 - **Entonces** la base rechaza la operación, aunque la validación de la aplicación haya fallado
 
 **CA-04 · Fuera de horario**
+
 - **Dado** un usuario sin permiso de sobrecupo
 - **Cuando** intenta agendar fuera del horario de la sucursal
 - **Entonces** se rechaza con el horario de atención como referencia
 
 **CA-05 · Zona horaria**
+
 - **Dado** dos sucursales en zonas horarias distintas
 - **Cuando** se agenda a la misma hora local en cada una
 - **Entonces** cada turno se muestra en su hora local correcta, incluido el cambio estacional
 
 **CA-06 · Concurrencia**
+
 - **Dado** dos recepcionistas que confirman el mismo recurso y horario al mismo tiempo
 - **Cuando** ambas operaciones llegan juntas
 - **Entonces** una prospera y la otra recibe el conflicto; nunca quedan dos turnos superpuestos
