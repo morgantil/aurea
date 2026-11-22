@@ -20,12 +20,12 @@ paso 0.1.
 
 ## Alternativas evaluadas
 
-| Alternativa | Resultado |
-|---|---|
-| Registrarse en MinIO y usar credenciales | obliga a cada desarrollador a tener cuenta; rompe "funciona en una máquina limpia" |
-| `dxflrs/garage` | S3 compatible y liviano, pero sin consola de administración y con API de gestión distinta |
-| `chrislusf/seaweedfs` | funciona, pero es otro producto: cambia la operación y la documentación |
-| **`pgsty/minio` + `pgsty/mc`** | fork mantenido de MinIO: misma imagen, mismas variables, misma consola, misma API S3 |
+| Alternativa                              | Resultado                                                                                 |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Registrarse en MinIO y usar credenciales | obliga a cada desarrollador a tener cuenta; rompe "funciona en una máquina limpia"        |
+| `dxflrs/garage`                          | S3 compatible y liviano, pero sin consola de administración y con API de gestión distinta |
+| `chrislusf/seaweedfs`                    | funciona, pero es otro producto: cambia la operación y la documentación                   |
+| **`pgsty/minio` + `pgsty/mc`**           | fork mantenido de MinIO: misma imagen, mismas variables, misma consola, misma API S3      |
 
 ## Decisión
 

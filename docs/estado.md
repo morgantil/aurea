@@ -7,12 +7,12 @@
 
 ## Dónde estamos
 
-| Campo                 | Valor                                                        |
-| --------------------- | ------------------------------------------------------------ |
+| Campo                 | Valor                                                         |
+| --------------------- | ------------------------------------------------------------- |
 | Fase                  | **0 — fundación en curso**: monorepo e infraestructura listos |
-| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`) |
-| Entorno local         | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
-| Último hito           | **paso 0.1 completo** — `pnpm verify` en verde               |
+| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`)  |
+| Entorno local         | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit       |
+| Último hito           | **paso 0.1 completo** — `pnpm verify` en verde                |
 
 ## Qué está listo
 
