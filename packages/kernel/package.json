@@ -6,7 +6,8 @@
   "main": "src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --root ../.. packages/kernel --coverage --coverage.include=packages/kernel/src/**"
   },
   "description": "primitivas",
   "dependencies": {
