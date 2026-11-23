@@ -1,5 +1,6 @@
 packages:
   - "apps/*"
+  - "apps/*/spikes/*"
   - "packages/*"
   - "packages/modules/*"
   - "packages/packs/*"

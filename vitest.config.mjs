@@ -1,4 +1,4 @@
-﻿import { defineConfig } from "vitest/config";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
@@ -6,5 +6,7 @@ export default defineConfig({
     exclude: ["**/node_modules/**", "**/dist/**", "tools/fixtures/**"],
     environment: "node",
     reporters: ["default"],
+    // las pruebas de fronteras analizan el árbol completo y tardan varios segundos
+    testTimeout: 30000,
   },
 });
