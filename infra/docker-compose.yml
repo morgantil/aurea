@@ -48,6 +48,25 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # Perfil opcional: pnpm infra:up --profile pool
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    profiles: ["pool"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: aurea_app
+      DB_PASSWORD: dev_app_cambiar
+      DB_NAME: aurea
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 500
+      DEFAULT_POOL_SIZE: 20
+      AUTH_TYPE: scram-sha-256
+    ports:
+      - "6432:5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
 volumes:
   pgdata:
   miniodata:

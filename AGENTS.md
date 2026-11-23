@@ -11,7 +11,7 @@ por vertical (el primero: estética).
 
 - Verdad funcional: `docs/source/` — análisis funcional, manual de arquitectura y modelo UX.
 - Estado actual: `docs/estado.md`.
-- Decisiones tomadas: `docs/decisiones/` (un ADR por decisión).
+- Decisiones tomadas: `docs/adr/` (un ADR por decisión).
 
 ## Cómo arranca una sesión — en este orden
 
