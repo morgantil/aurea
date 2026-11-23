@@ -16,18 +16,19 @@
 
 ## Qué está listo
 
-| Artefacto                                    | Estado                                                                              |
-| -------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Relevamiento del sistema actual              | ✅ 10 documentos + 53 capturas                                                      |
-| Análisis funcional v1.0                      | ✅ **Completo** — 243 requisitos de módulo + 14 reglas transversales (257 entradas) |
-| Manual de arquitectura v1.0                  | ✅ 13 secciones + anexo — pendiente revisión de Pablo                               |
-| Modelo UX/UI                                 | ✅ 11 páginas, 22 módulos                                                           |
-| Flujo de codificación (49 pasos)             | ✅ completo                                                                         |
-| Presentación para ARBET                      | ✅ 16 slides                                                                        |
-| Protocolo de trabajo y plantilla de historia | ✅                                                                                  |
-| Cumplimiento legal                           | ✅ `docs/cumplimiento.md` — **requiere validación de abogado**                      |
-| Seguridad y modelo de amenazas               | ✅ `docs/seguridad.md` — 7 amenazas, controles por capa, respuesta a incidentes     |
-| Decisiones registradas (ADR)                 | ✅ ADR-001 multi-tenencia · ADR-002 dinero inmutable · ADR-003 IA orquesta          |
+| Artefacto                                    | Estado                                                                                |
+| -------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Relevamiento del sistema actual              | ✅ 10 documentos + 53 capturas                                                        |
+| Análisis funcional v1.0                      | ✅ **Completo** — 243 requisitos de módulo + 14 reglas transversales (257 entradas)   |
+| Manual de arquitectura v1.0                  | ✅ 13 secciones + anexo — pendiente revisión de Pablo                                 |
+| Modelo UX/UI                                 | ✅ 11 páginas, 22 módulos                                                             |
+| Flujo de codificación (49 pasos)             | ✅ completo                                                                           |
+| Presentación para ARBET                      | ✅ 16 slides                                                                          |
+| Protocolo de trabajo y plantilla de historia | ✅                                                                                    |
+| Cumplimiento legal                           | ✅ `docs/cumplimiento.md` — **requiere validación de abogado**                        |
+| Seguridad y modelo de amenazas               | ✅ `docs/seguridad.md` — 7 amenazas, controles por capa, respuesta a incidentes       |
+| Decisiones registradas (ADR)                 | ✅ ADR-001 a 004 + **006 RLS con pooler** · **007 formularios** · **008 tiempo real** |
+| Pruebas de concepto (paso 0.2)               | 🟡 2 de 4: RLS con pooler ✅ · formularios ✅ · tiempo real ✅ · agenda UI ⬜         |
 
 ## En curso
 
@@ -37,7 +38,7 @@
 
 ## Bloqueos
 
-Ninguno. El repositorio existe y el primer commit está publicado.
+Ninguno. El repositorio existe, la infraestructura levanta y las pruebas están en verde.
 
 ## Riesgos asumidos
 
@@ -53,7 +54,6 @@ aparecen, se sepa que fueron una elección y no un olvido.
 
 ## Próximos pasos
 
-1. **Ejecutar el paso 0.1 del flujo**: monorepo, herramientas, CI y servicios locales.
-2. Escribir las historias del primer hito (H0) a partir de los requisitos de `PLT`, `IAM`, `ORG` y
-   `AUD`.
-3. Construir H0 hasta tener un negocio creado con sucursales, usuarios y auditoría.
+1. **Cerrar el paso 0.2** con la prueba de concepto de agenda (0.2-A).
+2. Pasar al **paso 0.3: kernel técnico** (dinero en enteros, prorrateo, tiempo, IDs).
+3. Escribir las historias de H0 a partir de `PLT`, `IAM`, `ORG` y `AUD`.
