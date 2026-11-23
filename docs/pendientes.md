@@ -102,7 +102,42 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Huecos detectados por las pruebas de concepto (paso 0.2)
+
+**2026-11-22 · La agenda no tiene vista móvil**
+A 390 px entran 2,5 de 30 columnas. La grilla de recursos no sirve en un teléfono: hace falta otra
+pantalla (agenda del día por profesional, o lista). ADR-005.
+→ Lo destraba: diseñar la vista móvil al construir el módulo `AGE`.
+
+**2026-11-22 · La prueba de tiempo real no probó filtrado por sucursal**
+La distribución de conexiones colapsó los canales: las 100 conexiones de cada negocio cayeron todas
+en la misma sucursal. Midió volumen, no reparto. ADR-008.
+→ Lo destraba: repetir con distribución cruzada al construir el módulo de tiempo real.
+
+**2026-11-22 · Sin prueba de caída de instancia en tiempo real**
+Falta verificar que los clientes reconectan solos a un nodo sano cuando el suyo se cae. ADR-008.
+
+**2026-11-22 · Fórmulas de formulario limitadas a suma y resta**
+No hay IMC ni expresiones arbitrarias. Alcanza para la ficha de ejemplo, no para todo. ADR-007.
+
+**2026-11-22 · Plan B si la grilla propia se desvía**
+`ilamy-calendar` (MIT, con vistas por recurso y arrastre) queda como reemplazo concreto. ADR-005.
+
+**2026-11-22 · Las pruebas de fronteras dependen del tiempo**
+Analizan el árbol completo y tardan varios segundos; se subió el límite a 30 s para evitar fallos
+intermitentes. A vigilar si el repositorio crece.
+
+---
+
 ## Resueltos
+
+**✅ 2026-11-22 · Paso 0.2 completo — cuatro pruebas de concepto con mediciones**
+ADR-005 agenda (82 kB gzip, 58 fps de arrastre) · ADR-006 RLS con pooler (40/40 sin fuga) ·
+ADR-007 formularios (12 pruebas, 2 de propiedades) · ADR-008 tiempo real (p95 17 ms con 2.000
+conexiones).
+
+**✅ 2026-11-22 · Infraestructura local funcionando**
+Postgres 17 con extensiones y roles sin BYPASSRLS, MinIO con bucket, Mailpit, PgBouncer opcional.
 
 **✅ 2026-11-19 · Análisis funcional completo**
 257 entradas: 243 requisitos de módulo y 14 reglas transversales. Commit `78a497f`.

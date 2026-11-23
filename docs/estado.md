@@ -16,19 +16,19 @@
 
 ## Qué está listo
 
-| Artefacto                                    | Estado                                                                                |
-| -------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Relevamiento del sistema actual              | ✅ 10 documentos + 53 capturas                                                        |
-| Análisis funcional v1.0                      | ✅ **Completo** — 243 requisitos de módulo + 14 reglas transversales (257 entradas)   |
-| Manual de arquitectura v1.0                  | ✅ 13 secciones + anexo — pendiente revisión de Pablo                                 |
-| Modelo UX/UI                                 | ✅ 11 páginas, 22 módulos                                                             |
-| Flujo de codificación (49 pasos)             | ✅ completo                                                                           |
-| Presentación para ARBET                      | ✅ 16 slides                                                                          |
-| Protocolo de trabajo y plantilla de historia | ✅                                                                                    |
-| Cumplimiento legal                           | ✅ `docs/cumplimiento.md` — **requiere validación de abogado**                        |
-| Seguridad y modelo de amenazas               | ✅ `docs/seguridad.md` — 7 amenazas, controles por capa, respuesta a incidentes       |
-| Decisiones registradas (ADR)                 | ✅ ADR-001 a 004 + **006 RLS con pooler** · **007 formularios** · **008 tiempo real** |
-| Pruebas de concepto (paso 0.2)               | 🟡 2 de 4: RLS con pooler ✅ · formularios ✅ · tiempo real ✅ · agenda UI ⬜         |
+| Artefacto                                    | Estado                                                                              |
+| -------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Relevamiento del sistema actual              | ✅ 10 documentos + 53 capturas                                                      |
+| Análisis funcional v1.0                      | ✅ **Completo** — 243 requisitos de módulo + 14 reglas transversales (257 entradas) |
+| Manual de arquitectura v1.0                  | ✅ 13 secciones + anexo — pendiente revisión de Pablo                               |
+| Modelo UX/UI                                 | ✅ 11 páginas, 22 módulos                                                           |
+| Flujo de codificación (49 pasos)             | ✅ completo                                                                         |
+| Presentación para ARBET                      | ✅ 16 slides                                                                        |
+| Protocolo de trabajo y plantilla de historia | ✅                                                                                  |
+| Cumplimiento legal                           | ✅ `docs/cumplimiento.md` — **requiere validación de abogado**                      |
+| Seguridad y modelo de amenazas               | ✅ `docs/seguridad.md` — 7 amenazas, controles por capa, respuesta a incidentes     |
+| Decisiones registradas (ADR)                 | ✅ **ADR-001 a 008** — 4 fundacionales + 4 con medición                             |
+| Pruebas de concepto (paso 0.2)               | ✅ **4 de 4**: RLS con pooler · formularios · tiempo real · agenda UI               |
 
 ## En curso
 
@@ -54,6 +54,6 @@ aparecen, se sepa que fueron una elección y no un olvido.
 
 ## Próximos pasos
 
-1. **Cerrar el paso 0.2** con la prueba de concepto de agenda (0.2-A).
-2. Pasar al **paso 0.3: kernel técnico** (dinero en enteros, prorrateo, tiempo, IDs).
-3. Escribir las historias de H0 a partir de `PLT`, `IAM`, `ORG` y `AUD`.
+1. **Paso 0.3: kernel técnico** — dinero en enteros, prorrateo por mayor resto, tiempo, IDs.
+2. Escribir las historias de H0 a partir de `PLT`, `IAM`, `ORG` y `AUD`.
+3. Paso 0.4: base de datos y multi-tenencia con `check-rls` real.
