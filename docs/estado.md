@@ -3,16 +3,16 @@
 > Único tablero. Se actualiza en cada commit que avance trabajo.
 > Si algo no está acá, no está pasando.
 
-**Última actualización**: 2026-11-19
+**Última actualización**: 2026-11-22
 
 ## Dónde estamos
 
-| Campo                 | Valor                                                         |
-| --------------------- | ------------------------------------------------------------- |
-| Fase                  | **0 — fundación en curso**: monorepo e infraestructura listos |
-| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`)  |
-| Entorno local         | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit       |
-| Último hito           | **paso 0.1 completo** — `pnpm verify` en verde                |
+| Campo                 | Valor                                                               |
+| --------------------- | ------------------------------------------------------------------- |
+| Fase                  | **0 — fundación en curso**: monorepo, infraestructura y kernel      |
+| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`)        |
+| Entorno local         | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit             |
+| Último hito           | **paso 0.3 completo** — kernel con 43 pruebas y 92,8 % de cobertura |
 
 ## Qué está listo
 
@@ -29,6 +29,7 @@
 | Seguridad y modelo de amenazas               | ✅ `docs/seguridad.md` — 7 amenazas, controles por capa, respuesta a incidentes     |
 | Decisiones registradas (ADR)                 | ✅ **ADR-001 a 008** — 4 fundacionales + 4 con medición                             |
 | Pruebas de concepto (paso 0.2)               | ✅ **4 de 4**: RLS con pooler · formularios · tiempo real · agenda UI               |
+| Kernel técnico (paso 0.3)                    | ✅ dinero, prorrateo, IDs, contexto, módulos, eventos, idempotencia — **92,8 %**    |
 
 ## En curso
 
@@ -54,6 +55,6 @@ aparecen, se sepa que fueron una elección y no un olvido.
 
 ## Próximos pasos
 
-1. **Paso 0.3: kernel técnico** — dinero en enteros, prorrateo por mayor resto, tiempo, IDs.
+1. **Paso 0.4: base de datos y multi-tenencia** — `check-rls` real y `test:isolation`.
 2. Escribir las historias de H0 a partir de `PLT`, `IAM`, `ORG` y `AUD`.
-3. Paso 0.4: base de datos y multi-tenencia con `check-rls` real.
+3. Pasos 0.5 a 0.13 hasta el hito H0: negocio operable en 15 minutos.
