@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { fichaEsteticaV1, fichaEsteticaV2 } from "./example.ts";
 import {
   type Answers,
-  type FieldDefinition,
-  type FormDefinition,
   compileForm,
   evaluateFormula,
+  type FieldDefinition,
+  type FormDefinition,
 } from "./index.ts";
 
 const baseAnswer: Answers = {
