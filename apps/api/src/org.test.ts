@@ -15,7 +15,7 @@ const userId = "44444444-4444-4444-8444-444444444444";
 const auth = { "x-tenant-id": tenantId, "x-user-id": userId };
 
 let branchId = "";
-const settingKey = "agenda.slot_minutes." + "prueba";
+const settingKey = `agenda.slot_minutes.${Date.now()}`;
 let legalEntityId = "";
 
 beforeAll(async () => {
