@@ -1,6 +1,20 @@
 /**
- * Módulo audit.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de auditoría, soporte y cuotas.
  */
-export const MODULE_NAME = "audit" as const;
+export {
+  type AuditContext,
+  type AuditEntry,
+  type AuditRow,
+  activeSupportSession,
+  activityForUser,
+  closeSupportSession,
+  consumeQuota,
+  historyForEntity,
+  openSupportSession,
+  type QuotaStatus,
+  quotaStatus,
+  record,
+  recordAccess,
+  setQuota,
+} from "./src/application/audit.ts";
+export { auditRoutes } from "./src/interface/routes.ts";

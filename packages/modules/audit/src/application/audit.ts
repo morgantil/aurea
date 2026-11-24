@@ -1,0 +1,262 @@
+/**
+ * Casos de uso de auditoría, soporte y cuotas.
+ *
+ * Toda lectura sensible debe dejar rastro. La bitácora no se edita: se agrega.
+ */
+
+import { type Tx, withTenantTx } from "@aurea/db";
+import { DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+
+export interface AuditContext {
+  tenantId: TenantId;
+  userId?: UserId;
+}
+
+export interface AuditEntry {
+  action: string;
+  entityType?: string;
+  entityId?: string;
+  outcome?: "success" | "denied" | "failed";
+  detail?: Record<string, unknown>;
+  ip?: string;
+  userAgent?: string;
+  impersonatedBy?: string;
+}
+
+/** Escribe una línea de bitácora dentro de la transacción del hecho que la origina. */
+export async function record(tx: Tx, context: AuditContext, entry: AuditEntry): Promise<void> {
+  await tx.query(
+    `INSERT INTO audit.log
+       (tenant_id, actor_user_id, impersonated_by, action, entity_type, entity_id, outcome, detail, ip, user_agent, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $2)`,
+    [
+      context.tenantId,
+      context.userId ?? null,
+      entry.impersonatedBy ?? null,
+      entry.action,
+      entry.entityType ?? null,
+      entry.entityId ?? null,
+      entry.outcome ?? "success",
+      entry.detail ? JSON.stringify(entry.detail) : null,
+      entry.ip ?? null,
+      entry.userAgent ?? null,
+    ],
+  );
+}
+
+/** Registra un acceso fuera de una transacción mayor. */
+export async function recordAccess(context: AuditContext, entry: AuditEntry): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await record(tx, context, entry);
+  });
+}
+
+export interface AuditRow {
+  id: string;
+  actor_user_id: string | null;
+  impersonated_by: string | null;
+  action: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  outcome: string;
+  detail: unknown;
+  created_at: string;
+}
+
+/** Historial de una entidad: responde "qué pasó con esta ficha y quién lo hizo". */
+export async function historyForEntity(
+  context: AuditContext,
+  entityType: string,
+  entityId: string,
+  limit = 100,
+): Promise<AuditRow[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, actor_user_id, impersonated_by, action, entity_type, entity_id, outcome, detail, created_at
+         FROM audit.log
+        WHERE entity_type = $1 AND entity_id = $2
+        ORDER BY created_at DESC
+        LIMIT $3`,
+      [entityType, entityId, Math.min(limit, 500)],
+    );
+    return rows;
+  });
+}
+
+/** Actividad de un usuario: responde "qué hizo esta persona en este rango". */
+export async function activityForUser(
+  context: AuditContext,
+  userId: string,
+  options: { from?: string; to?: string; limit?: number } = {},
+): Promise<AuditRow[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, actor_user_id, impersonated_by, action, entity_type, entity_id, outcome, detail, created_at
+         FROM audit.log
+        WHERE actor_user_id = $1
+          AND ($2::timestamptz IS NULL OR created_at >= $2)
+          AND ($3::timestamptz IS NULL OR created_at <= $3)
+        ORDER BY created_at DESC
+        LIMIT $4`,
+      [userId, options.from ?? null, options.to ?? null, Math.min(options.limit ?? 200, 1000)],
+    );
+    return rows;
+  });
+}
+
+// ---------------------------------------------------------------- soporte
+
+/**
+ * Abre una sesión de soporte.
+ *
+ * Requiere consentimiento, motivo y duración: impersonar sin dejar constancia es exactamente lo
+ * que después nadie puede auditar.
+ */
+export async function openSupportSession(
+  context: AuditContext,
+  input: { operatorId: string; userId: string; reason: string; consent: boolean; minutes?: number },
+): Promise<{ supportSessionId: string; expiresAt: string }> {
+  if (!input.reason.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "la sesión de soporte necesita un motivo");
+  }
+  if (!input.consent) {
+    throw new DomainError(
+      "PRECONDITION_FAILED",
+      "la sesión de soporte requiere consentimiento del usuario",
+    );
+  }
+  const minutes = Math.min(Math.max(input.minutes ?? 30, 5), 120);
+
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    const { rows } = await tx.query(
+      `INSERT INTO audit.support_session (tenant_id, id, operator_id, user_id, reason, consent, expires_at, created_by)
+       VALUES ($1, $2, $3, $4, $5, true, now() + ($6 || ' minutes')::interval, $3)
+       RETURNING expires_at`,
+      [context.tenantId, id, input.operatorId, input.userId, input.reason, String(minutes)],
+    );
+    await record(
+      tx,
+      { ...context, userId: input.operatorId as UserId },
+      {
+        action: "support.session.opened",
+        entityType: "user",
+        entityId: input.userId,
+        detail: { reason: input.reason, minutes },
+      },
+    );
+    return { supportSessionId: id, expiresAt: rows[0].expires_at };
+  });
+}
+
+export async function closeSupportSession(
+  context: AuditContext,
+  supportSessionId: string,
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      "UPDATE audit.support_session SET revoked_at = now(), updated_at = now() WHERE id = $1 AND revoked_at IS NULL",
+      [supportSessionId],
+    );
+    await record(tx, context, {
+      action: "support.session.closed",
+      entityType: "support_session",
+      entityId: supportSessionId,
+    });
+  });
+}
+
+/** ¿Hay una sesión de soporte vigente para este operador y usuario? */
+export async function activeSupportSession(
+  context: AuditContext,
+  operatorId: string,
+  userId: string,
+): Promise<{ id: string; expiresAt: string } | undefined> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, expires_at FROM audit.support_session
+        WHERE operator_id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()
+        ORDER BY created_at DESC LIMIT 1`,
+      [operatorId, userId],
+    );
+    const row = rows[0];
+    return row ? { id: row.id, expiresAt: row.expires_at } : undefined;
+  });
+}
+
+// ---------------------------------------------------------------- cuotas
+
+export interface QuotaStatus {
+  key: string;
+  limit: number;
+  used: number;
+  remaining: number;
+  exceeded: boolean;
+}
+
+export async function setQuota(
+  context: AuditContext,
+  input: { key: string; limit: number; period?: string },
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO audit.quota (tenant_id, key, limit_value, period, created_by)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (tenant_id, key, period)
+       DO UPDATE SET limit_value = EXCLUDED.limit_value, updated_at = now(), version = audit.quota.version + 1`,
+      [context.tenantId, input.key, input.limit, input.period ?? "month", context.userId ?? null],
+    );
+  });
+}
+
+export async function quotaStatus(context: AuditContext, key: string): Promise<QuotaStatus> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT limit_value, used_value FROM audit.quota WHERE key = $1 ORDER BY period LIMIT 1",
+      [key],
+    );
+    const row = rows[0];
+    if (!row) {
+      return { key, limit: 0, used: 0, remaining: 0, exceeded: false };
+    }
+    const limit = Number(row.limit_value);
+    const used = Number(row.used_value);
+    return { key, limit, used, remaining: Math.max(0, limit - used), exceeded: used >= limit };
+  });
+}
+
+/** Consume cuota. Si se pasa del límite, no consume y avisa. */
+export async function consumeQuota(
+  context: AuditContext,
+  key: string,
+  amount = 1,
+): Promise<{ ok: boolean; status: QuotaStatus }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `UPDATE audit.quota
+          SET used_value = used_value + $2, updated_at = now()
+        WHERE key = $1 AND used_value + $2 <= limit_value
+        RETURNING limit_value, used_value`,
+      [key, amount],
+    );
+    if (!rows[0]) {
+      const current = await tx.query(
+        "SELECT limit_value, used_value FROM audit.quota WHERE key = $1 LIMIT 1",
+        [key],
+      );
+      const row = current.rows[0];
+      const limit = Number(row?.limit_value ?? 0);
+      const used = Number(row?.used_value ?? 0);
+      return {
+        ok: false,
+        status: { key, limit, used, remaining: Math.max(0, limit - used), exceeded: true },
+      };
+    }
+    const limit = Number(rows[0].limit_value);
+    const used = Number(rows[0].used_value);
+    return {
+      ok: true,
+      status: { key, limit, used, remaining: Math.max(0, limit - used), exceeded: false },
+    };
+  });
+}

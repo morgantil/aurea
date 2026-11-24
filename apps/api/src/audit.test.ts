@@ -1,0 +1,196 @@
+/**
+ * Pruebas de aceptación del paso 0.8: bitácora inmutable, historial por entidad y cuotas.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildServer } from "./server.ts";
+
+const app = buildServer();
+const tenantId = `77777777-7777-4777-8777-${Date.now().toString().slice(-12)}`;
+const userId = "88888888-8888-4888-8888-888888888888";
+const headers = { "x-tenant-id": tenantId, "x-user-id": userId };
+
+beforeAll(async () => {
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+  const { closePools } = await import("@aurea/db");
+  await closePools();
+});
+
+describe("auditoría", () => {
+  it("registra un evento y lo devuelve en el historial de la entidad", async () => {
+    const entityId = "99999999-9999-4999-8999-999999999999";
+    const created = await app.inject({
+      method: "POST",
+      url: "/v1/audit/events",
+      headers,
+      payload: { action: "crm.patient.read", entityType: "patient", entityId },
+    });
+    expect(created.statusCode, JSON.stringify(created.json())).toBe(201);
+
+    const history = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/patient/${entityId}`,
+      headers,
+    });
+    expect(history.statusCode).toBe(200);
+    const rows = history.json().history;
+    expect(rows.some((row: { action: string }) => row.action === "crm.patient.read")).toBe(true);
+    expect(rows[0].actor_user_id).toBe(userId);
+  });
+
+  it("la lectura de la bitácora también queda auditada", async () => {
+    const entityId = "99999999-9999-4999-8999-999999999998";
+    await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/patient/${entityId}`,
+      headers,
+    });
+    const history = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/patient/${entityId}`,
+      headers,
+    });
+    const acciones = history.json().history.map((row: { action: string }) => row.action);
+    expect(acciones).toContain("audit.entity.read");
+  });
+
+  it("la actividad de un usuario se puede filtrar por rango", async () => {
+    const from = new Date(Date.now() - 60_000).toISOString();
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/audit/user/${userId}?from=${encodeURIComponent(from)}`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(Array.isArray(response.json().activity)).toBe(true);
+  });
+
+  it("la bitácora no admite modificación ni borrado", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    // capa 1: el rol de aplicación no tiene privilegio de modificar
+    await expect(
+      withTenantTx({ tenantId: tenantId as never, userId: userId as never }, async (tx) => {
+        await tx.query("UPDATE audit.log SET action = 'alterado' WHERE tenant_id = $1", [tenantId]);
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      withTenantTx({ tenantId: tenantId as never, userId: userId as never }, async (tx) => {
+        await tx.query("DELETE FROM audit.log WHERE tenant_id = $1", [tenantId]);
+      }),
+    ).rejects.toThrow();
+
+    // capa 2: incluso con un rol que sí puede, el disparador lo impide
+    const { withPlatformTx } = await import("@aurea/db");
+    await expect(
+      withPlatformTx(async (tx) => {
+        await tx.query("UPDATE audit.log SET action = 'alterado' WHERE tenant_id = $1", [tenantId]);
+      }),
+    ).rejects.toThrow(/solo inserción/);
+  });
+
+  it("otro negocio no ve estas líneas", async () => {
+    const otroTenant = `aaaa1111-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+    const response = await app.inject({
+      method: "GET",
+      url: "/v1/audit/user/88888888-8888-4888-8888-888888888888",
+      headers: { "x-tenant-id": otroTenant },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().activity).toHaveLength(0);
+  });
+});
+
+describe("soporte y cuotas", () => {
+  it("la sesión de soporte exige motivo y consentimiento", async () => {
+    const sinConsentimiento = await app.inject({
+      method: "POST",
+      url: "/v1/support/sessions",
+      headers,
+      payload: {
+        operatorId: "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb",
+        userId,
+        reason: "revisar",
+        consent: false,
+      },
+    });
+    expect(sinConsentimiento.statusCode).toBe(412);
+
+    const sinMotivo = await app.inject({
+      method: "POST",
+      url: "/v1/support/sessions",
+      headers,
+      payload: {
+        operatorId: "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb",
+        userId,
+        reason: "  ",
+        consent: true,
+      },
+    });
+    expect(sinMotivo.statusCode).toBe(400);
+  });
+
+  it("abre y cierra una sesión de soporte auditada", async () => {
+    const abierta = await app.inject({
+      method: "POST",
+      url: "/v1/support/sessions",
+      headers,
+      payload: {
+        operatorId: "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb",
+        userId,
+        reason: "problema de acceso",
+        consent: true,
+        minutes: 15,
+      },
+    });
+    expect(abierta.statusCode, JSON.stringify(abierta.json())).toBe(201);
+
+    const activa = await app.inject({
+      method: "GET",
+      url: `/v1/support/sessions/active?operatorId=bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb&userId=${userId}`,
+      headers,
+    });
+    expect(activa.json().active).not.toBeNull();
+
+    await app.inject({
+      method: "DELETE",
+      url: `/v1/support/sessions/${abierta.json().supportSessionId}`,
+      headers,
+    });
+    const despues = await app.inject({
+      method: "GET",
+      url: `/v1/support/sessions/active?operatorId=bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb&userId=${userId}`,
+      headers,
+    });
+    expect(despues.json().active).toBeNull();
+  });
+
+  it("la cuota se agota y deja de consumir", async () => {
+    await app.inject({ method: "PUT", url: "/v1/quotas/ai.calls", headers, payload: { limit: 3 } });
+
+    const primera = await app.inject({
+      method: "POST",
+      url: "/v1/quotas/ai.calls/consume",
+      headers,
+      payload: {},
+    });
+    expect(primera.statusCode).toBe(200);
+    expect(primera.json().status.remaining).toBe(2);
+
+    await app.inject({ method: "POST", url: "/v1/quotas/ai.calls/consume", headers, payload: {} });
+    await app.inject({ method: "POST", url: "/v1/quotas/ai.calls/consume", headers, payload: {} });
+
+    const cuarta = await app.inject({
+      method: "POST",
+      url: "/v1/quotas/ai.calls/consume",
+      headers,
+      payload: {},
+    });
+    expect(cuarta.statusCode).toBe(409);
+    expect(cuarta.json().status.exceeded).toBe(true);
+    expect(cuarta.json().status.used).toBe(3);
+  });
+});

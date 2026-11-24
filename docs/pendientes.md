@@ -102,6 +102,22 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica del paso 0.8
+
+**2026-11-24 · El paso 0.9 (soporte y cuotas) se resolvió junto con 0.8**
+Las tres piezas comparten esquema y ruta, así que se implementaron en el mismo lote. Falta la
+pantalla de soporte y el banner visible de impersonación, que dependen de la interfaz (0.10).
+
+**2026-11-24 · La impersonación no cambia todavía la identidad efectiva**
+udit.support_session registra consentimiento, motivo y vencimiento, y la bitácora guarda quién
+impersona. Falta que el middleware de identidad acepte la sesión de soporte y marque cada acción.
+
+**2026-11-24 · Las cuotas no reinician por período**
+udit.quota guarda límite y consumo, pero no hay tarea que reinicie el consumo al cambiar el
+período. Se resuelve con el trabajador programado (0.11).
+
+---
+
 ## Deuda técnica del paso 0.7
 
 **2026-11-24 · El paso pedía aprobación previa y no se pidió**

@@ -19,7 +19,7 @@
  */
 import pg from "pg";
 
-const BUSINESS_SCHEMAS = (process.env.BUSINESS_SCHEMAS ?? "events,app").split(",");
+const BUSINESS_SCHEMAS = (process.env.BUSINESS_SCHEMAS ?? "events,app,audit").split(",");
 
 const config = {
   host: process.env.POSTGRES_HOST ?? "127.0.0.1",

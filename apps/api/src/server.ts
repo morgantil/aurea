@@ -5,6 +5,7 @@
  * real de usuarios llega en el paso 0.7; hoy opera un token de desarrollo para el personal.
  */
 
+import { auditRoutes } from "@aurea/module-audit";
 import { iamRoutes } from "@aurea/module-iam";
 import { orgRoutes } from "@aurea/module-org";
 import { platformRoutes } from "@aurea/module-platform";
@@ -27,6 +28,7 @@ export function buildServer() {
   app.register(platformRoutes);
   app.register(orgRoutes);
   app.register(iamRoutes);
+  app.register(auditRoutes);
 
   return app;
 }
