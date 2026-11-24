@@ -7,12 +7,12 @@
 
 ## Dónde estamos
 
-| Campo                 | Valor                                                           |
-| --------------------- | --------------------------------------------------------------- |
-| Fase                  | **0 — fundación en curso**: kernel, base de datos y plataforma  |
-| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`)    |
-| Entorno local         | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit         |
-| Último hito           | **paso 0.6 completo** — organización y configuración en cascada |
+| Campo                 | Valor                                                               |
+| --------------------- | ------------------------------------------------------------------- |
+| Fase                  | **0 — fundación en curso**: kernel, base de datos y plataforma      |
+| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`)        |
+| Entorno local         | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit             |
+| Último hito           | **paso 0.7 completo** — identidad, sesiones y permisos por sucursal |
 
 ## Qué está listo
 

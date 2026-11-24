@@ -19,7 +19,8 @@ export interface PoolConfig {
 
 export interface TenantContext {
   tenantId: TenantId;
-  userId: UserId;
+  /** Puede no haber usuario: tareas del sistema y arranque inicial. */
+  userId?: UserId | undefined;
   branchIds?: BranchId[];
 }
 
@@ -72,7 +73,7 @@ export async function withTenantTx<T>(
   try {
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.tenant_id', $1, true)", [context.tenantId]);
-    await client.query("SELECT set_config('app.user_id', $1, true)", [context.userId]);
+    await client.query("SELECT set_config('app.user_id', $1, true)", [context.userId ?? ""]);
     await client.query("SELECT set_config('app.branch_ids', $1, true)", [
       (context.branchIds ?? []).join(","),
     ]);

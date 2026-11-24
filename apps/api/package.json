@@ -14,6 +14,7 @@
   "dependencies": {
     "@aurea/db": "workspace:*",
     "@aurea/kernel": "workspace:*",
+    "@aurea/module-iam": "workspace:*",
     "@aurea/module-org": "workspace:*",
     "@aurea/module-platform": "workspace:*",
     "fastify": "5.12.8"

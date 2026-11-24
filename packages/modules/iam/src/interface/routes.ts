@@ -1,0 +1,243 @@
+/**
+ * Rutas de identidad.
+ *
+ * El middleware `requirePermission` exige un permiso declarado por ruta: si una ruta nueva no
+ * lo declara, no arranca. Es la diferencia entre una política escrita y una política aplicada.
+ */
+
+import { DomainError, type TenantId, toProblem } from "@aurea/kernel";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import {
+  assignRole,
+  authorizeForUser,
+  bootstrapAdmin,
+  confirmTotp,
+  countUsers,
+  createRole,
+  createUser,
+  enrollTotp,
+  type IamContext,
+  login,
+  revokeSession,
+  sessionUser,
+} from "../application/iam.ts";
+import { assertKnownPermission } from "../domain/iam.ts";
+
+function tenantOf(request: FastifyRequest): TenantId {
+  const header = request.headers["x-tenant-id"];
+  if (typeof header !== "string" || !header) {
+    throw new DomainError("UNAUTHENTICATED", "falta x-tenant-id");
+  }
+  return header as TenantId;
+}
+
+function bearer(request: FastifyRequest): string | undefined {
+  const header = request.headers.authorization ?? "";
+  return header.startsWith("Bearer ") ? header.slice(7) : undefined;
+}
+
+function fail(reply: FastifyReply, error: unknown): void {
+  const problem = toProblem(error, { production: process.env.NODE_ENV === "production" });
+  reply.code(problem.status).type("application/problem+json").send(problem);
+}
+
+export interface AuthedRequest extends FastifyRequest {
+  iamUserId?: string;
+}
+
+/**
+ * Exige sesión válida y, si se indica, un permiso concreto.
+ * Sin sesión: 401. Con sesión y sin permiso: 403.
+ */
+async function requireSession(request: AuthedRequest): Promise<string> {
+  const token = bearer(request);
+  if (!token) throw new DomainError("UNAUTHENTICATED", "falta el token de sesión");
+  const context: IamContext = { tenantId: tenantOf(request) };
+  const user = await sessionUser(context, token);
+  if (!user) throw new DomainError("UNAUTHENTICATED", "sesión inválida o revocada");
+  request.iamUserId = user.userId;
+  return user.userId;
+}
+
+export function requirePermission(permission: string, branchParam?: string) {
+  assertKnownPermission(permission);
+  return async (request: AuthedRequest, reply: FastifyReply): Promise<void> => {
+    const userId = await requireSession(request);
+    const context: IamContext = { tenantId: tenantOf(request) };
+    const query = request.query as { branchId?: string };
+    const body = (request.body ?? {}) as { branchId?: string };
+    const branchId =
+      query.branchId ??
+      body.branchId ??
+      (branchParam ? (request.params as Record<string, string>)[branchParam] : undefined);
+
+    const decision = await authorizeForUser(context, userId, permission, branchId);
+    if (!decision.allowed) {
+      throw new DomainError("FORBIDDEN", "sin permiso para esta acción", {
+        permission,
+        reason: decision.reason,
+      });
+    }
+    reply.header("x-effective-scope", decision.scope);
+  };
+}
+
+export async function iamRoutes(app: FastifyInstance): Promise<void> {
+  app.post("/v1/auth/login", async (request, reply) => {
+    try {
+      const context: IamContext = { tenantId: tenantOf(request) };
+      const body = request.body as { email?: string; password?: string; totp?: string };
+      if (!body?.email || !body?.password) {
+        throw new DomainError("VALIDATION_FAILED", "email y password son obligatorios");
+      }
+      const result = await login(context, {
+        email: body.email,
+        password: body.password,
+        ...(body.totp ? { totp: body.totp } : {}),
+        ...(request.ip ? { ip: request.ip } : {}),
+        ...(request.headers["user-agent"] ? { userAgent: request.headers["user-agent"] } : {}),
+      });
+      reply.header(
+        "set-cookie",
+        `aurea_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200`,
+      );
+      // el token va en la cookie (navegador) y en el cuerpo (clientes de API y pruebas)
+      reply.send({ userId: result.userId, token: result.token, mfaRequired: result.mfaRequired });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/auth/logout", async (request, reply) => {
+    try {
+      const token = bearer(request);
+      if (!token) throw new DomainError("UNAUTHENTICATED", "falta el token de sesión");
+      await revokeSession({ tenantId: tenantOf(request) }, token);
+      reply.send({ ok: true });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.get("/v1/auth/me", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      reply.send({ userId });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Sonda de autorización: permite probar la matriz de permisos de forma explícita. */
+  app.get("/v1/iam/can", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      const query = request.query as { permission?: string; branchId?: string };
+      if (!query.permission) {
+        throw new DomainError("VALIDATION_FAILED", "indicá ?permission=");
+      }
+      const decision = await authorizeForUser(
+        { tenantId: tenantOf(request) },
+        userId,
+        query.permission,
+        query.branchId,
+      );
+      reply.send(decision);
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/iam/users", async (request, reply) => {
+    try {
+      const context: IamContext = { tenantId: tenantOf(request) };
+      const isFirst = (await countUsers(context)) === 0;
+      // el primer usuario del negocio se crea sin sesión: es el arranque inicial
+      if (!isFirst) await requirePermission("iam.user.write")(request as AuthedRequest, reply);
+      const body = request.body as { email?: string; fullName?: string; password?: string };
+      if (!body?.email || !body?.fullName || !body?.password) {
+        throw new DomainError("VALIDATION_FAILED", "email, fullName y password son obligatorios");
+      }
+      const result = await createUser(context, {
+        email: body.email,
+        fullName: body.fullName,
+        password: body.password,
+      });
+      if (isFirst) await bootstrapAdmin(context, result.userId);
+      reply.code(201).send({ ...result, bootstrap: isFirst });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/iam/roles", async (request, reply) => {
+    try {
+      await requirePermission("iam.role.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        key?: string;
+        name?: string;
+        permissions?: { permission: string; scope: string }[];
+      };
+      if (!body?.key || !body?.name || !Array.isArray(body.permissions)) {
+        throw new DomainError("VALIDATION_FAILED", "key, name y permissions son obligatorios");
+      }
+      for (const permission of body.permissions) assertKnownPermission(permission.permission);
+      const result = await createRole(
+        { tenantId: tenantOf(request) },
+        {
+          key: body.key,
+          name: body.name,
+          permissions: body.permissions.map((permission) => ({
+            permission: permission.permission,
+            scope: permission.scope as never,
+          })),
+        },
+      );
+      reply.code(201).send(result);
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/iam/assignments", async (request, reply) => {
+    try {
+      await requirePermission("iam.role.write")(request as AuthedRequest, reply);
+      const body = request.body as { userId?: string; roleId?: string; branchId?: string };
+      if (!body?.userId || !body?.roleId) {
+        throw new DomainError("VALIDATION_FAILED", "userId y roleId son obligatorios");
+      }
+      await assignRole(
+        { tenantId: tenantOf(request) },
+        {
+          userId: body.userId,
+          roleId: body.roleId,
+          ...(body.branchId ? { branchId: body.branchId } : {}),
+        },
+      );
+      reply.code(201).send({ ok: true });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/iam/mfa/enroll", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      reply.send(await enrollTotp({ tenantId: tenantOf(request) }, userId));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/iam/mfa/confirm", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      const body = request.body as { code?: string };
+      if (!body?.code) throw new DomainError("VALIDATION_FAILED", "code es obligatorio");
+      await confirmTotp({ tenantId: tenantOf(request) }, userId, body.code);
+      reply.send({ ok: true });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+}

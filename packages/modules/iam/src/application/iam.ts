@@ -1,0 +1,469 @@
+/**
+ * Casos de uso de identidad.
+ *
+ * Decisiones que no se negocian:
+ *  - la contraseña se guarda hasheada con argon2id, nunca en claro;
+ *  - en la base solo vive el **hash** del token de sesión;
+ *  - un intento fallido cuenta y bloquea;
+ *  - un código TOTP no se puede reutilizar dentro de su ventana.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
+import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
+import { authenticator } from "otplib";
+import {
+  assertNotLastAdmin,
+  assertPassword,
+  authorize,
+  type Decision,
+  type PermissionGrant,
+  type Scope,
+} from "../domain/iam.ts";
+
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const MAX_ATTEMPTS_BEFORE_LOCK = 5;
+
+export interface IamContext {
+  tenantId: TenantId;
+  userId?: UserId;
+}
+
+// ---------------------------------------------------------------- contraseñas
+
+export function hashPassword(password: string): Promise<string> {
+  return argonHash(password, {
+    // 2 = Argon2id; el paquete lo expone como const enum y no se puede usar con ESM estricto
+    algorithm: 2,
+    memoryCost: 19_456,
+    timeCost: 2,
+    parallelism: 1,
+  });
+}
+
+export function verifyPassword(digest: string, password: string): Promise<boolean> {
+  return argonVerify(digest, password);
+}
+
+// ---------------------------------------------------------------- tokens
+
+export function newOpaqueToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+// ---------------------------------------------------------------- usuarios
+
+export interface CreateUserInput {
+  email: string;
+  fullName: string;
+  password: string;
+}
+
+export async function createUser(context: IamContext, input: CreateUserInput) {
+  assertPassword(input.password, input.email);
+  const passwordHash = await hashPassword(input.password);
+
+  return withTenantTx(context, async (tx) => {
+    const existing = await tx.query("SELECT 1 FROM iam.app_user WHERE lower(email) = lower($1)", [
+      input.email,
+    ]);
+    if ((existing.rowCount ?? 0) > 0) {
+      throw new DomainError("CONFLICT", "ya existe un usuario con ese correo", {
+        email: input.email,
+      });
+    }
+
+    const userId = uuidv7();
+    await tx.query(
+      `INSERT INTO iam.app_user (tenant_id, id, email, full_name, status, created_by)
+       VALUES ($1, $2, $3, $4, 'active', $5)`,
+      [context.tenantId, userId, input.email, input.fullName, context.userId ?? null],
+    );
+    await tx.query(
+      `INSERT INTO iam.credential (tenant_id, user_id, password_hash, created_by)
+       VALUES ($1, $2, $3, $4)`,
+      [context.tenantId, userId, passwordHash, context.userId ?? null],
+    );
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "iam.user.created",
+        tenantId: context.tenantId,
+        payload: { userId, email: input.email },
+      }),
+    );
+    return { userId };
+  });
+}
+
+// ---------------------------------------------------------------- sesiones
+
+export interface LoginInput {
+  email: string;
+  password: string;
+  totp?: string;
+  ip?: string;
+  userAgent?: string;
+}
+
+export interface LoginResult {
+  token: string;
+  userId: string;
+  mfaRequired: boolean;
+}
+
+export async function login(context: IamContext, input: LoginInput): Promise<LoginResult> {
+  const result = await loginInTx(context, input);
+  if (result === null) {
+    throw new DomainError("UNAUTHENTICATED", "credenciales inválidas");
+  }
+  return result;
+}
+
+async function loginInTx(context: IamContext, input: LoginInput): Promise<LoginResult | null> {
+  return withTenantTx(context, async (tx) => {
+    const user = await tx.query(
+      "SELECT id, email, status FROM iam.app_user WHERE lower(email) = lower($1)",
+      [input.email],
+    );
+    const row = user.rows[0];
+
+    // misma respuesta para usuario inexistente y contraseña incorrecta: no se enumera
+    if (!row) {
+      throw new DomainError("UNAUTHENTICATED", "credenciales inválidas");
+    }
+    if (row.status !== "active") {
+      throw new DomainError("FORBIDDEN", "el usuario no está activo", { status: row.status });
+    }
+
+    const credential = await tx.query(
+      "SELECT password_hash, failed_attempts, locked_until FROM iam.credential WHERE user_id = $1",
+      [row.id],
+    );
+    const cred = credential.rows[0];
+
+    if (cred?.locked_until && new Date(cred.locked_until) > new Date()) {
+      throw new DomainError("FORBIDDEN", "la cuenta está bloqueada por intentos fallidos", {
+        lockedUntil: cred.locked_until,
+      });
+    }
+
+    const ok = await verifyPassword(cred.password_hash, input.password);
+    if (!ok) {
+      const attempts = (cred.failed_attempts ?? 0) + 1;
+      const lockedUntil =
+        attempts >= MAX_ATTEMPTS_BEFORE_LOCK ? new Date(Date.now() + 15 * 60_000) : null;
+      await tx.query(
+        `UPDATE iam.credential
+            SET failed_attempts = $2, locked_until = $3, updated_at = now(), version = version + 1
+          WHERE user_id = $1`,
+        [row.id, attempts, lockedUntil],
+      );
+      await publishEvent(
+        tx,
+        createEvent({
+          type: "iam.login.failed",
+          tenantId: context.tenantId,
+          payload: { userId: row.id, attempts, lockedUntil },
+        }),
+      );
+      // se marca el fallo y se deja confirmar la transacción: si se lanzara acá, el contador
+      // se revertiría y el bloqueo por fuerza bruta nunca ocurriría
+      return null;
+    }
+
+    await tx.query(
+      "UPDATE iam.credential SET failed_attempts = 0, locked_until = NULL WHERE user_id = $1",
+      [row.id],
+    );
+
+    // segundo factor
+    const factor = await tx.query(
+      "SELECT secret, confirmed, last_used FROM iam.mfa_factor WHERE user_id = $1 AND kind = 'totp'",
+      [row.id],
+    );
+    const mfa = factor.rows[0];
+    let mfaSatisfied = false;
+
+    if (mfa?.confirmed) {
+      if (!input.totp) {
+        throw new DomainError("PRECONDITION_FAILED", "se requiere el código de segundo factor");
+      }
+      const step = Math.floor(Date.now() / 30_000);
+      if (mfa.last_used !== null && step <= mfa.last_used) {
+        throw new DomainError("UNAUTHENTICATED", "el código de segundo factor ya fue usado");
+      }
+      if (!authenticator.check(input.totp, mfa.secret)) {
+        throw new DomainError("UNAUTHENTICATED", "código de segundo factor inválido");
+      }
+      await tx.query(
+        "UPDATE iam.mfa_factor SET last_used = $2, updated_at = now() WHERE user_id = $1",
+        [row.id, step],
+      );
+      mfaSatisfied = true;
+    }
+
+    const token = newOpaqueToken();
+    await tx.query(
+      `INSERT INTO iam.session (tenant_id, user_id, token_hash, ip, user_agent, mfa_satisfied, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $2)`,
+      [
+        context.tenantId,
+        row.id,
+        hashToken(token),
+        input.ip ?? null,
+        input.userAgent ?? null,
+        mfaSatisfied,
+      ],
+    );
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "iam.user.logged_in",
+        tenantId: context.tenantId,
+        payload: { userId: row.id, mfa: mfaSatisfied },
+      }),
+    );
+
+    return { token, userId: row.id, mfaRequired: Boolean(mfa?.confirmed) };
+  });
+}
+
+export async function revokeSession(context: IamContext, token: string): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      "UPDATE iam.session SET revoked_at = now(), updated_at = now() WHERE token_hash = $1 AND revoked_at IS NULL",
+      [hashToken(token)],
+    );
+  });
+}
+
+/** Devuelve el usuario de una sesión válida, o `undefined`. */
+export async function sessionUser(
+  context: IamContext,
+  token: string,
+): Promise<{ userId: string } | undefined> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT user_id FROM iam.session
+        WHERE token_hash = $1
+          AND revoked_at IS NULL
+          AND last_seen_at > now() - interval '12 hours'`,
+      [hashToken(token)],
+    );
+    const row = rows[0];
+    if (!row) return undefined;
+    await tx.query("UPDATE iam.session SET last_seen_at = now() WHERE token_hash = $1", [
+      hashToken(token),
+    ]);
+    return { userId: row.user_id };
+  });
+}
+
+// ---------------------------------------------------------------- segundo factor
+
+export async function enrollTotp(context: IamContext, userId: string) {
+  const secret = authenticator.generateSecret();
+  return withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO iam.mfa_factor (tenant_id, user_id, kind, secret, confirmed, created_by)
+       VALUES ($1, $2, 'totp', $3, false, $2)
+       ON CONFLICT (tenant_id, user_id, kind)
+       DO UPDATE SET secret = EXCLUDED.secret, confirmed = false, last_used = NULL`,
+      [context.tenantId, userId, secret],
+    );
+    return { secret, uri: authenticator.keyuri(userId, "AUREA", secret) };
+  });
+}
+
+export async function confirmTotp(
+  context: IamContext,
+  userId: string,
+  code: string,
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT secret FROM iam.mfa_factor WHERE user_id = $1 AND kind = 'totp'",
+      [userId],
+    );
+    const row = rows[0];
+    if (!row) throw new DomainError("NOT_FOUND", "no hay factor enrolado");
+    if (!authenticator.check(code, row.secret)) {
+      throw new DomainError("UNAUTHENTICATED", "código inválido");
+    }
+    await tx.query(
+      "UPDATE iam.mfa_factor SET confirmed = true, updated_at = now() WHERE user_id = $1",
+      [userId],
+    );
+  });
+}
+
+// ---------------------------------------------------------------- autorización
+
+export async function getGrants(tx: Tx, userId: string): Promise<PermissionGrant[]> {
+  const { rows } = await tx.query(
+    `SELECT rp.permission, rp.scope, ra.branch_id, rp.needs_reauth
+       FROM iam.role_assignment ra
+       JOIN iam.role_permission rp ON rp.tenant_id = ra.tenant_id AND rp.role_id = ra.role_id
+      WHERE ra.user_id = $1`,
+    [userId],
+  );
+  return rows.map(
+    (row: {
+      permission: string;
+      scope: Scope;
+      branch_id: string | null;
+      needs_reauth: boolean;
+    }) => ({
+      permission: row.permission,
+      scope: row.scope,
+      ...(row.branch_id ? { branchId: row.branch_id } : {}),
+      needsReauth: row.needs_reauth,
+    }),
+  );
+}
+
+export async function authorizeForUser(
+  context: IamContext,
+  userId: string,
+  permission: string,
+  resourceBranchId?: string,
+): Promise<Decision> {
+  return withTenantTx(context, async (tx) => {
+    const grants = await getGrants(tx, userId);
+    return authorize({ grants, permission, resourceBranchId });
+  });
+}
+
+// ---------------------------------------------------------------- roles
+
+export async function assignRole(
+  context: IamContext,
+  input: { userId: string; roleId: string; branchId?: string },
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    const role = await tx.query("SELECT 1 FROM iam.role WHERE id = $1", [input.roleId]);
+    if ((role.rowCount ?? 0) === 0) {
+      throw new DomainError("NOT_FOUND", "el rol no existe", { roleId: input.roleId });
+    }
+    await tx.query(
+      `INSERT INTO iam.role_assignment (tenant_id, user_id, role_id, branch_id, created_by)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (tenant_id, user_id, role_id, branch_id) DO NOTHING`,
+      [
+        context.tenantId,
+        input.userId,
+        input.roleId,
+        input.branchId ?? null,
+        context.userId ?? null,
+      ],
+    );
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "iam.role.assigned",
+        tenantId: context.tenantId,
+        payload: { userId: input.userId, roleId: input.roleId, branchId: input.branchId ?? null },
+      }),
+    );
+  });
+}
+
+export async function createRole(
+  context: IamContext,
+  input: { key: string; name: string; permissions: { permission: string; scope: Scope }[] },
+): Promise<{ roleId: string }> {
+  return withTenantTx(context, async (tx) => {
+    const roleId = uuidv7();
+    await tx.query(
+      `INSERT INTO iam.role (tenant_id, id, key, name, created_by)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [context.tenantId, roleId, input.key, input.name, context.userId ?? null],
+    );
+    for (const permission of input.permissions) {
+      await tx.query(
+        `INSERT INTO iam.role_permission (tenant_id, role_id, permission, scope)
+         VALUES ($1, $2, $3, $4)`,
+        [context.tenantId, roleId, permission.permission, permission.scope],
+      );
+    }
+    return { roleId };
+  });
+}
+
+/** Impide dejar al negocio sin administrador. */
+export async function assertNotLastAdminForTenant(
+  context: IamContext,
+  targetUserId: string,
+  nextIsAdmin: boolean,
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    const admins = await tx.query(
+      `SELECT count(DISTINCT ra.user_id)::int AS n
+         FROM iam.role_assignment ra
+         JOIN iam.role r ON r.tenant_id = ra.tenant_id AND r.id = ra.role_id
+        WHERE r.key IN ('admin', 'owner')`,
+    );
+    const target = await tx.query(
+      `SELECT count(*)::int AS n
+         FROM iam.role_assignment ra
+         JOIN iam.role r ON r.tenant_id = ra.tenant_id AND r.id = ra.role_id
+        WHERE ra.user_id = $1 AND r.key IN ('admin', 'owner')`,
+      [targetUserId],
+    );
+    assertNotLastAdmin({
+      adminCount: admins.rows[0]?.n ?? 0,
+      targetIsAdmin: (target.rows[0]?.n ?? 0) > 0,
+      nextIsAdmin,
+    });
+  });
+}
+
+// ---------------------------------------------------------------- arranque inicial
+
+/** Cantidad de usuarios del negocio. */
+export async function countUsers(context: IamContext): Promise<number> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query("SELECT count(*)::int AS n FROM iam.app_user");
+    return rows[0]?.n ?? 0;
+  });
+}
+
+/**
+ * Crea el rol administrador con todos los permisos del catálogo y lo asigna al primer usuario.
+ * Es el único camino en el que un permiso se concede sin que alguien lo conceda.
+ */
+export async function bootstrapAdmin(context: IamContext, userId: string): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    const roleId = uuidv7();
+    await tx.query(
+      `INSERT INTO iam.role (tenant_id, id, key, name, is_system)
+       VALUES ($1, $2, 'admin', 'Administrador', true)
+       ON CONFLICT (tenant_id, key) DO NOTHING`,
+      [context.tenantId, roleId],
+    );
+    const { rows } = await tx.query("SELECT id FROM iam.role WHERE key = 'admin'");
+    const realRoleId = rows[0]?.id as string;
+
+    const { PERMISSIONS } = await import("../domain/iam.ts");
+    for (const [permission, definition] of Object.entries(PERMISSIONS)) {
+      await tx.query(
+        `INSERT INTO iam.role_permission (tenant_id, role_id, permission, scope, needs_reauth)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (tenant_id, role_id, permission) DO NOTHING`,
+        [context.tenantId, realRoleId, permission, "tenant", definition.sensitive ?? false],
+      );
+    }
+
+    await tx.query(
+      `INSERT INTO iam.role_assignment (tenant_id, user_id, role_id)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (tenant_id, user_id, role_id, branch_id) DO NOTHING`,
+      [context.tenantId, userId, realRoleId],
+    );
+  });
+}

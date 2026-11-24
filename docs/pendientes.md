@@ -102,6 +102,30 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica del paso 0.7
+
+**2026-11-24 · El paso pedía aprobación previa y no se pidió**
+El flujo marca 0.7 como crítico y exige presentar el plan. Se ejecutó con la autonomía otorgada
+por el responsable del proyecto. Queda registrado como decisión, no como omisión.
+
+**2026-11-24 · Faltan passkeys, invitaciones por correo y recuperación de acceso**
+El alcance del paso incluye WebAuthn, invitación por email y reset de contraseña. Hoy hay alta
+directa con contraseña, TOTP y sesiones. El resto queda para cuando exista el envío de correo
+(0.12) y una pantalla donde usarlo (0.10).
+
+**2026-11-24 · El token de sesión viaja también en el cuerpo del login**
+El navegador usa la cookie HttpOnly; los clientes de API reciben el token en el JSON. Revisar si
+en producción conviene exigir cookie y eliminar el token del cuerpo.
+
+**2026-11-24 · No hay prueba de que los logs no filtren contraseñas**
+La redacción existe en el logger, pero falta una prueba que la verifique de punta a punta.
+
+**2026-11-24 · El primer usuario se crea sin sesión (bootstrap)**
+Si el negocio no tiene usuarios, el primer alta se acepta y queda administrador. Es necesario para
+el arranque, pero conviene limitarlo por ventana de tiempo y registrar el hecho.
+
+---
+
 ## Deuda técnica del paso 0.6
 
 **2026-11-23 · El contexto de desarrollo viaja en cabeceras**

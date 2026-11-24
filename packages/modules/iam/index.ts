@@ -1,6 +1,38 @@
 /**
- * Módulo iam.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de identidad y acceso.
  */
-export const MODULE_NAME = "iam" as const;
+
+export {
+  assignRole,
+  authorizeForUser,
+  type CreateUserInput,
+  confirmTotp,
+  createRole,
+  createUser,
+  enrollTotp,
+  getGrants,
+  hashPassword,
+  hashToken,
+  type IamContext,
+  type LoginInput,
+  type LoginResult,
+  login,
+  newOpaqueToken,
+  revokeSession,
+  sessionUser,
+  verifyPassword,
+} from "./src/application/iam.ts";
+export {
+  assertKnownPermission,
+  assertNotLastAdmin,
+  assertPassword,
+  authorize,
+  checkPassword,
+  type Decision,
+  isKnownPermission,
+  PERMISSIONS,
+  type PermissionGrant,
+  SCOPES,
+  type Scope,
+} from "./src/domain/iam.ts";
+export { type AuthedRequest, iamRoutes, requirePermission } from "./src/interface/routes.ts";
