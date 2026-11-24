@@ -1,0 +1,325 @@
+/**
+ * Casos de uso de organización.
+ *
+ * Siempre dentro de `withTenantTx`: el contexto fija el negocio y RLS hace el resto.
+ */
+
+import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
+import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  assertBranchInput,
+  assertCanDeleteBranch,
+  type BranchInput,
+  resolveSetting,
+  resolveTerminology,
+  type ScopeType,
+  type SettingRow,
+} from "../domain/org.ts";
+
+export interface OrgContext {
+  tenantId: TenantId;
+  userId: UserId;
+}
+
+const WHOLE_TENANT = "00000000-0000-0000-0000-000000000000";
+
+// ---------------------------------------------------------------- entidades legales
+
+export interface LegalEntityInput {
+  legalName: string;
+  taxId: string;
+  taxCondition: string;
+  address?: string;
+}
+
+export async function createLegalEntity(
+  context: OrgContext,
+  input: LegalEntityInput,
+): Promise<{ id: string }> {
+  if (!input.legalName?.trim() || !input.taxId?.trim() || !input.taxCondition?.trim()) {
+    throw new DomainError(
+      "VALIDATION_FAILED",
+      "razón social, identificación fiscal y condición son obligatorios",
+    );
+  }
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO app.legal_entity (tenant_id, id, legal_name, tax_id, tax_condition, address, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        context.tenantId,
+        id,
+        input.legalName,
+        input.taxId,
+        input.taxCondition,
+        input.address ?? null,
+        context.userId,
+      ],
+    );
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "org.legal_entity.created",
+        tenantId: context.tenantId,
+        payload: { legalEntityId: id, legalName: input.legalName, taxId: input.taxId },
+      }),
+    );
+    return { id };
+  });
+}
+
+export async function listLegalEntities(context: OrgContext) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, legal_name, tax_id, tax_condition, address, active
+         FROM app.legal_entity ORDER BY legal_name`,
+    );
+    return rows;
+  });
+}
+
+// ---------------------------------------------------------------- sucursales
+
+export async function createBranch(
+  context: OrgContext,
+  input: BranchInput & { fiscalPoint?: string },
+): Promise<{ id: string }> {
+  assertBranchInput(input);
+  return withTenantTx(context, async (tx) => {
+    const entity = await tx.query("SELECT 1 FROM app.legal_entity WHERE id = $1 AND active", [
+      input.legalEntityId,
+    ]);
+    if ((entity.rowCount ?? 0) === 0) {
+      throw new DomainError("NOT_FOUND", "la entidad legal no existe o no está vigente", {
+        legalEntityId: input.legalEntityId,
+      });
+    }
+
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO app.branch (tenant_id, id, legal_entity_id, name, address, time_zone, fiscal_point, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        context.tenantId,
+        id,
+        input.legalEntityId,
+        input.name,
+        input.address ?? null,
+        input.timeZone,
+        input.fiscalPoint ?? null,
+        context.userId,
+      ],
+    );
+    await tx.query(
+      `INSERT INTO app.branch_legal_entity_history (tenant_id, branch_id, legal_entity_id, created_by)
+       VALUES ($1, $2, $3, $4)`,
+      [context.tenantId, id, input.legalEntityId, context.userId],
+    );
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "org.branch.created",
+        tenantId: context.tenantId,
+        payload: { branchId: id, name: input.name, legalEntityId: input.legalEntityId },
+      }),
+    );
+    return { id };
+  });
+}
+
+export async function listBranches(context: OrgContext) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT b.id, b.name, b.time_zone, b.fiscal_point, b.active, b.legal_entity_id,
+              e.legal_name
+         FROM app.branch b
+         JOIN app.legal_entity e ON e.tenant_id = b.tenant_id AND e.id = b.legal_entity_id
+        ORDER BY b.name`,
+    );
+    return rows;
+  });
+}
+
+/**
+ * Desactiva una sucursal.
+ * Si nunca tuvo datos se puede borrar; con datos, solo desactivar.
+ */
+export async function deactivateBranch(
+  context: OrgContext,
+  branchId: string,
+  options: { hard?: boolean } = {},
+): Promise<{ id: string; active: boolean; deleted: boolean }> {
+  return withTenantTx(context, async (tx) => {
+    if (options.hard) {
+      const count = await countBranchData(tx, branchId);
+      assertCanDeleteBranch(count);
+      await tx.query("DELETE FROM app.branch WHERE id = $1", [branchId]);
+      return { id: branchId, active: false, deleted: true };
+    }
+
+    await tx.query(
+      "UPDATE app.branch SET active = false, updated_at = now(), updated_by = $2, version = version + 1 WHERE id = $1",
+      [branchId, context.userId],
+    );
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "org.branch.deactivated",
+        tenantId: context.tenantId,
+        payload: { branchId },
+      }),
+    );
+    return { id: branchId, active: false, deleted: false };
+  });
+}
+
+/** Cuenta datos asociados. Con el esquema actual no hay tablas de datos todavía. */
+async function countBranchData(tx: Tx, branchId: string): Promise<number> {
+  const { rows } = await tx.query(
+    `SELECT count(*)::int AS n FROM app.branch_hours WHERE branch_id = $1`,
+    [branchId],
+  );
+  return rows[0]?.n ?? 0;
+}
+
+// ---------------------------------------------------------------- configuración
+
+export async function setSetting(
+  context: OrgContext,
+  input: { key: string; value: unknown; scopeType: ScopeType; scopeId?: string },
+): Promise<{ key: string; scopeType: ScopeType }> {
+  return withTenantTx(context, async (tx) => {
+    const scopeId = input.scopeType === "branch" ? input.scopeId : WHOLE_TENANT;
+    if (input.scopeType === "branch" && !scopeId) {
+      throw new DomainError("VALIDATION_FAILED", "una configuración de sucursal necesita scopeId");
+    }
+    await tx.query(
+      `INSERT INTO app.setting (tenant_id, id, scope_type, scope_id, key, value, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (tenant_id, scope_type, scope_id, key)
+       DO UPDATE SET value = EXCLUDED.value, updated_at = now(), version = app.setting.version + 1`,
+      [
+        context.tenantId,
+        uuidv7(),
+        input.scopeType,
+        scopeId,
+        input.key,
+        JSON.stringify(input.value),
+        context.userId,
+      ],
+    );
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "org.setting.changed",
+        tenantId: context.tenantId,
+        payload: { key: input.key, scopeType: input.scopeType, scopeId },
+      }),
+    );
+    return { key: input.key, scopeType: input.scopeType };
+  });
+}
+
+/** Resuelve una o varias claves en cascada, devolviendo valor y origen. */
+export async function resolveSettings(
+  context: OrgContext,
+  keys: string[],
+  branchId?: string,
+): Promise<{ key: string; value: unknown; source: string }[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT scope_type, scope_id, key, value FROM app.setting WHERE key = ANY($1::text[])`,
+      [keys],
+    );
+    const settings: SettingRow[] = rows.map(
+      (row: { scope_type: ScopeType; scope_id: string; key: string; value: unknown }) => ({
+        scopeType: row.scope_type,
+        scopeId: row.scope_id,
+        key: row.key,
+        value: row.value,
+      }),
+    );
+
+    return keys.map((key) => {
+      try {
+        return resolveSetting({ key, branchId, rows: settings });
+      } catch {
+        return { key, value: null, source: "unset" };
+      }
+    });
+  });
+}
+
+// ---------------------------------------------------------------- terminología
+
+export async function getTerminology(
+  context: OrgContext,
+  keys: string[],
+): Promise<Record<string, string>> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT key, value FROM app.terminology WHERE key = ANY($1::text[])",
+      [keys],
+    );
+    const values: Record<string, string> = {};
+    for (const row of rows as { key: string; value: string }[]) values[row.key] = row.value;
+
+    const result: Record<string, string> = {};
+    for (const key of keys) {
+      try {
+        result[key] = resolveTerminology(key, values);
+      } catch {
+        result[key] = key;
+      }
+    }
+    return result;
+  });
+}
+
+export async function setTerminology(
+  context: OrgContext,
+  pairs: Record<string, string>,
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    for (const [key, value] of Object.entries(pairs)) {
+      await tx.query(
+        `INSERT INTO app.terminology (tenant_id, id, key, value, created_by)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (tenant_id, key)
+         DO UPDATE SET value = EXCLUDED.value, updated_at = now(), version = app.terminology.version + 1`,
+        [context.tenantId, uuidv7(), key, value, context.userId],
+      );
+    }
+  });
+}
+
+// ---------------------------------------------------------------- alta desde plataforma
+
+/**
+ * Consumidor de `platform.tenant.provisioned`: crea la entidad legal y la sucursal iniciales.
+ *
+ * Se llama directamente desde el alta mientras el despachador de outbox no exista (paso 0.11);
+ * cuando exista, esto pasa a ser el manejador del evento sin cambiar la lógica.
+ */
+export async function provisionOrg(
+  tenantId: TenantId,
+  userId: UserId,
+  data: { name: string; taxId?: string },
+): Promise<{ legalEntityId: string; branchId: string }> {
+  const context: OrgContext = { tenantId, userId };
+
+  const entity = await createLegalEntity(context, {
+    legalName: data.name,
+    taxId: data.taxId ?? "SIN-DATO",
+    taxCondition: "responsable_inscripto",
+  });
+
+  const branch = await createBranch(context, {
+    name: data.name,
+    legalEntityId: entity.id,
+    timeZone: "America/Argentina/Buenos_Aires",
+  });
+
+  return { legalEntityId: entity.id, branchId: branch.id };
+}

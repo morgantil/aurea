@@ -1,6 +1,31 @@
 /**
- * Módulo org.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de organización: entidades legales, sucursales, configuración y terminología.
  */
-export const MODULE_NAME = "org" as const;
+
+export {
+  createBranch,
+  createLegalEntity,
+  deactivateBranch,
+  getTerminology,
+  type LegalEntityInput,
+  listBranches,
+  listLegalEntities,
+  type OrgContext,
+  provisionOrg,
+  resolveSettings,
+  setSetting,
+  setTerminology,
+} from "./src/application/org.ts";
+export {
+  assertBranchInput,
+  assertCanDeleteBranch,
+  type BranchInput,
+  DEFAULT_TERMINOLOGY,
+  formatSequence,
+  type ResolvedSetting,
+  resolveSetting,
+  resolveTerminology,
+  type ScopeType,
+  type SettingRow,
+} from "./src/domain/org.ts";
+export { orgRoutes } from "./src/interface/routes.ts";

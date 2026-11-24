@@ -102,6 +102,25 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica del paso 0.6
+
+**2026-11-23 · El contexto de desarrollo viaja en cabeceras**
+`x-tenant-id` y `x-user-id` identifican al llamador en `/v1/org/*`. Es explícito y temporal:
+el paso 0.7 lo reemplaza por identidad real. No exponer esta API fuera de la máquina de desarrollo.
+
+**2026-11-23 · provisionOrg se llama directo, no por evento**
+El consumidor de platform.tenant.provisioned existe como función, pero el despachador de outbox
+llega en el paso 0.11. Hasta entonces el alta de negocio no crea entidad legal automáticamente.
+
+**2026-11-23 · ranch_legal_entity_history solo registra el alta**
+Falta registrar los cambios de entidad legal de una sucursal (la tabla existe y está protegida).
+
+**2026-11-23 · countBranchData solo mira horarios**
+Cuando existan turnos y ventas, el conteo de "datos asociados" tiene que incluirlos, o se podrá
+borrar una sucursal con historia.
+
+---
+
 ## Deuda técnica del paso 0.5
 
 **2026-11-23 · La API valida a mano, sin esquemas Zod ni OpenAPI**

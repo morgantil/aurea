@@ -1,0 +1,146 @@
+/**
+ * Dominio de organización.
+ *
+ * Reglas puras: jerarquía negocio → entidad legal → sucursal, resolución de configuración en
+ * cascada y diccionario de terminología. Nada toca la base.
+ */
+import { DomainError } from "@aurea/kernel";
+
+// ---------------------------------------------------------------- sucursales
+
+export interface BranchInput {
+  name: string;
+  legalEntityId: string;
+  timeZone: string;
+  fiscalPoint?: string;
+  address?: string;
+}
+
+const TZ_RE = /^[A-Za-z]+\/[A-Za-z_]+(\/[A-Za-z_]+)?$/;
+
+/**
+ * Valida una sucursal antes de crearla.
+ * Una sucursal sin entidad legal no existe: no hay a quién facturar.
+ */
+export function assertBranchInput(input: BranchInput): void {
+  if (!input.name.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "la sucursal necesita un nombre");
+  }
+  if (!input.legalEntityId) {
+    throw new DomainError("VALIDATION_FAILED", "la sucursal necesita una entidad legal");
+  }
+  if (!TZ_RE.test(input.timeZone)) {
+    throw new DomainError("VALIDATION_FAILED", "zona horaria inválida", {
+      timeZone: input.timeZone,
+      regla: "formato IANA, por ejemplo America/Argentina/Buenos_Aires",
+    });
+  }
+}
+
+/**
+ * Una sucursal con datos asociados no se borra: se desactiva.
+ * Borrarla dejaría turnos y ventas apuntando a la nada.
+ */
+export function assertCanDeleteBranch(dataCount: number): void {
+  if (dataCount > 0) {
+    throw new DomainError(
+      "PRECONDITION_FAILED",
+      "la sucursal tiene datos asociados: desactivala en lugar de borrarla",
+      { dataCount },
+    );
+  }
+}
+
+// ---------------------------------------------------------------- configuración
+
+export type ScopeType = "platform" | "tenant" | "branch";
+
+export interface SettingRow {
+  scopeType: ScopeType;
+  scopeId: string;
+  key: string;
+  value: unknown;
+}
+
+export interface ResolvedSetting {
+  key: string;
+  value: unknown;
+  /** De dónde salió el valor: es la mitad del valor de esta función. */
+  source: ScopeType | "default";
+}
+
+const PRECEDENCE: ScopeType[] = ["branch", "tenant", "platform"];
+
+/**
+ * Resuelve una clave en cascada: gana el alcance más específico.
+ * Devuelve también el origen, porque un valor sin origen no se puede auditar.
+ */
+export function resolveSetting(input: {
+  key: string;
+  branchId?: string | undefined;
+  rows: SettingRow[];
+  defaultValue?: unknown | undefined;
+}): ResolvedSetting {
+  const { key, branchId, rows, defaultValue } = input;
+
+  for (const scope of PRECEDENCE) {
+    const candidates = rows.filter((row) => row.key === key && row.scopeType === scope);
+    if (candidates.length === 0) continue;
+
+    if (scope === "branch") {
+      const match = candidates.find((row) => row.scopeId === branchId);
+      if (match) return { key, value: match.value, source: "branch" };
+      continue;
+    }
+
+    const match = candidates[0] as SettingRow;
+    return { key, value: match.value, source: scope };
+  }
+
+  if (defaultValue !== undefined) {
+    return { key, value: defaultValue, source: "default" };
+  }
+  throw new DomainError("NOT_FOUND", `la configuración "${key}" no está definida`, { key });
+}
+
+// ---------------------------------------------------------------- terminología
+
+/** Valores por defecto del núcleo; cada pack puede cambiarlos. */
+export const DEFAULT_TERMINOLOGY: Record<string, string> = {
+  "party.singular": "Cliente",
+  "party.plural": "Clientes",
+  "appointment.singular": "Turno",
+  "appointment.plural": "Turnos",
+  "resource.singular": "Recurso",
+  "resource.plural": "Recursos",
+  "professional.singular": "Profesional",
+  "professional.plural": "Profesionales",
+  "service.singular": "Servicio",
+  "service.plural": "Servicios",
+};
+
+/**
+ * Traduce una clave usando los valores del negocio y, si no está, el valor por defecto.
+ * Un pack de estética dirá "Paciente" donde el núcleo dice "Cliente".
+ */
+export function resolveTerminology(
+  key: string,
+  tenantValues: Record<string, string>,
+  defaults: Record<string, string> = DEFAULT_TERMINOLOGY,
+): string {
+  const value = tenantValues[key] ?? defaults[key];
+  if (value === undefined) {
+    throw new DomainError("NOT_FOUND", `no hay término para "${key}"`, { key });
+  }
+  return value;
+}
+
+// ---------------------------------------------------------------- numeraciones
+
+/**
+ * Formatea un número de documento con prefijo y relleno.
+ * La numeración es por sucursal: dos sucursales pueden emitir el mismo número.
+ */
+export function formatSequence(prefix: string, value: bigint, padding = 8): string {
+  return `${prefix}-${value.toString().padStart(padding, "0")}`;
+}

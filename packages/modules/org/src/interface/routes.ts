@@ -1,0 +1,167 @@
+/**
+ * Rutas de organización.
+ *
+ * Mientras no exista identidad real (paso 0.7), el contexto de desarrollo se toma de las
+ * cabeceras `x-tenant-id` y `x-user-id`. Es explícito y temporal: en producción esto no existe.
+ */
+
+import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import {
+  createBranch,
+  createLegalEntity,
+  deactivateBranch,
+  getTerminology,
+  listBranches,
+  listLegalEntities,
+  type OrgContext,
+  resolveSettings,
+  setSetting,
+  setTerminology,
+} from "../application/org.ts";
+import type { ScopeType } from "../domain/org.ts";
+
+function devContext(request: FastifyRequest): OrgContext {
+  const tenantId = request.headers["x-tenant-id"];
+  const userId = request.headers["x-user-id"];
+  if (typeof tenantId !== "string" || typeof userId !== "string") {
+    throw new DomainError("UNAUTHENTICATED", "faltan x-tenant-id y x-user-id");
+  }
+  return { tenantId: tenantId as TenantId, userId: userId as UserId };
+}
+
+function fail(reply: FastifyReply, error: unknown): void {
+  const problem = toProblem(error, { production: process.env.NODE_ENV === "production" });
+  reply.code(problem.status).type("application/problem+json").send(problem);
+}
+
+export async function orgRoutes(app: FastifyInstance): Promise<void> {
+  app.post("/v1/org/legal-entities", async (request, reply) => {
+    try {
+      const context = devContext(request);
+      const body = request.body as { legalName?: string; taxId?: string; taxCondition?: string };
+      const result = await createLegalEntity(context, {
+        legalName: body?.legalName ?? "",
+        taxId: body?.taxId ?? "",
+        taxCondition: body?.taxCondition ?? "",
+      });
+      reply.code(201).send(result);
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.get("/v1/org/legal-entities", async (request, reply) => {
+    try {
+      reply.send({ legalEntities: await listLegalEntities(devContext(request)) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/org/branches", async (request, reply) => {
+    try {
+      const context = devContext(request);
+      const body = request.body as {
+        name?: string;
+        legalEntityId?: string;
+        timeZone?: string;
+        fiscalPoint?: string;
+        address?: string;
+      };
+      const result = await createBranch(context, {
+        name: body?.name ?? "",
+        legalEntityId: body?.legalEntityId ?? "",
+        timeZone: body?.timeZone ?? "America/Argentina/Buenos_Aires",
+        ...(body?.fiscalPoint ? { fiscalPoint: body.fiscalPoint } : {}),
+        ...(body?.address ? { address: body.address } : {}),
+      });
+      reply.code(201).send(result);
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.get("/v1/org/branches", async (request, reply) => {
+    try {
+      reply.send({ branches: await listBranches(devContext(request)) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.delete("/v1/org/branches/:id", async (request, reply) => {
+    try {
+      const context = devContext(request);
+      const { id } = request.params as { id: string };
+      const hard = (request.query as { hard?: string })?.hard === "true";
+      reply.send(await deactivateBranch(context, id, { hard }));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.get("/v1/org/settings", async (request, reply) => {
+    try {
+      const context = devContext(request);
+      const query = request.query as { keys?: string; branchId?: string };
+      const keys = (query.keys ?? "").split(",").filter(Boolean);
+      if (keys.length === 0) {
+        throw new DomainError("VALIDATION_FAILED", "indicá al menos una clave en ?keys=");
+      }
+      reply.send({ settings: await resolveSettings(context, keys, query.branchId) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.put("/v1/org/settings", async (request, reply) => {
+    try {
+      const context = devContext(request);
+      const body = request.body as {
+        key?: string;
+        value?: unknown;
+        scopeType?: ScopeType;
+        scopeId?: string;
+      };
+      if (!body?.key || !body?.scopeType) {
+        throw new DomainError("VALIDATION_FAILED", "key y scopeType son obligatorios");
+      }
+      reply.send(
+        await setSetting(context, {
+          key: body.key,
+          value: body.value,
+          scopeType: body.scopeType,
+          ...(body.scopeId ? { scopeId: body.scopeId } : {}),
+        }),
+      );
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.get("/v1/org/terminology", async (request, reply) => {
+    try {
+      const context = devContext(request);
+      const query = request.query as { keys?: string };
+      const keys = (query.keys ?? "party.singular,appointment.singular").split(",").filter(Boolean);
+      reply.send({ terminology: await getTerminology(context, keys) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.put("/v1/org/terminology", async (request, reply) => {
+    try {
+      const context = devContext(request);
+      const body = request.body as { values?: Record<string, string> };
+      if (!body?.values || Object.keys(body.values).length === 0) {
+        throw new DomainError("VALIDATION_FAILED", "values es obligatorio");
+      }
+      await setTerminology(context, body.values);
+      reply.send({ updated: Object.keys(body.values).length });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+}

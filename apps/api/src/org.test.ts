@@ -1,0 +1,183 @@
+/**
+ * Pruebas de aceptación del paso 0.6, contra la base local.
+ *
+ * Verifican la jerarquía negocio → entidad legal → sucursal y la resolución de configuración
+ * en los tres niveles, mostrando el origen del valor.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildServer } from "./server.ts";
+
+process.env.PLATFORM_DEV_TOKEN = "token-de-prueba-1234";
+
+const app = buildServer();
+const tenantId = "33333333-3333-4333-8333-333333333333";
+const userId = "44444444-4444-4444-8444-444444444444";
+const auth = { "x-tenant-id": tenantId, "x-user-id": userId };
+
+let branchId = "";
+const settingKey = "agenda.slot_minutes." + "prueba";
+let legalEntityId = "";
+
+beforeAll(async () => {
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+  const { closePools } = await import("@aurea/db");
+  await closePools();
+});
+
+describe("organización", () => {
+  it("exige contexto de desarrollo", async () => {
+    const response = await app.inject({ method: "GET", url: "/v1/org/branches" });
+    expect(response.statusCode).toBe(401);
+  });
+
+  it("crea una entidad legal", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/org/legal-entities",
+      headers: auth,
+      payload: {
+        legalName: "Estética Demo SRL",
+        taxId: "30-71234567-8",
+        taxCondition: "responsable_inscripto",
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    legalEntityId = response.json().id;
+    expect(legalEntityId).toBeTruthy();
+  });
+
+  it("rechaza una entidad legal incompleta", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/org/legal-entities",
+      headers: auth,
+      payload: { legalName: "Solo nombre" },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("crea una sucursal asociada", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/org/branches",
+      headers: auth,
+      payload: {
+        name: "Sede Centro",
+        legalEntityId,
+        timeZone: "America/Argentina/Buenos_Aires",
+        fiscalPoint: "0001",
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    branchId = response.json().id;
+  });
+
+  it("rechaza una sucursal sin entidad legal vigente", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/org/branches",
+      headers: auth,
+      payload: {
+        name: "Sede Fantasma",
+        legalEntityId: "99999999-9999-4999-8999-999999999999",
+        timeZone: "America/Argentina/Buenos_Aires",
+      },
+    });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it("rechaza una zona horaria inválida", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/org/branches",
+      headers: auth,
+      payload: { name: "Sede", legalEntityId, timeZone: "UTC-3" },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("lista sucursales con su entidad legal", async () => {
+    const response = await app.inject({ method: "GET", url: "/v1/org/branches", headers: auth });
+    expect(response.statusCode).toBe(200);
+    const branches = response.json().branches;
+    expect(
+      branches.some((b: { id: string; legal_name: string }) => b.id === branchId && b.legal_name),
+    ).toBe(true);
+  });
+
+  it("resuelve la configuración en los tres niveles e informa el origen", async () => {
+    // plataforma
+    await app.inject({
+      method: "PUT",
+      url: "/v1/org/settings",
+      headers: auth,
+      payload: { key: settingKey, value: 30, scopeType: "platform" },
+    });
+    let response = await app.inject({
+      method: "GET",
+      url: `/v1/org/settings?keys=${settingKey}&branchId=${branchId}`,
+      headers: auth,
+    });
+    expect(response.json().settings[0]).toMatchObject({ value: 30, source: "platform" });
+
+    // negocio gana sobre plataforma
+    await app.inject({
+      method: "PUT",
+      url: "/v1/org/settings",
+      headers: auth,
+      payload: { key: settingKey, value: 15, scopeType: "tenant" },
+    });
+    response = await app.inject({
+      method: "GET",
+      url: `/v1/org/settings?keys=${settingKey}&branchId=${branchId}`,
+      headers: auth,
+    });
+    expect(response.json().settings[0]).toMatchObject({ value: 15, source: "tenant" });
+
+    // sucursal gana sobre todo
+    await app.inject({
+      method: "PUT",
+      url: "/v1/org/settings",
+      headers: auth,
+      payload: { key: settingKey, value: 10, scopeType: "branch", scopeId: branchId },
+    });
+    response = await app.inject({
+      method: "GET",
+      url: `/v1/org/settings?keys=${settingKey}&branchId=${branchId}`,
+      headers: auth,
+    });
+    expect(response.json().settings[0]).toMatchObject({ value: 10, source: "branch" });
+  });
+
+  it("devuelve terminología del negocio y del núcleo", async () => {
+    await app.inject({
+      method: "PUT",
+      url: "/v1/org/terminology",
+      headers: auth,
+      payload: { values: { "party.singular": "Paciente" } },
+    });
+    const response = await app.inject({
+      method: "GET",
+      url: "/v1/org/terminology?keys=party.singular,appointment.singular",
+      headers: auth,
+    });
+    expect(response.json().terminology).toEqual({
+      "party.singular": "Paciente",
+      "appointment.singular": "Turno",
+    });
+  });
+
+  it("desactiva una sucursal sin borrarla", async () => {
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/v1/org/branches/${branchId}`,
+      headers: auth,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ active: false, deleted: false });
+  });
+});

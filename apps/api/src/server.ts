@@ -5,6 +5,7 @@
  * real de usuarios llega en el paso 0.7; hoy opera un token de desarrollo para el personal.
  */
 
+import { orgRoutes } from "@aurea/module-org";
 import { platformRoutes } from "@aurea/module-platform";
 import Fastify from "fastify";
 
@@ -23,6 +24,7 @@ export function buildServer() {
   });
 
   app.register(platformRoutes);
+  app.register(orgRoutes);
 
   return app;
 }
