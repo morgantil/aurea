@@ -7,12 +7,12 @@
 
 ## Dónde estamos
 
-| Campo                 | Valor                                                               |
-| --------------------- | ------------------------------------------------------------------- |
-| Fase                  | **0 — fundación en curso**: monorepo, infraestructura y kernel      |
-| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`)        |
-| Entorno local         | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit             |
-| Último hito           | **paso 0.3 completo** — kernel con 43 pruebas y 92,8 % de cobertura |
+| Campo                 | Valor                                                         |
+| --------------------- | ------------------------------------------------------------- |
+| Fase                  | **0 — fundación en curso**: monorepo, kernel y base de datos  |
+| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`)  |
+| Entorno local         | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit       |
+| Último hito           | **paso 0.4 completo** — aislamiento entre negocios demostrado |
 
 ## Qué está listo
 
@@ -30,6 +30,7 @@
 | Decisiones registradas (ADR)                 | ✅ **ADR-001 a 008** — 4 fundacionales + 4 con medición                             |
 | Pruebas de concepto (paso 0.2)               | ✅ **4 de 4**: RLS con pooler · formularios · tiempo real · agenda UI               |
 | Kernel técnico (paso 0.3)                    | ✅ dinero, prorrateo, IDs, contexto, módulos, eventos, idempotencia — **92,8 %**    |
+| Base de datos y multi-tenencia (paso 0.4)    | ✅ RLS forzada, outbox, `check-rls` y **16 verificaciones de aislamiento**          |
 
 ## En curso
 
@@ -55,6 +56,6 @@ aparecen, se sepa que fueron una elección y no un olvido.
 
 ## Próximos pasos
 
-1. **Paso 0.4: base de datos y multi-tenencia** — `check-rls` real y `test:isolation`.
+1. **Paso 0.5: plataforma** — `POST /v1/platform/tenants` crea un negocio en menos de 10 s.
 2. Escribir las historias de H0 a partir de `PLT`, `IAM`, `ORG` y `AUD`.
-3. Pasos 0.5 a 0.13 hasta el hito H0: negocio operable en 15 minutos.
+3. Pasos 0.6 a 0.13 hasta el hito H0: negocio operable en 15 minutos.

@@ -1,0 +1,95 @@
+/**
+ * check-rls — verifica el aislamiento en el catálogo de PostgreSQL.
+ *
+ * Falla si alguna tabla de un esquema de negocio:
+ *  - no tiene `tenant_id`,
+ *  - no tiene RLS habilitada,
+ *  - no tiene RLS forzada,
+ *  - no tiene la política estándar,
+ *  - no tiene `tenant_id` en la clave primaria.
+ *
+ * Una tabla sin RLS no es un pendiente: es una fuga esperando ocurrir.
+ *
+ * Uso: node tools/ci/check-rls.mjs
+ */
+import pg from "pg";
+
+const BUSINESS_SCHEMAS = (process.env.BUSINESS_SCHEMAS ?? "events,app,platform").split(",");
+
+const config = {
+  host: process.env.POSTGRES_HOST ?? "127.0.0.1",
+  port: Number(process.env.POSTGRES_PORT ?? 5432),
+  database: process.env.POSTGRES_DB ?? "aurea",
+  user: process.env.POSTGRES_USER ?? "aurea_migrator",
+  password: process.env.POSTGRES_PASSWORD ?? "dev_migrator_cambiar",
+};
+
+const QUERY = `
+  SELECT
+    n.nspname                      AS schema,
+    c.relname                      AS table,
+    c.relrowsecurity               AS rls_enabled,
+    c.relforcerowsecurity          AS rls_forced,
+    EXISTS (
+      SELECT 1 FROM pg_attribute a
+       WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND a.attnum > 0 AND NOT a.attisdropped
+    )                              AS has_tenant_id,
+    EXISTS (
+      SELECT 1 FROM pg_policy p
+       WHERE p.polrelid = c.oid AND p.polname = 'tenant_isolation'
+    )                              AS has_policy,
+    COALESCE((
+      SELECT bool_or(a.attname = 'tenant_id')
+        FROM pg_index i
+        JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+       WHERE i.indrelid = c.oid AND i.indisprimary
+    ), false)                      AS pk_has_tenant
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE c.relkind = 'r'
+   AND n.nspname = ANY ($1::text[])
+ ORDER BY n.nspname, c.relname
+`;
+
+async function main() {
+  const client = new pg.Client(config);
+  try {
+    await client.connect();
+  } catch (error) {
+    console.error(`check-rls: no se pudo conectar a la base: ${error.message}`);
+    process.exit(1);
+  }
+
+  const { rows } = await client.query(QUERY, [BUSINESS_SCHEMAS]);
+  await client.end();
+
+  if (rows.length === 0) {
+    console.log(`check-rls: no hay tablas en los esquemas ${BUSINESS_SCHEMAS.join(", ")}`);
+    return;
+  }
+
+  const problems = [];
+  for (const row of rows) {
+    const issues = [];
+    if (!row.has_tenant_id) issues.push("sin tenant_id");
+    if (!row.rls_enabled) issues.push("RLS deshabilitada");
+    if (!row.rls_forced) issues.push("RLS no forzada");
+    if (!row.has_policy) issues.push("sin política tenant_isolation");
+    if (!row.pk_has_tenant) issues.push("clave primaria sin tenant_id");
+    if (issues.length > 0) problems.push(`${row.schema}.${row.table}: ${issues.join(", ")}`);
+  }
+
+  if (problems.length > 0) {
+    console.error("check-rls: tablas sin aislamiento correcto\n");
+    for (const problem of problems) console.error(`  - ${problem}`);
+    console.error("\nToda tabla de negocio necesita tenant_id, RLS forzada y política estándar.");
+    process.exit(1);
+  }
+
+  console.log(`check-rls: ${rows.length} tabla(s) con aislamiento correcto`);
+}
+
+main().catch((error) => {
+  console.error(`check-rls: ${error.message}`);
+  process.exit(1);
+});

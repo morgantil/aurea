@@ -102,6 +102,28 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica del paso 0.4
+
+**2026-11-23 · `defineTenantTable` castea el tipo de Drizzle**
+La firma de `pgTable` no admite columnas dinámicas con tipos precisos, así que el helper castea.
+La forma real no depende de TypeScript: la verifican `check-rls` (catálogo de PostgreSQL) y la suite
+de aislamiento. Revisar cuando el primer módulo concreto use el helper (paso 0.5).
+
+**2026-11-23 · El despachador del outbox queda para 0.11**
+`publishEvent`, `claimBatch` con `SKIP LOCKED` y `claimInbox` están implementados y probados. El
+worker con pg-boss (reintentos, espera exponencial, cola de errores) necesita el worker, que llega en
+0.11. Hasta entonces el outbox se llena pero nadie lo vacía: **no usar eventos en producción**.
+
+**2026-11-23 · `test:isolation` no está en CI**
+Necesita una base viva y crea un esquema temporal. Se corre a mano con `pnpm test:isolation`. Al
+armar el CI (0.13) hay que decidir si se levanta un servicio de Postgres o se usa Testcontainers.
+
+**2026-11-23 · `pnpm db:reset` no implementa `--fresh`**
+El script apunta a `node tools/db/migrate.mjs --fresh`, pero el ejecutor todavía no interpreta ese
+argumento. Mientras tanto, reiniciar es `pnpm infra:reset && pnpm infra:up && pnpm db:migrate`.
+
+---
+
 ## Huecos detectados por las pruebas de concepto (paso 0.2)
 
 **2026-11-22 · La agenda no tiene vista móvil**

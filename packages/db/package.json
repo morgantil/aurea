@@ -1,0 +1,15 @@
+{
+  "name": "@aurea/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aurea/kernel": "workspace:*",
+    "drizzle-orm": "0.45.2"
+  }
+}
