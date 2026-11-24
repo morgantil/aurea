@@ -1,0 +1,19 @@
+{
+  "name": "AUREA — Gestión para clínicas",
+  "short_name": "AUREA",
+  "description": "Gestión de turnos, pacientes y caja para clínicas con varias sedes.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f4c5c",
+  "icons": [
+    {
+      "src": "/icono.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

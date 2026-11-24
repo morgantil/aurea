@@ -102,6 +102,30 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica del paso 0.10
+
+**2026-11-24 · La interfaz usa Vite en lugar de Next.js**
+
+ext build falla de forma reproducible por el sistema de módulos del monorepo. Ver ADR-009. Se
+revisa si aparece la necesidad de renderizado en servidor.
+
+**2026-11-24 · El token de sesión vive en sessionStorage**
+Un XSS podría leerlo. La cookie HttpOnly ya se emite; falta que la interfaz la use y saque el token
+del almacenamiento accesible por JavaScript.
+
+**2026-11-24 · El identificador de negocio se escribe a mano en el login**
+Temporal: en producción se resuelve por el dominio (la API ya tiene /v1/tenant/resolve).
+
+**2026-11-24 · No hay pruebas de la interfaz**
+No hay pruebas de componente ni de extremo a extremo. Lo que existe es verificación manual y el
+build. Entra con Playwright en el paso 1.11.
+
+**2026-11-24 · Falta el service worker para que la PWA sea instalable**
+El manifiesto y el ícono están; Chrome exige además un service worker con manejador de etch.
+Se completa en el paso 0.13 (distribución local y PWA).
+
+---
+
 ## Deuda técnica del paso 0.8
 
 **2026-11-24 · El paso 0.9 (soporte y cuotas) se resolvió junto con 0.8**
