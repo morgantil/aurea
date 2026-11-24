@@ -10,11 +10,16 @@
  *
  * Una tabla sin RLS no es un pendiente: es una fuga esperando ocurrir.
  *
+ * Queda fuera el esquema `platform`: sus tablas son globales por naturaleza (un negocio no se
+ * puede scopear a un negocio). Se protegen por rol —solo `aurea_platform` escribe y la
+ * aplicación solo recibe SELECT sobre lo que necesita para resolver el host—, no por política.
+ * Si algún día una tabla de `platform` guarda datos de pacientes, tiene que entrar acá.
+ *
  * Uso: node tools/ci/check-rls.mjs
  */
 import pg from "pg";
 
-const BUSINESS_SCHEMAS = (process.env.BUSINESS_SCHEMAS ?? "events,app,platform").split(",");
+const BUSINESS_SCHEMAS = (process.env.BUSINESS_SCHEMAS ?? "events,app").split(",");
 
 const config = {
   host: process.env.POSTGRES_HOST ?? "127.0.0.1",

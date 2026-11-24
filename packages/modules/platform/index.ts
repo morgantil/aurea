@@ -1,6 +1,40 @@
 /**
- * Módulo platform.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de plataforma: negocios, planes, módulos, flags y rutas.
+ *
+ * Única superficie pública: los casos de uso y el registro de rutas. Nadie importa
+ * archivos internos de este módulo.
  */
-export const MODULE_NAME = "platform" as const;
+
+export {
+  createFeatureFlags,
+  enabledModules,
+  type FeatureFlagClient,
+  type FlagContext,
+  setFlag,
+  toggleModule,
+} from "./src/application/modules.ts";
+export {
+  type ProvisionTenantInput,
+  type ProvisionTenantResult,
+  provisionTenant,
+} from "./src/application/provision-tenant.ts";
+export {
+  changeTenantStatus,
+  clearTenantCache,
+  type ResolvedTenant,
+  resolveTenantByHost,
+} from "./src/application/resolve-tenant.ts";
+export {
+  acceptsRequests,
+  assertCanEnable,
+  assertSubdomain,
+  canTransition,
+  hostFor,
+  isWritable,
+  MODULE_CATALOG,
+  type ModuleCatalogEntry,
+  moduleEntry,
+  TENANT_STATUSES,
+  type TenantStatus,
+} from "./src/domain/tenant.ts";
+export { platformRoutes } from "./src/interface/routes.ts";

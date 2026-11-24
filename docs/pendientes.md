@@ -102,6 +102,32 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica del paso 0.5
+
+**2026-11-23 · La API valida a mano, sin esquemas Zod ni OpenAPI**
+Las rutas comprueban los campos con `if` en lugar de esquemas Zod y no publican OpenAPI. Funciona
+para 6 rutas; con 60 es insostenible. Se regulariza cuando se agregue el segundo grupo de endpoints
+(paso 0.6).
+
+**2026-11-23 · Autenticación de operador por token de desarrollo**
+`PLATFORM_DEV_TOKEN` es una comparación de texto plano. Sirve para local; el paso 0.7 la reemplaza
+por identidad real con segundo factor. No exponer esta API fuera de la máquina de desarrollo.
+
+**2026-11-23 · El esquema `platform` queda fuera de `check-rls`**
+Sus tablas son globales (un negocio no se puede scopear a un negocio) y se protegen por rol, no por
+política. Está documentado en `tools/ci/check-rls.mjs`. Si alguna tabla de `platform` guarda datos
+de pacientes, debe entrar al verificador.
+
+**2026-11-23 · `platform.tenant.status.changed` no se emite todavía**
+`changeTenantStatus` invalida la caché en proceso pero no publica el evento. Se agrega cuando haya
+consumidores reales (paso 0.7), para no publicar un contrato que nadie escucha.
+
+**2026-11-23 · Las pruebas de la API necesitan base viva**
+`apps/api/src/platform.test.ts` usa `inject` contra PostgreSQL real. Igual que `test:isolation`, no
+corre en CI todavía; hay que decidir el servicio de base al armar el pipeline (0.13).
+
+---
+
 ## Deuda técnica del paso 0.4
 
 **2026-11-23 · `defineTenantTable` castea el tipo de Drizzle**

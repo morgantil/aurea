@@ -37,8 +37,14 @@ function poolFor(config: PoolConfig): pg.Pool {
   return pool;
 }
 
+const ROLE_DEFAULTS = {
+  rw: { prefix: "APP_DB", user: "aurea_app", password: "dev_app_cambiar" },
+  ro: { prefix: "RO_DB", user: "aurea_ro", password: "dev_ro_cambiar" },
+  platform: { prefix: "PLATFORM_DB", user: "aurea_platform", password: "dev_platform_cambiar" },
+} as const;
+
 export function poolConfigFromEnv(role: "rw" | "ro" | "platform" = "rw"): PoolConfig {
-  const prefix = role === "rw" ? "APP_DB" : role === "ro" ? "RO_DB" : "PLATFORM_DB";
+  const defaults = ROLE_DEFAULTS[role];
   const usePooler = process.env.USE_PGBOUNCER === "1";
   return {
     host: process.env.POSTGRES_HOST ?? "127.0.0.1",
@@ -46,8 +52,8 @@ export function poolConfigFromEnv(role: "rw" | "ro" | "platform" = "rw"): PoolCo
       usePooler ? (process.env.PGBOUNCER_PORT ?? 6432) : (process.env.POSTGRES_PORT ?? 5432),
     ),
     database: process.env.POSTGRES_DB ?? "aurea",
-    user: process.env[`${prefix}_USER`] ?? (role === "ro" ? "aurea_ro" : "aurea_app"),
-    password: process.env[`${prefix}_PASSWORD`] ?? "dev_app_cambiar",
+    user: process.env[`${defaults.prefix}_USER`] ?? defaults.user,
+    password: process.env[`${defaults.prefix}_PASSWORD`] ?? defaults.password,
   };
 }
 

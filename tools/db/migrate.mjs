@@ -1,19 +1,49 @@
 /**
  * Ejecutor de migraciones.
  *
- * - SQL versionado en packages/db/migrations, aplicado en orden.
+ * - SQL versionado **por módulo**: `packages/db/migrations` y `packages/modules/<m>/migrations`.
  * - Registro en public.schema_migration con la huella de cada archivo.
  * - `lock_timeout` corto: si otra sesión bloquea la tabla, falla rápido en lugar de colgarse.
  * - Una migración ya aplicada no se puede editar: si cambia la huella, se detiene.
  *
- * Uso: node tools/db/migrate.mjs [--rollback-last]
+ * Uso: node tools/db/migrate.mjs
  */
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
 
-const MIGRATIONS_DIR = join(process.cwd(), "packages", "db", "migrations");
+const ROOT = process.cwd();
+
+/**
+ * Recolecta el SQL de todas las fuentes. La clave es `<origen>/<archivo>` para que dos módulos
+ * puedan numerar desde 0001 sin chocar, y el orden lo fija el prefijo numérico del archivo.
+ */
+function collectMigrations() {
+  const sources = [{ origin: "db", dir: join(ROOT, "packages", "db", "migrations") }];
+
+  const modulesDir = join(ROOT, "packages", "modules");
+  if (existsSync(modulesDir)) {
+    for (const entry of readdirSync(modulesDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const dir = join(modulesDir, entry.name, "migrations");
+      if (existsSync(dir)) sources.push({ origin: entry.name, dir });
+    }
+  }
+
+  const migrations = [];
+  for (const source of sources) {
+    for (const file of readdirSync(source.dir).filter((name) => name.endsWith(".sql"))) {
+      migrations.push({
+        name: `${source.origin}/${file}`,
+        order: file.slice(0, 4),
+        path: join(source.dir, file),
+      });
+    }
+  }
+
+  return migrations.sort((a, b) => a.order.localeCompare(b.order) || a.name.localeCompare(b.name));
+}
 
 const config = {
   host: process.env.POSTGRES_HOST ?? "127.0.0.1",
@@ -38,6 +68,11 @@ async function main() {
     )
   `);
 
+  // Compatibilidad: los registros anteriores no llevaban el origen en el nombre.
+  await client.query(
+    "UPDATE public.schema_migration SET name = 'db/' || name WHERE position('/' in name) = 0",
+  );
+
   const applied = new Map(
     (await client.query("SELECT name, checksum FROM public.schema_migration")).rows.map((row) => [
       row.name,
@@ -45,9 +80,7 @@ async function main() {
     ]),
   );
 
-  const files = readdirSync(MIGRATIONS_DIR)
-    .filter((name) => name.endsWith(".sql"))
-    .sort();
+  const files = collectMigrations();
 
   if (files.length === 0) {
     console.log("no hay migraciones");
@@ -58,14 +91,14 @@ async function main() {
   let pending = 0;
 
   for (const file of files) {
-    const sql = readFileSync(join(MIGRATIONS_DIR, file), "utf8");
+    const sql = readFileSync(file.path, "utf8");
     const hash = checksum(sql);
-    const previous = applied.get(file);
+    const previous = applied.get(file.name);
 
     if (previous !== undefined) {
       if (previous !== hash) {
         throw new Error(
-          `${file} ya fue aplicada y su contenido cambió. Las migraciones aplicadas no se editan: creá una nueva.`,
+          `${file.name} ya fue aplicada y su contenido cambió. Las migraciones aplicadas no se editan: creá una nueva.`,
         );
       }
       continue;
@@ -79,14 +112,14 @@ async function main() {
       await client.query(sql);
       await client.query(
         "INSERT INTO public.schema_migration (name, checksum, duration_ms) VALUES ($1, $2, $3)",
-        [file, hash, Date.now() - started],
+        [file.name, hash, Date.now() - started],
       );
       await client.query("COMMIT");
       pending += 1;
-      console.log(`aplicada ${file} en ${Date.now() - started} ms`);
+      console.log(`aplicada ${file.name} en ${Date.now() - started} ms`);
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
-      throw new Error(`falló ${file}: ${error.message}`);
+      throw new Error(`falló ${file.name}: ${error.message}`);
     }
   }
 

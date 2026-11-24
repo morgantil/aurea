@@ -1,0 +1,160 @@
+/**
+ * Rutas de plataforma.
+ *
+ * Solo operadores. En este paso la autenticación es un token de desarrollo; el paso 0.7 la
+ * reemplaza por identidad real. El token se compara contra `PLATFORM_DEV_TOKEN`.
+ */
+
+import { withPlatformTx } from "@aurea/db";
+import { DomainError, toProblem } from "@aurea/kernel";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { enabledModules, setFlag, toggleModule } from "../application/modules.ts";
+import { provisionTenant } from "../application/provision-tenant.ts";
+import { changeTenantStatus, resolveTenantByHost } from "../application/resolve-tenant.ts";
+import type { TenantStatus } from "../domain/tenant.ts";
+
+function requireOperator(request: FastifyRequest): void {
+  const expected = process.env.PLATFORM_DEV_TOKEN;
+  if (!expected) {
+    throw new DomainError("INTERNAL", "PLATFORM_DEV_TOKEN no está configurado");
+  }
+  const header = request.headers.authorization ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  if (token !== expected) {
+    throw new DomainError("UNAUTHENTICATED", "token de operador inválido");
+  }
+}
+
+function fail(reply: FastifyReply, error: unknown): void {
+  const problem = toProblem(error, { production: process.env.NODE_ENV === "production" });
+  reply.code(problem.status).type("application/problem+json").send(problem);
+}
+
+export async function platformRoutes(app: FastifyInstance): Promise<void> {
+  app.post("/v1/platform/tenants", async (request, reply) => {
+    try {
+      requireOperator(request);
+      const body = request.body as { name?: string; subdomain?: string; planId?: string };
+      if (!body?.name || !body?.subdomain) {
+        throw new DomainError("VALIDATION_FAILED", "nombre y subdominio son obligatorios");
+      }
+      const result = await provisionTenant({
+        name: body.name,
+        subdomain: body.subdomain,
+        ...(body.planId ? { planId: body.planId } : {}),
+      });
+      reply.code(201).send({
+        tenantId: result.tenantId,
+        host: result.host,
+        status: result.status,
+        event: result.event.type,
+      });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.get("/v1/platform/tenants", async (request, reply) => {
+    try {
+      requireOperator(request);
+      const rows = await withPlatformTx(async (tx) => {
+        const { rows: tenants } = await tx.query(
+          `SELECT t.id, t.name, t.status, r.host, t.created_at
+             FROM platform.tenant t
+             LEFT JOIN platform.tenant_route r ON r.tenant_id = t.id
+            ORDER BY t.created_at DESC
+            LIMIT 100`,
+        );
+        return tenants;
+      });
+      reply.send({ tenants: rows });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.get("/v1/platform/tenants/:id", async (request, reply) => {
+    try {
+      requireOperator(request);
+      const { id } = request.params as { id: string };
+      const tenant = await withPlatformTx(async (tx) => {
+        const { rows } = await tx.query(
+          `SELECT t.id, t.name, t.status, t.plan_id, r.host
+             FROM platform.tenant t
+             LEFT JOIN platform.tenant_route r ON r.tenant_id = t.id
+            WHERE t.id = $1`,
+          [id],
+        );
+        return rows[0];
+      });
+      if (!tenant) throw new DomainError("NOT_FOUND", "el negocio no existe", { id });
+      reply.send({ tenant, modules: await enabledModules(id) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/platform/tenants/:id/status", async (request, reply) => {
+    try {
+      requireOperator(request);
+      const { id } = request.params as { id: string };
+      const { status } = request.body as { status?: TenantStatus };
+      if (!status) throw new DomainError("VALIDATION_FAILED", "status es obligatorio");
+      await changeTenantStatus(id, status);
+      reply.send({ tenantId: id, status });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/platform/tenants/:id/modules", async (request, reply) => {
+    try {
+      requireOperator(request);
+      const { id } = request.params as { id: string };
+      const body = request.body as { module?: string; enabled?: boolean; branchId?: string };
+      if (!body?.module || typeof body.enabled !== "boolean") {
+        throw new DomainError("VALIDATION_FAILED", "module y enabled son obligatorios");
+      }
+      const result = await toggleModule({
+        tenantId: id,
+        moduleKey: body.module,
+        enabled: body.enabled,
+        ...(body.branchId ? { branchId: body.branchId } : {}),
+      });
+      reply.send(result);
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/platform/flags", async (request, reply) => {
+    try {
+      requireOperator(request);
+      const body = request.body as { key?: string; enabled?: boolean; tenantId?: string };
+      if (!body?.key || typeof body.enabled !== "boolean") {
+        throw new DomainError("VALIDATION_FAILED", "key y enabled son obligatorios");
+      }
+      await setFlag({
+        key: body.key,
+        enabled: body.enabled,
+        ...(body.tenantId ? { tenantId: body.tenantId } : {}),
+      });
+      reply.send({ key: body.key, enabled: body.enabled });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Resolución pública por host: la usa la web para saber a qué negocio sirve. */
+  app.get("/v1/tenant/resolve", async (request, reply) => {
+    try {
+      const host = (request.query as { host?: string })?.host ?? request.headers.host ?? "";
+      const tenant = await resolveTenantByHost(host);
+      reply.send(tenant);
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+}
+
+export { resolveTenantByHost };

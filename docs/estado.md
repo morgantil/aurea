@@ -7,12 +7,12 @@
 
 ## Dónde estamos
 
-| Campo                 | Valor                                                         |
-| --------------------- | ------------------------------------------------------------- |
-| Fase                  | **0 — fundación en curso**: monorepo, kernel y base de datos  |
-| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`)  |
-| Entorno local         | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit       |
-| Último hito           | **paso 0.4 completo** — aislamiento entre negocios demostrado |
+| Campo                 | Valor                                                          |
+| --------------------- | -------------------------------------------------------------- |
+| Fase                  | **0 — fundación en curso**: kernel, base de datos y plataforma |
+| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`)   |
+| Entorno local         | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit        |
+| Último hito           | **paso 0.5 completo** — alta de negocio por API en ~84 ms      |
 
 ## Qué está listo
 
@@ -31,6 +31,7 @@
 | Pruebas de concepto (paso 0.2)               | ✅ **4 de 4**: RLS con pooler · formularios · tiempo real · agenda UI               |
 | Kernel técnico (paso 0.3)                    | ✅ dinero, prorrateo, IDs, contexto, módulos, eventos, idempotencia — **92,8 %**    |
 | Base de datos y multi-tenencia (paso 0.4)    | ✅ RLS forzada, outbox, `check-rls` y **16 verificaciones de aislamiento**          |
+| Plataforma (paso 0.5)                        | ✅ alta de negocio por API, estados, módulos, flags y resolución por host           |
 
 ## En curso
 
@@ -56,6 +57,6 @@ aparecen, se sepa que fueron una elección y no un olvido.
 
 ## Próximos pasos
 
-1. **Paso 0.5: plataforma** — `POST /v1/platform/tenants` crea un negocio en menos de 10 s.
-2. Escribir las historias de H0 a partir de `PLT`, `IAM`, `ORG` y `AUD`.
-3. Pasos 0.6 a 0.13 hasta el hito H0: negocio operable en 15 minutos.
+1. **Paso 0.6: organización** — entidades legales, sucursales y configuración en cascada.
+2. Paso 0.7: identidad y acceso (reemplaza el token de operador por identidad real).
+3. Pasos 0.8 a 0.13 hasta el hito H0: negocio operable en 15 minutos.
