@@ -102,6 +102,30 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de cobros (fase 2)
+
+**2026-11-25 · El número de recibo se calcula contando filas**
+
+extReceiptNumber usa count(*) + 1. Con dos cajas cobrando a la vez en la misma sucursal
+pueden chocar; el índice único lo impide, pero el error llega al operador. Debe usar una secuencia
+de base (
+extval) por sucursal.
+
+**2026-11-25 · La anulación del cobro no genera asiento de reversa**
+Borra las imputaciones y marca el pago, pero el libro sigue con el asiento original. Falta el
+asiento inverso.
+
+**2026-11-25 · Sin conciliación de tarjetas ni transferencias**
+No hay importación del resumen de la terminal ni matching automático.
+
+**2026-11-25 · Sin mora ni planes de pago**
+La antigüedad se informa; no hay recargo por atraso ni acuerdo de cuotas.
+
+**2026-11-25 · Los pagos no se pueden dividir entre medios**
+Un cobro tiene un solo medio. Pagar mitad efectivo y mitad tarjeta requiere dos cobros.
+
+---
+
 ## Deuda técnica de finanzas (fase 2)
 
 **2026-11-25 · El cargo por venta no lo dispara el evento todavía**

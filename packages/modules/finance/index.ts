@@ -3,6 +3,13 @@
  */
 
 export {
+  applyPaymentToSales,
+  openSalesFor,
+  paymentDetail,
+  receivablesAging,
+  reversePayment,
+} from "./src/application/collections.ts";
+export {
   accountStatement,
   cashSummary,
   chargeForSale,
@@ -14,6 +21,17 @@ export {
   postJournal,
   registerPayment,
 } from "./src/application/ledger.ts";
+export {
+  type AgingBucket,
+  type Allocation,
+  agingBucket,
+  agingReport,
+  allocatePayment,
+  daysBetween,
+  type OpenSale,
+  outstandingOf,
+  receiptNumber,
+} from "./src/domain/collections.ts";
 export {
   assertBalanced,
   assertCashOpen,
@@ -29,4 +47,5 @@ export {
   patientAccountCode,
   REVENUE_CODE,
 } from "./src/domain/ledger.ts";
+export { collectionsRoutes } from "./src/interface/collections-routes.ts";
 export { financeRoutes } from "./src/interface/routes.ts";
