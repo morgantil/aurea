@@ -5,8 +5,14 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
+    "dev": "tsx src/index.ts",
+    "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
-  "description": "worker"
+  "description": "Despachador de eventos y trabajos programados",
+  "dependencies": {
+    "@aurea/db": "workspace:*",
+    "@aurea/kernel": "workspace:*"
+  }
 }

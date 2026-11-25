@@ -180,32 +180,21 @@ button.secundario {
   font-weight: 600;
 }
 
-.menu-button {
-  background: transparent;
-  color: inherit;
-  border-color: var(--borde);
-}
-
-/* angosto: el menú es un popover del botón */
+/* angosto: la misma lista se envuelve debajo del logotipo; no se oculta ningún enlace */
 @media (max-width: 40rem) {
-  .site-menu:popover-open {
-    position: fixed;
-    inset: auto 1rem auto auto;
-    inset-block-start: 4.25rem;
-    flex-direction: column;
-    align-items: stretch;
-    min-inline-size: 14rem;
-    padding: 0.5rem;
-    border: 1px solid var(--borde);
-    border-radius: var(--radio);
-    background: var(--fondo);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+  .header-inner {
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
-}
 
-@media (min-width: 40.0625rem) {
-  .menu-button {
-    display: none;
+  .site-nav {
+    order: 3;
+    inline-size: 100%;
+    margin-inline-start: 0;
+  }
+
+  .site-menu {
+    flex-wrap: wrap;
   }
 }
 

@@ -39,12 +39,16 @@ export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
         return;
       }
 
-      const cuerpo = (await respuesta.json()) as { token?: string };
+      const cuerpo = (await respuesta.json()) as { token?: string; userId?: string };
       if (!cuerpo.token) {
         setError("La respuesta del servidor no trajo la sesión.");
         return;
       }
-      onIngreso({ token: cuerpo.token, tenant });
+      if (!cuerpo.userId) {
+        setError("La respuesta del servidor no trajo el usuario.");
+        return;
+      }
+      onIngreso({ token: cuerpo.token, tenant, userId: cuerpo.userId });
     } catch {
       setError("No hay conexión con el servidor.");
     } finally {

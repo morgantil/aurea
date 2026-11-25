@@ -11,8 +11,8 @@ interface Sucursal {
 /**
  * Panel: cabecera con navegación y selector de sucursal.
  *
- * Una sola lista semántica de navegación en todos los anchos; en pantallas chicas se abre como
- * popover del botón y `aria-current="page"` marca dónde está la persona.
+ * Una sola lista semántica de navegación en todos los anchos; en pantallas chicas se envuelve
+ * debajo del logotipo y `aria-current="page"` marca dónde está la persona.
  */
 export function Panel({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void }) {
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
@@ -27,7 +27,7 @@ export function Panel({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void
       headers: {
         authorization: `Bearer ${sesion.token}`,
         "x-tenant-id": sesion.tenant,
-        "x-user-id": "",
+        "x-user-id": sesion.userId,
       },
     })
       .then(async (respuesta) => {
@@ -62,15 +62,7 @@ export function Panel({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void
             AUREA
           </a>
           <nav className="site-nav" aria-label="Principal">
-            <button
-              className="menu-button"
-              type="button"
-              popoverTarget="menu-principal"
-              aria-controls="menu-principal"
-            >
-              Menú
-            </button>
-            <ul id="menu-principal" className="site-menu" popover="auto">
+            <ul id="menu-principal" className="site-menu">
               <li>
                 <a href="/" aria-current="page">
                   Panel

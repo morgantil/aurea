@@ -102,11 +102,27 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica del paso 0.11
+
+**2026-11-24 · El trabajador arranca sin cola persistente propia**
+El despachador usa el outbox de la base con bloqueo por fila. Alcanza para el volumen actual y evita
+sumar un broker. Si el volumen crece, se evalúa una cola dedicada.
+
+**2026-11-24 · Los manejadores de eventos solo registran**
+Existen los tres manejadores del alta de negocio, pero todavía no crean datos: el alta de organización
+se llama directo desde plataforma. Cuando el despachador esté en marcha (0.13), se cambia a evento.
+
+**2026-11-24 · Sin trazas distribuidas**
+Hay identificador de solicitud y métricas, no OpenTelemetry. Se agrega cuando haya más de un servicio
+en juego.
+
+---
+
 ## Deuda técnica del paso 0.10
 
 **2026-11-24 · La interfaz usa Vite en lugar de Next.js**
 
-ext build falla de forma reproducible por el sistema de módulos del monorepo. Ver ADR-009. Se
+`next build` falla de forma reproducible por el sistema de módulos del monorepo. Ver ADR-009. Se
 revisa si aparece la necesidad de renderizado en servidor.
 
 **2026-11-24 · El token de sesión vive en sessionStorage**

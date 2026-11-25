@@ -7,6 +7,8 @@
 export interface Sesion {
   token: string;
   tenant: string;
+  /** Identificador del usuario: las rutas con contexto de desarrollo lo exigen. */
+  userId: string;
 }
 
 const CLAVE = "aurea.sesion";
@@ -16,8 +18,14 @@ export function leerSesion(): Sesion | null {
     const crudo = sessionStorage.getItem(CLAVE);
     if (!crudo) return null;
     const datos = JSON.parse(crudo) as Partial<Sesion>;
-    if (typeof datos.token !== "string" || typeof datos.tenant !== "string") return null;
-    return { token: datos.token, tenant: datos.tenant };
+    if (
+      typeof datos.token !== "string" ||
+      typeof datos.tenant !== "string" ||
+      typeof datos.userId !== "string"
+    ) {
+      return null;
+    }
+    return { token: datos.token, tenant: datos.tenant, userId: datos.userId };
   } catch {
     return null;
   }

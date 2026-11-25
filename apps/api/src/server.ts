@@ -1,8 +1,8 @@
 /**
  * API de AUREA.
  *
- * En este paso solo registra las rutas de plataforma y un endpoint de salud. La autenticación
- * real de usuarios llega en el paso 0.7; hoy opera un token de desarrollo para el personal.
+ * Registra observabilidad, salud y las rutas de cada módulo. La autenticación de operador y de
+ * usuario ya conviven: el token de desarrollo quedó solo para el personal de plataforma.
  */
 
 import { auditRoutes } from "@aurea/module-audit";
@@ -10,9 +10,12 @@ import { iamRoutes } from "@aurea/module-iam";
 import { orgRoutes } from "@aurea/module-org";
 import { platformRoutes } from "@aurea/module-platform";
 import Fastify from "fastify";
+import { registrarObservabilidad } from "./observability.ts";
 
 export function buildServer() {
   const app = Fastify({ logger: false, disableRequestLogging: true });
+
+  registrarObservabilidad(app);
 
   app.get("/health", async () => ({ ok: true, service: "api" }));
 
