@@ -19,7 +19,25 @@
  */
 import pg from "pg";
 
-const BUSINESS_SCHEMAS = (process.env.BUSINESS_SCHEMAS ?? "events,app,audit").split(",");
+/**
+ * Esquemas que no son de negocio: catálogo del sistema, público y plataforma (global por diseño).
+ * Todo lo demás con tablas se verifica: así una migración nueva no puede quedar sin control.
+ */
+const EXCLUIDOS = new Set(
+  (process.env.BUSINESS_SCHEMAS_EXCLUDE ?? "public,platform,information_schema").split(","),
+);
+
+async function esquemasDeNegocio(client) {
+  const { rows } = await client.query(`
+    SELECT n.nspname AS nombre
+      FROM pg_namespace n
+     WHERE n.nspname NOT LIKE 'pg_%'
+       AND n.nspname <> 'information_schema'
+       AND EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = n.oid AND c.relkind = 'r')
+     ORDER BY 1
+  `);
+  return rows.map((row) => row.nombre).filter((nombre) => !EXCLUIDOS.has(nombre));
+}
 
 const config = {
   host: process.env.POSTGRES_HOST ?? "127.0.0.1",
@@ -65,11 +83,12 @@ async function main() {
     process.exit(1);
   }
 
-  const { rows } = await client.query(QUERY, [BUSINESS_SCHEMAS]);
+  const esquemas = await esquemasDeNegocio(client);
+  const { rows } = await client.query(QUERY, [esquemas]);
   await client.end();
 
   if (rows.length === 0) {
-    console.log(`check-rls: no hay tablas en los esquemas ${BUSINESS_SCHEMAS.join(", ")}`);
+    console.log("check-rls: no hay tablas de negocio");
     return;
   }
 

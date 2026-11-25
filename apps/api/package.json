@@ -15,6 +15,7 @@
     "@aurea/db": "workspace:*",
     "@aurea/kernel": "workspace:*",
     "@aurea/module-audit": "workspace:*",
+    "@aurea/module-crm": "workspace:*",
     "@aurea/module-iam": "workspace:*",
     "@aurea/module-org": "workspace:*",
     "@aurea/module-platform": "workspace:*",

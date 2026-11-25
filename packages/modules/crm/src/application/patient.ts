@@ -1,0 +1,311 @@
+/**
+ * Casos de uso de clientes.
+ *
+ * El alta **no bloquea por duplicados**: devuelve las coincidencias y deja que la persona decida.
+ * Un sistema que impide registrar dos "Juan Pérez" es un sistema que la recepcionista esquiva.
+ */
+
+import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
+import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  assertPatientInput,
+  type ConsentKind,
+  canBook,
+  canContact,
+  findDuplicates,
+  normalizeDocument,
+  normalizeEmail,
+  normalizePhone,
+  type PatientInput,
+  type PatientStatus,
+} from "../domain/patient.ts";
+
+export interface CrmContext {
+  tenantId: TenantId;
+  userId?: UserId;
+}
+
+export interface CreatePatientResult {
+  patientId: string;
+  duplicates: { id: string; motivo: string; confianza: string }[];
+}
+
+export async function createPatient(
+  context: CrmContext,
+  input: PatientInput,
+): Promise<CreatePatientResult> {
+  assertPatientInput(input);
+
+  const documento = normalizeDocument(input.document);
+  const telefono = normalizePhone(input.phone);
+  const correo = normalizeEmail(input.email);
+
+  return withTenantTx(context, async (tx) => {
+    // candidatos para detectar duplicados: se acota por documento, teléfono o nombre
+    const { rows: candidatos } = await tx.query(
+      `SELECT id, full_name, document, phone, email
+         FROM crm.patient
+        WHERE ($1::text IS NOT NULL AND document = $1)
+           OR ($2::text IS NOT NULL AND phone = $2)
+           OR ($3::text IS NOT NULL AND lower(full_name) LIKE '%' || lower($3) || '%')
+        LIMIT 20`,
+      [documento ?? null, telefono ?? null, input.fullName.split(" ")[0] ?? null],
+    );
+
+    const duplicates = findDuplicates(
+      {
+        fullName: input.fullName,
+        ...(documento ? { document: documento } : {}),
+        ...(telefono ? { phone: telefono } : {}),
+        ...(correo ? { email: correo } : {}),
+      },
+      candidatos.map(
+        (row: {
+          id: string;
+          full_name: string;
+          document: string | null;
+          phone: string | null;
+          email: string | null;
+        }) => ({
+          id: row.id,
+          fullName: row.full_name,
+          document: row.document,
+          phone: row.phone,
+          email: row.email,
+        }),
+      ),
+    );
+
+    // el documento es único: si ya existe, es un conflicto real, no una advertencia
+    if (documento) {
+      const existente = candidatos.find(
+        (row: { document: string | null }) => row.document === documento,
+      );
+      if (existente) {
+        throw new DomainError("CONFLICT", "ya existe un cliente con ese documento", {
+          patientId: existente.id,
+        });
+      }
+    }
+
+    const patientId = uuidv7();
+    await tx.query(
+      `INSERT INTO crm.patient
+         (tenant_id, id, full_name, document_type, document, birth_date, email, phone, status, origin, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [
+        context.tenantId,
+        patientId,
+        input.fullName.trim(),
+        input.documentType ?? "dni",
+        documento ?? null,
+        input.birthDate ?? null,
+        correo ?? null,
+        telefono ?? null,
+        input.status ?? "active",
+        null,
+        context.userId ?? null,
+      ],
+    );
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "crm.patient.created",
+        tenantId: context.tenantId,
+        payload: { patientId, fullName: input.fullName, duplicates: duplicates.length },
+      }),
+    );
+
+    return { patientId, duplicates };
+  });
+}
+
+export interface SearchInput {
+  query?: string;
+  status?: PatientStatus;
+  limit?: number;
+}
+
+/** Búsqueda por nombre, documento o teléfono. Se resuelve en el servidor, nunca en el navegador. */
+export async function searchPatients(context: CrmContext, input: SearchInput = {}) {
+  const limite = Math.min(Math.max(input.limit ?? 20, 1), 100);
+  const texto = input.query?.trim() ?? "";
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, full_name, document, phone, email, status, created_at
+         FROM crm.patient
+        WHERE ($1::text = '' OR full_name ILIKE '%' || $1 || '%' OR document LIKE '%' || $1 || '%' OR phone LIKE '%' || $1 || '%')
+          AND ($2::text IS NULL OR status = $2)
+        ORDER BY full_name
+        LIMIT $3`,
+      [texto, input.status ?? null, limite],
+    );
+    return rows;
+  });
+}
+
+export async function getPatient(context: CrmContext, patientId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, full_name, document_type, document, birth_date, email, phone, address, city,
+              occupation, status, notes, created_at, version
+         FROM crm.patient WHERE id = $1`,
+      [patientId],
+    );
+    const paciente = rows[0];
+    if (!paciente) throw new DomainError("NOT_FOUND", "el cliente no existe", { patientId });
+
+    const { rows: etiquetas } = await tx.query(
+      `SELECT t.id, t.name, t.color, t.clinical
+         FROM crm.patient_tag pt JOIN crm.tag t ON t.tenant_id = pt.tenant_id AND t.id = pt.tag_id
+        WHERE pt.patient_id = $1`,
+      [patientId],
+    );
+    const { rows: consentimientos } = await tx.query(
+      "SELECT kind, granted, source FROM crm.consent WHERE patient_id = $1",
+      [patientId],
+    );
+
+    return { ...paciente, tags: etiquetas, consents: consentimientos };
+  });
+}
+
+/** Cambia el estado del cliente y deja el motivo en el evento. */
+export async function changePatientStatus(
+  context: CrmContext,
+  patientId: string,
+  status: PatientStatus,
+  reason?: string,
+) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query("SELECT status FROM crm.patient WHERE id = $1", [patientId]);
+    const actual = rows[0]?.status as PatientStatus | undefined;
+    if (!actual) throw new DomainError("NOT_FOUND", "el cliente no existe", { patientId });
+    if (actual === status) return { patientId, status };
+
+    await tx.query(
+      "UPDATE crm.patient SET status = $2, updated_at = now(), updated_by = $3, version = version + 1 WHERE id = $1",
+      [patientId, status, context.userId ?? null],
+    );
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "crm.patient.status_changed",
+        tenantId: context.tenantId,
+        payload: { patientId, from: actual, to: status, reason: reason ?? null },
+      }),
+    );
+    return { patientId, status };
+  });
+}
+
+/** Registra o revoca un consentimiento. Sin fila no hay permiso. */
+export async function setConsent(
+  context: CrmContext,
+  patientId: string,
+  kind: ConsentKind,
+  granted: boolean,
+  source = "system",
+) {
+  return withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO crm.consent (tenant_id, patient_id, kind, granted, source, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (tenant_id, patient_id, kind)
+       DO UPDATE SET granted = EXCLUDED.granted, source = EXCLUDED.source, updated_at = now(),
+                     version = crm.consent.version + 1`,
+      [context.tenantId, patientId, kind, granted, source, context.userId ?? null],
+    );
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "crm.consent.changed",
+        tenantId: context.tenantId,
+        payload: { patientId, kind, granted },
+      }),
+    );
+    return { patientId, kind, granted };
+  });
+}
+
+/** Responde si se puede contactar al cliente por un canal, con el motivo cuando no. */
+export async function canContactPatient(
+  context: CrmContext,
+  patientId: string,
+  kind: ConsentKind,
+): Promise<{ allowed: boolean; reason?: string }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query("SELECT status FROM crm.patient WHERE id = $1", [patientId]);
+    const fila = rows[0];
+    if (!fila) throw new DomainError("NOT_FOUND", "el cliente no existe", { patientId });
+
+    const { rows: consentimientos } = await tx.query(
+      "SELECT kind, granted FROM crm.consent WHERE patient_id = $1",
+      [patientId],
+    );
+    const mapa: Record<string, boolean> = {};
+    for (const c of consentimientos) mapa[c.kind] = c.granted;
+
+    return canContact(fila.status as PatientStatus, mapa, kind);
+  });
+}
+
+// ---------------------------------------------------------------- etiquetas
+
+export async function createTag(
+  context: CrmContext,
+  input: { name: string; color?: string; clinical?: boolean },
+) {
+  if (!input.name?.trim())
+    throw new DomainError("VALIDATION_FAILED", "la etiqueta necesita un nombre");
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO crm.tag (tenant_id, id, name, color, clinical, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        context.tenantId,
+        id,
+        input.name.trim(),
+        input.color ?? "#0f4c5c",
+        input.clinical ?? false,
+        context.userId ?? null,
+      ],
+    );
+    return { tagId: id };
+  });
+}
+
+export async function listTags(context: CrmContext) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query("SELECT id, name, color, clinical FROM crm.tag ORDER BY name");
+    return rows;
+  });
+}
+
+export async function assignTag(context: CrmContext, patientId: string, tagId: string) {
+  return withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO crm.patient_tag (tenant_id, patient_id, tag_id, created_by)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (tenant_id, patient_id, tag_id) DO NOTHING`,
+      [context.tenantId, patientId, tagId, context.userId ?? null],
+    );
+    return { patientId, tagId };
+  });
+}
+
+/** ¿Se le puede agendar un turno? Un cliente fallecido o en legales no debería. */
+export async function assertCanBook(tx: Tx, patientId: string): Promise<void> {
+  const { rows } = await tx.query("SELECT status FROM crm.patient WHERE id = $1", [patientId]);
+  const fila = rows[0];
+  if (!fila) throw new DomainError("NOT_FOUND", "el cliente no existe", { patientId });
+  if (!canBook(fila.status as PatientStatus)) {
+    throw new DomainError("PRECONDITION_FAILED", "el cliente no admite turnos nuevos", {
+      patientId,
+      status: fila.status,
+    });
+  }
+}

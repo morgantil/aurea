@@ -1,0 +1,155 @@
+/**
+ * Rutas de clientes.
+ *
+ * Contexto de desarrollo por cabeceras, igual que organización. La identidad real llega cuando
+ * todas las rutas usen la sesión; está anotado en pendientes.
+ */
+
+import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import {
+  assignTag,
+  type CrmContext,
+  canContactPatient,
+  changePatientStatus,
+  createPatient,
+  createTag,
+  getPatient,
+  listTags,
+  searchPatients,
+  setConsent,
+} from "../application/patient.ts";
+import type { ConsentKind, PatientStatus } from "../domain/patient.ts";
+
+function contexto(request: FastifyRequest): CrmContext {
+  const tenantId = request.headers["x-tenant-id"];
+  const userId = request.headers["x-user-id"];
+  if (typeof tenantId !== "string" || !tenantId) {
+    throw new DomainError("UNAUTHENTICATED", "falta x-tenant-id");
+  }
+  return {
+    tenantId: tenantId as TenantId,
+    ...(typeof userId === "string" && userId ? { userId: userId as UserId } : {}),
+  };
+}
+
+function fallo(reply: FastifyReply, error: unknown): void {
+  const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
+  reply.code(problema.status).type("application/problem+json").send(problema);
+}
+
+export async function crmRoutes(app: FastifyInstance): Promise<void> {
+  app.post("/v1/crm/patients", async (request, reply) => {
+    try {
+      const body = request.body as {
+        fullName?: string;
+        document?: string;
+        birthDate?: string;
+        email?: string;
+        phone?: string;
+      };
+      const resultado = await createPatient(contexto(request), {
+        fullName: body?.fullName ?? "",
+        ...(body?.document ? { document: body.document } : {}),
+        ...(body?.birthDate ? { birthDate: body.birthDate } : {}),
+        ...(body?.email ? { email: body.email } : {}),
+        ...(body?.phone ? { phone: body.phone } : {}),
+      });
+      reply.code(201).send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/crm/patients", async (request, reply) => {
+    try {
+      const query = request.query as { q?: string; status?: string; limit?: string };
+      const pacientes = await searchPatients(contexto(request), {
+        ...(query.q ? { query: query.q } : {}),
+        ...(query.status ? { status: query.status as PatientStatus } : {}),
+        ...(query.limit ? { limit: Number(query.limit) } : {}),
+      });
+      reply.send({ patients: pacientes });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/crm/patients/:id", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send(await getPatient(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/crm/patients/:id/status", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as { status?: PatientStatus; reason?: string };
+      if (!body?.status) throw new DomainError("VALIDATION_FAILED", "status es obligatorio");
+      reply.send(await changePatientStatus(contexto(request), id, body.status, body.reason));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/crm/patients/:id/consents", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as { kind?: ConsentKind; granted?: boolean; source?: string };
+      if (!body?.kind || typeof body.granted !== "boolean") {
+        throw new DomainError("VALIDATION_FAILED", "kind y granted son obligatorios");
+      }
+      reply.send(await setConsent(contexto(request), id, body.kind, body.granted, body.source));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/crm/patients/:id/contactable", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const query = request.query as { kind?: ConsentKind };
+      if (!query.kind) throw new DomainError("VALIDATION_FAILED", "indicá ?kind=");
+      reply.send(await canContactPatient(contexto(request), id, query.kind));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/crm/tags", async (request, reply) => {
+    try {
+      reply.send({ tags: await listTags(contexto(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/crm/tags", async (request, reply) => {
+    try {
+      const body = request.body as { name?: string; color?: string; clinical?: boolean };
+      if (!body?.name) throw new DomainError("VALIDATION_FAILED", "name es obligatorio");
+      const resultado = await createTag(contexto(request), {
+        name: body.name,
+        ...(body.color ? { color: body.color } : {}),
+        ...(body.clinical !== undefined ? { clinical: body.clinical } : {}),
+      });
+      reply.code(201).send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/crm/patients/:id/tags", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as { tagId?: string };
+      if (!body?.tagId) throw new DomainError("VALIDATION_FAILED", "tagId es obligatorio");
+      reply.send(await assignTag(contexto(request), id, body.tagId));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+}

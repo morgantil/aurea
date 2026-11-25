@@ -102,6 +102,27 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de clientes (fase 1)
+
+**2026-11-24 · Las rutas de clientes usan el contexto de desarrollo por cabeceras**
+x-tenant-id y x-user-id en lugar de la sesión. Es la misma deuda que organización, y ahora está
+en dos módulos: conviene unificarla antes de seguir agregando rutas.
+
+**2026-11-24 · check-rls tenía 17 tablas sin verificar**
+La lista de esquemas era fija y no incluía iam ni crm. Ahora descubre los esquemas solo; el
+número pasó de 16 a 33 tablas. El fallo estaba en el verificador, no en las tablas.
+
+**2026-11-24 · La unificación de duplicados no está implementada**
+Se detectan y se advierten, pero no hay forma de fusionar dos fichas conservando el historial.
+
+**2026-11-24 · La importación y exportación de clientes no existe**
+Los requisitos CLI-11 y CLI-12 quedan pendientes.
+
+**2026-11-24 · Falta la búsqueda por identificador fiscal y la paginación por cursor**
+La búsqueda actual usa LIMIT simple; con 24.000 clientes hay que pasar a cursor.
+
+---
+
 ## Deuda técnica del paso 0.11
 
 **2026-11-24 · El trabajador arranca sin cola persistente propia**

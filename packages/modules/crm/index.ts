@@ -1,6 +1,36 @@
 /**
- * Módulo crm.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de clientes: alta, búsqueda, duplicados, etiquetas y consentimiento.
  */
-export const MODULE_NAME = "crm" as const;
+
+export {
+  assertCanBook,
+  assignTag,
+  type CreatePatientResult,
+  type CrmContext,
+  canContactPatient,
+  changePatientStatus,
+  createPatient,
+  createTag,
+  getPatient,
+  listTags,
+  type SearchInput,
+  searchPatients,
+  setConsent,
+} from "./src/application/patient.ts";
+export {
+  assertPatientInput,
+  type ConsentKind,
+  type ConsentMap,
+  canBook,
+  canContact,
+  type DuplicateMatch,
+  findDuplicates,
+  nameKey,
+  normalizeDocument,
+  normalizeEmail,
+  normalizePhone,
+  PATIENT_STATUSES,
+  type PatientInput,
+  type PatientStatus,
+} from "./src/domain/patient.ts";
+export { crmRoutes } from "./src/interface/routes.ts";
