@@ -102,6 +102,27 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de agenda (fase 1)
+
+**2026-11-24 · Los horarios de sucursal no se usan todavía**
+La disponibilidad calcula huecos sobre una ventana que pasa el cliente, no sobre pp.branch_hours.
+Falta conectarlos.
+
+**2026-11-24 · Sin serie de turnos ni lista de espera**
+AGE-12 y AGE-13 quedan pendientes.
+
+**2026-11-24 · El sobrecupo con permiso no existe**
+La exclusión de la base rechaza siempre; no hay camino autorizado para forzar un sobrecupo.
+
+**2026-11-24 · El precio del turno se guarda pero no se toma del catálogo**
+createAppointment acepta priceMinor opcional y por defecto guarda cero. Debe resolverlo con
+catalog.priceFor al crear, y así queda congelado en el turno.
+
+**2026-11-24 · La reprogramación no valida el estado del turno original**
+Se puede reprogramar un turno ya atendido. Falta la guarda.
+
+---
+
 ## Deuda técnica del catálogo (fase 1)
 
 **2026-11-24 · La actualización masiva de precios no existe**

@@ -11,6 +11,7 @@ import { crmRoutes } from "@aurea/module-crm";
 import { iamRoutes } from "@aurea/module-iam";
 import { orgRoutes } from "@aurea/module-org";
 import { platformRoutes } from "@aurea/module-platform";
+import { schedulingRoutes } from "@aurea/module-scheduling";
 import Fastify from "fastify";
 import { registrarObservabilidad } from "./observability.ts";
 
@@ -36,6 +37,7 @@ export function buildServer() {
   app.register(auditRoutes);
   app.register(crmRoutes);
   app.register(catalogRoutes);
+  app.register(schedulingRoutes);
 
   return app;
 }

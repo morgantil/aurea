@@ -244,6 +244,9 @@ importers:
       '@aurea/module-platform':
         specifier: workspace:*
         version: link:../../packages/modules/platform
+      '@aurea/module-scheduling':
+        specifier: workspace:*
+        version: link:../../packages/modules/scheduling
       fastify:
         specifier: 5.12.8
         version: 5.12.8
@@ -417,7 +420,14 @@ importers:
 
   packages/modules/sales: {}
 
-  packages/modules/scheduling: {}
+  packages/modules/scheduling:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
 
   packages/packs/aesthetics: {}
 

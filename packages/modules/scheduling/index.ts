@@ -1,6 +1,28 @@
 /**
- * Módulo scheduling.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de agenda: turnos, recursos, profesionales y disponibilidad.
  */
-export const MODULE_NAME = "scheduling" as const;
+
+export {
+  agendaForDay,
+  availability,
+  type CreateAppointmentInput,
+  changeAppointmentStatus,
+  checkAvailability,
+  createAppointment,
+  rescheduleAppointment,
+  type SchedulingContext,
+} from "./src/application/appointment.ts";
+export {
+  APPOINTMENT_STATUSES,
+  type AppointmentInput,
+  type AppointmentStatus,
+  assertAppointmentInput,
+  assertTransition,
+  type BusyInterval,
+  canTransition,
+  endsAt,
+  findConflict,
+  freeSlots,
+  occupiesSlot,
+} from "./src/domain/appointment.ts";
+export { schedulingRoutes } from "./src/interface/routes.ts";

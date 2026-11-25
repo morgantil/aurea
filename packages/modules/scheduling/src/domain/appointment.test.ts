@@ -1,0 +1,112 @@
+import { DomainError } from "@aurea/kernel";
+import { describe, expect, it } from "vitest";
+import {
+  assertAppointmentInput,
+  assertTransition,
+  canTransition,
+  endsAt,
+  findConflict,
+  freeSlots,
+  occupiesSlot,
+} from "./appointment.ts";
+
+const AHORA = new Date("2026-06-15T10:00:00Z");
+
+describe("validación de turnos", () => {
+  it("acepta un turno futuro", () => {
+    expect(() =>
+      assertAppointmentInput({ startsAt: "2026-06-16T12:00:00Z", durationMinutes: 60 }, AHORA),
+    ).not.toThrow();
+  });
+
+  it("rechaza turnos en el pasado y duraciones inválidas", () => {
+    expect(() =>
+      assertAppointmentInput({ startsAt: "2026-06-01T12:00:00Z", durationMinutes: 60 }, AHORA),
+    ).toThrow(/pasado/);
+    expect(() =>
+      assertAppointmentInput({ startsAt: "2026-06-16T12:00:00Z", durationMinutes: 0 }, AHORA),
+    ).toThrow(/duración/);
+    expect(() =>
+      assertAppointmentInput({ startsAt: "no-es-fecha", durationMinutes: 60 }, AHORA),
+    ).toThrow(DomainError);
+  });
+
+  it("calcula el fin del turno", () => {
+    expect(endsAt("2026-06-16T12:00:00.000Z", 90)).toBe("2026-06-16T13:30:00.000Z");
+  });
+});
+
+describe("estados del turno", () => {
+  it("define transiciones válidas e inválidas", () => {
+    expect(canTransition("scheduled", "confirmed")).toBe(true);
+    expect(canTransition("scheduled", "in_room")).toBe(true);
+    expect(canTransition("attended", "scheduled")).toBe(false);
+    expect(canTransition("cancelled", "confirmed")).toBe(false);
+    expect(() => assertTransition("attended", "cancelled")).toThrow(DomainError);
+  });
+
+  it("cancelar libera el horario", () => {
+    expect(occupiesSlot("cancelled")).toBe(false);
+    expect(occupiesSlot("scheduled")).toBe(true);
+    expect(occupiesSlot("attended")).toBe(true);
+  });
+});
+
+describe("superposición", () => {
+  const ocupados = [
+    {
+      startsAt: "2026-06-16T12:00:00Z",
+      endsAt: "2026-06-16T13:00:00Z",
+      status: "scheduled" as const,
+    },
+  ];
+
+  it("detecta solapamiento parcial y total", () => {
+    expect(
+      findConflict({ startsAt: "2026-06-16T12:30:00Z", endsAt: "2026-06-16T13:30:00Z" }, ocupados),
+    ).toBeDefined();
+    expect(
+      findConflict({ startsAt: "2026-06-16T12:10:00Z", endsAt: "2026-06-16T12:20:00Z" }, ocupados),
+    ).toBeDefined();
+  });
+
+  it("no considera conflicto un turno que termina justo antes", () => {
+    expect(
+      findConflict({ startsAt: "2026-06-16T13:00:00Z", endsAt: "2026-06-16T14:00:00Z" }, ocupados),
+    ).toBeUndefined();
+  });
+
+  it("un turno cancelado no bloquea", () => {
+    expect(
+      findConflict({ startsAt: "2026-06-16T12:30:00Z", endsAt: "2026-06-16T13:30:00Z" }, [
+        { ...ocupados[0]!, status: "cancelled" },
+      ]),
+    ).toBeUndefined();
+  });
+});
+
+describe("huecos libres", () => {
+  it("devuelve solo horarios donde entra la duración pedida", () => {
+    const libres = freeSlots({
+      dayStart: "2026-06-16T09:00:00Z",
+      dayEnd: "2026-06-16T12:00:00Z",
+      slotMinutes: 60,
+      durationMinutes: 60,
+      busy: [
+        { startsAt: "2026-06-16T10:00:00Z", endsAt: "2026-06-16T11:00:00Z", status: "confirmed" },
+      ],
+    });
+    expect(libres).toEqual(["2026-06-16T09:00:00.000Z", "2026-06-16T11:00:00.000Z"]);
+  });
+
+  it("sin huecos suficientes devuelve vacío", () => {
+    const libres = freeSlots({
+      dayStart: "2026-06-16T09:00:00Z",
+      dayEnd: "2026-06-16T10:00:00Z",
+      slotMinutes: 30,
+      durationMinutes: 120,
+      busy: [],
+    });
+    expect(libres).toEqual([]);
+  });
+});
