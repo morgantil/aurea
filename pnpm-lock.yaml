@@ -244,6 +244,9 @@ importers:
       '@aurea/module-platform':
         specifier: workspace:*
         version: link:../../packages/modules/platform
+      '@aurea/module-sales':
+        specifier: workspace:*
+        version: link:../../packages/modules/sales
       '@aurea/module-scheduling':
         specifier: workspace:*
         version: link:../../packages/modules/scheduling
@@ -418,7 +421,14 @@ importers:
 
   packages/modules/retention: {}
 
-  packages/modules/sales: {}
+  packages/modules/sales:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
 
   packages/modules/scheduling:
     dependencies:

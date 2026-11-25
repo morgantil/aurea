@@ -1,6 +1,28 @@
 /**
- * Módulo sales.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de ventas: presupuestos, descuento como línea y conversión con prorrateo.
  */
-export const MODULE_NAME = "sales" as const;
+
+export {
+  addQuoteLine,
+  assertSaleBalanced,
+  cancelSale,
+  convertQuote,
+  createQuote,
+  getQuote,
+  type SalesContext,
+  salesForPatient,
+} from "./src/application/quote.ts";
+export {
+  assertCanConvert,
+  assertDiscountWithinSubtotal,
+  assertLine,
+  buildSaleLines,
+  type ConvertedLine,
+  canConvert,
+  discountPercent,
+  QUOTE_STATUSES,
+  type QuoteLine,
+  type QuoteStatus,
+  quoteTotal,
+} from "./src/domain/quote.ts";
+export { salesRoutes } from "./src/interface/routes.ts";

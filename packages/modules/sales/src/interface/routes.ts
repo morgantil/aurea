@@ -1,0 +1,119 @@
+/**
+ * Rutas de ventas.
+ */
+
+import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import {
+  addQuoteLine,
+  cancelSale,
+  convertQuote,
+  createQuote,
+  getQuote,
+  type SalesContext,
+  salesForPatient,
+} from "../application/quote.ts";
+import type { QuoteLine } from "../domain/quote.ts";
+
+function contexto(request: FastifyRequest): SalesContext {
+  const tenantId = request.headers["x-tenant-id"];
+  const userId = request.headers["x-user-id"];
+  if (typeof tenantId !== "string" || !tenantId) {
+    throw new DomainError("UNAUTHENTICATED", "falta x-tenant-id");
+  }
+  return {
+    tenantId: tenantId as TenantId,
+    ...(typeof userId === "string" && userId ? { userId: userId as UserId } : {}),
+  };
+}
+
+function fallo(reply: FastifyReply, error: unknown): void {
+  const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
+  reply.code(problema.status).type("application/problem+json").send(problema);
+}
+
+export async function salesRoutes(app: FastifyInstance): Promise<void> {
+  app.post("/v1/sales/quotes", async (request, reply) => {
+    try {
+      const body = request.body as { branchId?: string; patientId?: string; validUntil?: string };
+      if (!body?.branchId || !body?.patientId) {
+        throw new DomainError("VALIDATION_FAILED", "branchId y patientId son obligatorios");
+      }
+      reply.code(201).send(
+        await createQuote(contexto(request), {
+          branchId: body.branchId,
+          patientId: body.patientId,
+          ...(body.validUntil ? { validUntil: body.validUntil } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/sales/quotes/:id/lines", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as {
+        kind?: QuoteLine["kind"];
+        description?: string;
+        quantity?: number;
+        unitPrice?: string;
+        serviceId?: string;
+        reason?: string;
+      };
+      if (!body?.description || !body?.unitPrice) {
+        throw new DomainError("VALIDATION_FAILED", "description y unitPrice son obligatorios");
+      }
+      reply.code(201).send(
+        await addQuoteLine(contexto(request), id, {
+          kind: body.kind ?? "service",
+          description: body.description,
+          quantity: Number(body.quantity ?? 1),
+          unitMinor: parse(body.unitPrice, "ARS").amount,
+          ...(body.serviceId ? { serviceId: body.serviceId } : {}),
+          ...(body.reason ? { reason: body.reason } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/sales/quotes/:id", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send(await getQuote(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/sales/quotes/:id/convert", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.code(201).send(await convertQuote(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/sales/sales/:id/cancel", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as { reason?: string };
+      reply.send(await cancelSale(contexto(request), id, body?.reason ?? ""));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/sales/patients/:id/sales", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send({ sales: await salesForPatient(contexto(request), id) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+}

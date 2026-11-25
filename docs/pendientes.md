@@ -102,6 +102,29 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de ventas (fase 2)
+
+**2026-11-25 · La venta no genera todavía el cargo en la cuenta corriente**
+Emite sales.sale.created, pero nadie lo consume: el asiento contable llega con el módulo de
+finanzas. Hasta entonces una venta no mueve el saldo del cliente.
+
+**2026-11-25 · No hay tope de descuento por rol**
+discountPercent calcula el porcentaje, pero no se compara contra el permiso del usuario. La
+autorización por tope y la aprobación quedan pendientes.
+
+**2026-11-25 · El descuento se puede cargar como servicio con precio negativo desde la API**
+La validación de dominio lo impide, pero la ruta permite kind: "service" con precio negativo
+porque convierte el precio con parse. Hay que rechazarlo en la ruta también.
+
+**2026-11-25 · Sin estados de presupuesto más allá de la conversión**
+No hay envío, aceptación ni vencimiento automático.
+
+**2026-11-25 · Los importes viajan como texto en las respuestas**
+Evita el fallo de serialización de BigInt, pero conviene un serializador único para todos los
+módulos en lugar de repetir la conversión.
+
+---
+
 ## Deuda técnica de agenda (fase 1)
 
 **2026-11-24 · Los horarios de sucursal no se usan todavía**
