@@ -1,0 +1,116 @@
+/**
+ * Rutas de catálogo.
+ */
+
+import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import {
+  type CatalogContext,
+  createPackage,
+  createService,
+  listServices,
+  setPrice,
+} from "../application/catalog.ts";
+
+function contexto(request: FastifyRequest): CatalogContext {
+  const tenantId = request.headers["x-tenant-id"];
+  const userId = request.headers["x-user-id"];
+  if (typeof tenantId !== "string" || !tenantId) {
+    throw new DomainError("UNAUTHENTICATED", "falta x-tenant-id");
+  }
+  return {
+    tenantId: tenantId as TenantId,
+    ...(typeof userId === "string" && userId ? { userId: userId as UserId } : {}),
+  };
+}
+
+function fallo(reply: FastifyReply, error: unknown): void {
+  const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
+  reply.code(problema.status).type("application/problem+json").send(problema);
+}
+
+export async function catalogRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/v1/catalog/services", async (request, reply) => {
+    try {
+      const query = request.query as {
+        branchId?: string;
+        onDate?: string;
+        includeInactive?: string;
+      };
+      reply.send({
+        services: await listServices(contexto(request), {
+          ...(query.branchId ? { branchId: query.branchId } : {}),
+          ...(query.onDate ? { onDate: query.onDate } : {}),
+          ...(query.includeInactive === "true" ? { includeInactive: true } : {}),
+        }),
+      });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/catalog/services", async (request, reply) => {
+    try {
+      const body = request.body as {
+        code?: string;
+        name?: string;
+        durationMinutes?: number;
+        categoryId?: string;
+        price?: string;
+        branchId?: string;
+      };
+      const precio = body?.price ? parse(body.price, "ARS").amount : undefined;
+      const resultado = await createService(contexto(request), {
+        code: body?.code ?? "",
+        name: body?.name ?? "",
+        durationMinutes: Number(body?.durationMinutes ?? 0),
+        ...(body?.categoryId ? { categoryId: body.categoryId } : {}),
+        ...(precio !== undefined ? { priceMinor: precio } : {}),
+        ...(body?.branchId ? { branchId: body.branchId } : {}),
+      });
+      reply.code(201).send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/catalog/services/:id/prices", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as { amount?: string; branchId?: string; validFrom?: string };
+      if (!body?.amount) throw new DomainError("VALIDATION_FAILED", "amount es obligatorio");
+      const monto = parse(body.amount, "ARS").amount;
+      reply.code(201).send(
+        await setPrice(contexto(request), {
+          serviceId: id,
+          amountMinor: monto,
+          ...(body.branchId ? { branchId: body.branchId } : {}),
+          ...(body.validFrom ? { validFrom: body.validFrom } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/catalog/packages", async (request, reply) => {
+    try {
+      const body = request.body as {
+        code?: string;
+        name?: string;
+        price?: string;
+        items?: { serviceId: string; quantity: number }[];
+      };
+      if (!body?.price) throw new DomainError("VALIDATION_FAILED", "price es obligatorio");
+      const resultado = await createPackage(contexto(request), {
+        code: body.code ?? "",
+        name: body.name ?? "",
+        priceMinor: parse(body.price, "ARS").amount,
+        items: body.items ?? [],
+      });
+      reply.code(201).send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+}

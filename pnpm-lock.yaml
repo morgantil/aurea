@@ -229,6 +229,9 @@ importers:
       '@aurea/module-audit':
         specifier: workspace:*
         version: link:../../packages/modules/audit
+      '@aurea/module-catalog':
+        specifier: workspace:*
+        version: link:../../packages/modules/catalog
       '@aurea/module-crm':
         specifier: workspace:*
         version: link:../../packages/modules/crm
@@ -337,7 +340,14 @@ importers:
         specifier: workspace:*
         version: link:../../kernel
 
-  packages/modules/catalog: {}
+  packages/modules/catalog:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
 
   packages/modules/commissions: {}
 

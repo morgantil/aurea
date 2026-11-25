@@ -1,6 +1,24 @@
 /**
- * Módulo catalog.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de catálogo: servicios, precios versionados por sucursal y paquetes.
  */
-export const MODULE_NAME = "catalog" as const;
+
+export {
+  type CatalogContext,
+  createPackage,
+  createService,
+  listServices,
+  priceFor,
+  setPrice,
+} from "./src/application/catalog.ts";
+export {
+  assertPackageInput,
+  assertServiceInput,
+  closingDateFor,
+  isActiveOn,
+  type PackageInput,
+  type PriceRow,
+  packageDuration,
+  resolvePrice,
+  type ServiceInput,
+} from "./src/domain/catalog.ts";
+export { catalogRoutes } from "./src/interface/routes.ts";

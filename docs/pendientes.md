@@ -102,6 +102,19 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica del catálogo (fase 1)
+
+**2026-11-24 · La actualización masiva de precios no existe**
+CAT-06 pide simulación, programación y reversión; hoy se cambia un precio por vez.
+
+**2026-11-24 · Sin costos ni márgenes**
+CAT-07 y REP-08 necesitan costo por servicio. No está modelado.
+
+**2026-11-24 · Los paquetes no se pueden editar**
+Se crean y quedan. Falta versionar el paquete igual que el precio.
+
+---
+
 ## Deuda técnica de clientes (fase 1)
 
 **2026-11-24 · Las rutas de clientes usan el contexto de desarrollo por cabeceras**

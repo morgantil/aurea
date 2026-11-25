@@ -1,0 +1,132 @@
+import { DomainError } from "@aurea/kernel";
+import { describe, expect, it } from "vitest";
+import {
+  assertPackageInput,
+  assertServiceInput,
+  closingDateFor,
+  isActiveOn,
+  packageDuration,
+  resolvePrice,
+} from "./catalog.ts";
+
+const TODO = "00000000-0000-0000-0000-000000000000";
+const SUCURSAL = "aaaaaaaa-0000-4000-8000-00000000000a";
+
+describe("servicios", () => {
+  it("valida código, nombre y duración", () => {
+    expect(() =>
+      assertServiceInput({ code: "limpieza-facial", name: "Limpieza", durationMinutes: 60 }),
+    ).not.toThrow();
+    expect(() => assertServiceInput({ code: "MAL", name: "X", durationMinutes: 60 })).toThrow(
+      /código/,
+    );
+    expect(() => assertServiceInput({ code: "ok-1", name: "  ", durationMinutes: 60 })).toThrow(
+      /nombre/,
+    );
+    expect(() => assertServiceInput({ code: "ok-1", name: "X", durationMinutes: 0 })).toThrow(
+      /duración/,
+    );
+    expect(() => assertServiceInput({ code: "ok-1", name: "X", durationMinutes: 2000 })).toThrow(
+      /24 horas/,
+    );
+  });
+});
+
+describe("precios versionados", () => {
+  const precios = [
+    {
+      branchId: TODO,
+      amountMinor: 45_000n,
+      currency: "ARS",
+      validFrom: "2026-01-01",
+      validTo: "2026-05-31",
+    },
+    {
+      branchId: TODO,
+      amountMinor: 50_000n,
+      currency: "ARS",
+      validFrom: "2026-06-01",
+      validTo: null,
+    },
+    {
+      branchId: SUCURSAL,
+      amountMinor: 55_000n,
+      currency: "ARS",
+      validFrom: "2026-06-01",
+      validTo: null,
+    },
+  ];
+
+  it("sabe si una versión estaba vigente", () => {
+    expect(isActiveOn(precios[1]!, "2026-07-01")).toBe(true);
+    expect(isActiveOn(precios[0]!, "2026-07-01")).toBe(false);
+    expect(isActiveOn(precios[0]!, "2026-03-15")).toBe(true);
+  });
+
+  it("la sucursal gana sobre el negocio", () => {
+    expect(resolvePrice(precios, { branchId: SUCURSAL, onDate: "2026-07-01" })).toEqual({
+      amountMinor: 55_000n,
+      currency: "ARS",
+      source: "branch",
+    });
+  });
+
+  it("sin precio propio, usa el del negocio", () => {
+    expect(resolvePrice(precios, { branchId: "otra", onDate: "2026-07-01" })).toEqual({
+      amountMinor: 50_000n,
+      currency: "ARS",
+      source: "tenant",
+    });
+  });
+
+  it("respeta la fecha histórica: en marzo valía el precio viejo", () => {
+    expect(resolvePrice(precios, { branchId: "otra", onDate: "2026-03-15" })).toMatchObject({
+      amountMinor: 45_000n,
+      source: "tenant",
+    });
+  });
+
+  it("falla si no hay precio vigente", () => {
+    expect(() => resolvePrice(precios, { branchId: "otra", onDate: "2025-01-01" })).toThrow(
+      DomainError,
+    );
+  });
+
+  it("cierra la versión anterior el día previo", () => {
+    expect(closingDateFor("2026-06-01")).toBe("2026-05-31");
+    expect(closingDateFor("2026-03-01")).toBe("2026-02-28");
+  });
+});
+
+describe("paquetes", () => {
+  it("rechaza paquetes vacíos, sin precio o con cantidades inválidas", () => {
+    expect(() => assertPackageInput({ code: "p", name: "P", priceMinor: 100n, items: [] })).toThrow(
+      /al menos un servicio/,
+    );
+    expect(() =>
+      assertPackageInput({
+        code: "p",
+        name: "P",
+        priceMinor: 0n,
+        items: [{ serviceId: "s", quantity: 1 }],
+      }),
+    ).toThrow(/precio/);
+    expect(() =>
+      assertPackageInput({
+        code: "p",
+        name: "P",
+        priceMinor: 100n,
+        items: [{ serviceId: "s", quantity: 0 }],
+      }),
+    ).toThrow(/cantidad/);
+  });
+
+  it("suma la duración total del paquete", () => {
+    expect(
+      packageDuration([
+        { durationMinutes: 60, quantity: 2 },
+        { durationMinutes: 30, quantity: 1 },
+      ]),
+    ).toBe(150);
+  });
+});
