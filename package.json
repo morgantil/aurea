@@ -24,6 +24,7 @@
     "gen:module": "node tools/gen-module.mjs",
     "spike:rls": "node tools/spikes/rls/spike.mjs bench",
     "db:migrate": "node tools/db/migrate.mjs",
+    "instalar": "node scripts/instalar.mjs",
     "db:seed": "node -e \"console.log('pendiente: paso 0.12')\"",
     "db:reset": "node tools/db/migrate.mjs --fresh",
     "test:isolation": "node tools/db/isolation.mjs",
