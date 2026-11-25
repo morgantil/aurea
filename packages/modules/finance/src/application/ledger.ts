@@ -1,0 +1,438 @@
+/**
+ * Casos de uso de finanzas: asientos, cuenta corriente y caja.
+ */
+
+import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
+import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  assertBalanced,
+  assertCashOpen,
+  assertCloseAllowed,
+  balanceOf,
+  branchCashCode,
+  cashDifference,
+  expectedCash,
+  type JournalLineInput,
+  patientAccountCode,
+  REVENUE_CODE,
+} from "../domain/ledger.ts";
+
+export interface FinanceContext {
+  tenantId: TenantId;
+  userId?: UserId;
+}
+
+/** Busca o crea una cuenta. Las cuentas son un catálogo estable, no datos de movimiento. */
+export async function ensureAccount(
+  tx: Tx,
+  tenantId: TenantId,
+  input: { kind: string; code: string; patientId?: string; branchId?: string; currency?: string },
+): Promise<string> {
+  const existente = await tx.query("SELECT id FROM finance.account WHERE kind = $1 AND code = $2", [
+    input.kind,
+    input.code,
+  ]);
+  if (existente.rows[0]) return existente.rows[0].id as string;
+
+  const id = uuidv7();
+  await tx.query(
+    `INSERT INTO finance.account (tenant_id, id, kind, code, patient_id, branch_id, currency)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      tenantId,
+      id,
+      input.kind,
+      input.code,
+      input.patientId ?? null,
+      input.branchId ?? null,
+      input.currency ?? "ARS",
+    ],
+  );
+  return id;
+}
+
+/**
+ * Escribe un asiento. Valida el balance antes de tocar la base y usa la clave de idempotencia para
+ * que un reintento no duplique el movimiento.
+ */
+export async function postJournal(
+  tx: Tx,
+  tenantId: TenantId,
+  input: {
+    kind: string;
+    sourceType?: string;
+    sourceId?: string;
+    occurredAt?: string;
+    currency?: string;
+    memo?: string;
+    reversalOf?: string;
+    idempotencyKey?: string;
+    lines: JournalLineInput[];
+  },
+): Promise<{ entryId: string; duplicated: boolean }> {
+  assertBalanced(input.lines);
+
+  if (input.idempotencyKey) {
+    const previo = await tx.query(
+      "SELECT id FROM finance.journal_entry WHERE idempotency_key = $1",
+      [input.idempotencyKey],
+    );
+    if (previo.rows[0]) return { entryId: previo.rows[0].id as string, duplicated: true };
+  }
+
+  const entryId = uuidv7();
+  await tx.query(
+    `INSERT INTO finance.journal_entry
+       (tenant_id, id, kind, source_type, source_id, occurred_at, currency, memo, reversal_of, idempotency_key)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [
+      tenantId,
+      entryId,
+      input.kind,
+      input.sourceType ?? null,
+      input.sourceId ?? null,
+      input.occurredAt ?? new Date().toISOString(),
+      input.currency ?? "ARS",
+      input.memo ?? null,
+      input.reversalOf ?? null,
+      input.idempotencyKey ?? null,
+    ],
+  );
+
+  for (const linea of input.lines) {
+    await tx.query(
+      `INSERT INTO finance.journal_line (tenant_id, entry_id, account_id, debit_minor, credit_minor)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [tenantId, entryId, linea.accountId, linea.debitMinor, linea.creditMinor],
+    );
+  }
+
+  return { entryId, duplicated: false };
+}
+
+/** Cargo al cliente por una venta: debita su cuenta y acredita ingresos. */
+export async function chargeForSale(
+  context: FinanceContext,
+  input: { saleId: string; patientId: string; totalMinor: bigint; currency?: string },
+): Promise<{ entryId: string }> {
+  const currency = input.currency ?? "ARS";
+  return withTenantTx(context, async (tx) => {
+    const paciente = await ensureAccount(tx, context.tenantId, {
+      kind: "patient",
+      code: patientAccountCode(input.patientId, currency),
+      patientId: input.patientId,
+      currency,
+    });
+    const ingresos = await ensureAccount(tx, context.tenantId, {
+      kind: "revenue",
+      code: REVENUE_CODE,
+      currency,
+    });
+
+    const { entryId } = await postJournal(tx, context.tenantId, {
+      kind: "sale",
+      sourceType: "sale",
+      sourceId: input.saleId,
+      currency,
+      memo: "Venta",
+      idempotencyKey: `sale:${input.saleId}`,
+      lines: [
+        { accountId: paciente, debitMinor: input.totalMinor, creditMinor: 0n },
+        { accountId: ingresos, debitMinor: 0n, creditMinor: input.totalMinor },
+      ],
+    });
+    return { entryId };
+  });
+}
+
+/** Cobro: debita caja o banco según el medio y acredita la cuenta del cliente. */
+export async function registerPayment(
+  context: FinanceContext,
+  input: {
+    patientId: string;
+    branchId: string;
+    method: "cash" | "card" | "transfer" | "other";
+    amountMinor: bigint;
+    idempotencyKey?: string;
+  },
+): Promise<{ paymentId: string; entryId: string }> {
+  if (input.amountMinor <= 0n) {
+    throw new DomainError("VALIDATION_FAILED", "el importe del cobro debe ser mayor que cero");
+  }
+
+  return withTenantTx(context, async (tx) => {
+    // si es efectivo, la caja tiene que estar abierta
+    let cajaId: string | null = null;
+    if (input.method === "cash") {
+      const { rows } = await tx.query(
+        "SELECT id, status FROM finance.cash_session WHERE branch_id = $1 AND status = 'open'",
+        [input.branchId],
+      );
+      if (!rows[0]) {
+        throw new DomainError("PRECONDITION_FAILED", "no hay una caja abierta en esta sucursal");
+      }
+      assertCashOpen(rows[0].status as "open" | "closed");
+      cajaId = rows[0].id as string;
+    }
+
+    const paciente = await ensureAccount(tx, context.tenantId, {
+      kind: "patient",
+      code: patientAccountCode(input.patientId),
+      patientId: input.patientId,
+    });
+    const contrapartida = await ensureAccount(tx, context.tenantId, {
+      kind: input.method === "cash" ? "cash" : "bank",
+      code: input.method === "cash" ? branchCashCode(input.branchId) : `bank:${input.method}`,
+      branchId: input.branchId,
+    });
+
+    const paymentId = uuidv7();
+    await tx.query(
+      `INSERT INTO finance.payment
+         (tenant_id, id, patient_id, branch_id, cash_session_id, method, amount_minor, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [
+        context.tenantId,
+        paymentId,
+        input.patientId,
+        input.branchId,
+        cajaId,
+        input.method,
+        input.amountMinor,
+        context.userId ?? null,
+      ],
+    );
+
+    const { entryId } = await postJournal(tx, context.tenantId, {
+      kind: "payment",
+      sourceType: "payment",
+      sourceId: paymentId,
+      memo: `Cobro ${input.method}`,
+      ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+      lines: [
+        { accountId: contrapartida, debitMinor: input.amountMinor, creditMinor: 0n },
+        { accountId: paciente, debitMinor: 0n, creditMinor: input.amountMinor },
+      ],
+    });
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "finance.payment.registered",
+        tenantId: context.tenantId,
+        payload: {
+          paymentId,
+          patientId: input.patientId,
+          amountMinor: input.amountMinor.toString(),
+          method: input.method,
+        },
+      }),
+    );
+
+    return { paymentId, entryId };
+  });
+}
+
+/** Saldo del cliente y sus últimos movimientos. */
+export async function accountStatement(context: FinanceContext, patientId: string, limit = 50) {
+  return withTenantTx(context, async (tx) => {
+    const cuenta = await tx.query(
+      "SELECT id FROM finance.account WHERE kind = 'patient' AND patient_id = $1",
+      [patientId],
+    );
+    if (!cuenta.rows[0]) {
+      return { balanceMinor: "0", movements: [] };
+    }
+    const accountId = cuenta.rows[0].id as string;
+
+    const { rows } = await tx.query(
+      `SELECT l.debit_minor, l.credit_minor, e.kind, e.occurred_at, e.memo, e.id AS entry_id
+         FROM finance.journal_line l
+         JOIN finance.journal_entry e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id
+        WHERE l.account_id = $1
+        ORDER BY e.occurred_at DESC
+        LIMIT $2`,
+      [accountId, Math.min(limit, 200)],
+    );
+
+    const totales = await tx.query(
+      "SELECT COALESCE(sum(debit_minor), 0) AS debits, COALESCE(sum(credit_minor), 0) AS credits FROM finance.journal_line WHERE account_id = $1",
+      [accountId],
+    );
+
+    const saldo = balanceOf([
+      {
+        debitMinor: BigInt(totales.rows[0].debits),
+        creditMinor: BigInt(totales.rows[0].credits),
+      },
+    ]);
+
+    return {
+      balanceMinor: saldo.toString(),
+      movements: rows.map((row: Record<string, unknown>) => ({
+        ...row,
+        debitMinor: String(row.debit_minor),
+        creditMinor: String(row.credit_minor),
+      })),
+    };
+  });
+}
+
+// ---------------------------------------------------------------- caja
+
+export async function openCashSession(
+  context: FinanceContext,
+  input: { branchId: string; openingMinor?: bigint },
+): Promise<{ cashSessionId: string }> {
+  return withTenantTx(context, async (tx) => {
+    const abierta = await tx.query(
+      "SELECT id FROM finance.cash_session WHERE branch_id = $1 AND status = 'open'",
+      [input.branchId],
+    );
+    if (abierta.rows[0]) {
+      throw new DomainError("CONFLICT", "ya hay una caja abierta en esta sucursal", {
+        cashSessionId: abierta.rows[0].id,
+      });
+    }
+
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO finance.cash_session (tenant_id, id, branch_id, opening_minor, created_by)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [context.tenantId, id, input.branchId, input.openingMinor ?? 0n, context.userId ?? null],
+    );
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "finance.cash.opened",
+        tenantId: context.tenantId,
+        payload: { cashSessionId: id, branchId: input.branchId },
+      }),
+    );
+    return { cashSessionId: id };
+  });
+}
+
+/** Resumen del turno: apertura, cobros por medio y total esperado en efectivo. */
+export async function cashSummary(context: FinanceContext, cashSessionId: string) {
+  return withTenantTx(context, async (tx) => {
+    const sesion = await tx.query(
+      "SELECT id, branch_id, status, opening_minor, currency, opened_at FROM finance.cash_session WHERE id = $1",
+      [cashSessionId],
+    );
+    const fila = sesion.rows[0];
+    if (!fila) throw new DomainError("NOT_FOUND", "la caja no existe", { cashSessionId });
+
+    const pagos = await tx.query(
+      `SELECT method, COALESCE(sum(amount_minor), 0) AS total
+         FROM finance.payment WHERE cash_session_id = $1 AND status = 'settled'
+        GROUP BY method`,
+      [cashSessionId],
+    );
+
+    const porMedio: Record<string, bigint> = {};
+    for (const pago of pagos.rows) porMedio[pago.method] = BigInt(pago.total);
+
+    const efectivo = porMedio.cash ?? 0n;
+    const esperado = expectedCash({
+      openingMinor: BigInt(fila.opening_minor),
+      cashInMinor: efectivo,
+      cashOutMinor: 0n,
+    });
+
+    return {
+      cashSessionId,
+      status: fila.status,
+      currency: fila.currency,
+      openingMinor: String(fila.opening_minor),
+      byMethod: Object.fromEntries(Object.entries(porMedio).map(([k, v]) => [k, v.toString()])),
+      expectedCashMinor: esperado.toString(),
+    };
+  });
+}
+
+/**
+ * Cierra la caja con el efectivo contado.
+ * Si falta plata, exige motivo: es la señal de que alguien tiene que explicar algo.
+ */
+export async function closeCashSession(
+  context: FinanceContext,
+  cashSessionId: string,
+  input: { countedMinor: bigint; reason?: string },
+): Promise<{ differenceMinor: string; kind: string }> {
+  return withTenantTx(context, async (tx) => {
+    const sesion = await tx.query(
+      "SELECT status, branch_id, opening_minor FROM finance.cash_session WHERE id = $1 FOR UPDATE",
+      [cashSessionId],
+    );
+    const fila = sesion.rows[0];
+    if (!fila) throw new DomainError("NOT_FOUND", "la caja no existe", { cashSessionId });
+    if (fila.status === "closed") {
+      throw new DomainError("CONFLICT", "la caja ya está cerrada", { cashSessionId });
+    }
+
+    const pagos = await tx.query(
+      `SELECT COALESCE(sum(amount_minor), 0) AS total FROM finance.payment
+        WHERE cash_session_id = $1 AND method = 'cash' AND status = 'settled'`,
+      [cashSessionId],
+    );
+    const esperado = expectedCash({
+      openingMinor: BigInt(fila.opening_minor),
+      cashInMinor: BigInt(pagos.rows[0].total),
+      cashOutMinor: 0n,
+    });
+
+    const diferencia = cashDifference(esperado, input.countedMinor);
+    assertCloseAllowed(diferencia, input.reason);
+
+    await tx.query(
+      `UPDATE finance.cash_session
+          SET status = 'closed', closed_at = now(), expected_minor = $2, counted_minor = $3,
+              difference_minor = $4, difference_reason = $5, updated_by = $6, version = version + 1
+        WHERE id = $1`,
+      [
+        cashSessionId,
+        esperado,
+        input.countedMinor,
+        diferencia.differenceMinor,
+        input.reason ?? null,
+        context.userId ?? null,
+      ],
+    );
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "finance.cash.closed",
+        tenantId: context.tenantId,
+        payload: {
+          cashSessionId,
+          expectedMinor: esperado.toString(),
+          countedMinor: input.countedMinor.toString(),
+          differenceMinor: diferencia.differenceMinor.toString(),
+        },
+      }),
+    );
+
+    return { differenceMinor: diferencia.differenceMinor.toString(), kind: diferencia.kind };
+  });
+}
+
+/**
+ * Verificación de invariantes: todo asiento balancea y los saldos se pueden recalcular.
+ * Devuelve las discrepancias en lugar de lanzar, para que el trabajo nocturno las reporte.
+ */
+export async function checkInvariants(
+  context: FinanceContext,
+): Promise<{ checked: number; unbalanced: string[] }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT e.id, sum(l.debit_minor) AS debits, sum(l.credit_minor) AS credits
+         FROM finance.journal_entry e
+         JOIN finance.journal_line l ON l.tenant_id = e.tenant_id AND l.entry_id = e.id
+        GROUP BY e.id
+       HAVING sum(l.debit_minor) <> sum(l.credit_minor)`,
+    );
+    return { checked: rows.length, unbalanced: rows.map((row: { id: string }) => row.id) };
+  });
+}

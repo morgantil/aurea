@@ -102,6 +102,33 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de finanzas (fase 2)
+
+**2026-11-25 · El cargo por venta no lo dispara el evento todavía**
+sales.sale.created existe, pero la venta y el cargo se llaman por separado. Si el segundo paso
+falla, la venta queda sin cargo. Debe consumirlo el trabajador, en la misma unidad de trabajo.
+
+**2026-11-25 · El costo de venta no se asienta**
+No hay asiento de costo ni cuenta de inventario: solo ingreso. El margen real llega con inventario.
+
+**2026-11-25 · El cierre de caja con faltante no genera asiento**
+Queda registrado en la sesión de caja y en el evento, pero la diferencia no se contabiliza contra
+una cuenta de ajuste.
+
+**2026-11-25 · Falta el arqueo por medio de pago**
+El cierre compara solo efectivo; las tarjetas y transferencias se informan pero no se contrastan
+contra el resumen de la terminal.
+
+**2026-11-25 · Sin cierre de período ni bloqueo de fechas**
+Nada impide asentar en un mes ya cerrado.
+
+**2026-11-25 · El trabajo se hace directamente sobre main**
+La regla 1 de AGENTS.md pide una rama por historia. Se trabaja sobre main por pedido explícito
+del responsable (velocidad). La excepción queda registrada acá y se revisa antes de incorporar
+colaboradores.
+
+---
+
 ## Deuda técnica de ventas (fase 2)
 
 **2026-11-25 · La venta no genera todavía el cargo en la cuenta corriente**
