@@ -235,6 +235,9 @@ importers:
       '@aurea/module-crm':
         specifier: workspace:*
         version: link:../../packages/modules/crm
+      '@aurea/module-documents':
+        specifier: workspace:*
+        version: link:../../packages/modules/documents
       '@aurea/module-finance':
         specifier: workspace:*
         version: link:../../packages/modules/finance
@@ -366,6 +369,15 @@ importers:
   packages/modules/comms: {}
 
   packages/modules/crm:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/modules/documents:
     dependencies:
       '@aurea/db':
         specifier: workspace:*

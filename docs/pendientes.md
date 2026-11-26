@@ -102,6 +102,29 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de archivos (fase 3)
+
+**2026-11-25 · El adaptador de producción (S3 o MinIO) no está escrito**
+Solo existe LocalStorage, que escribe en disco y firma con HMAC. Sirve para desarrollo y pruebas;
+no reparte entre servidores. El puerto StoragePort ya está definido para enchufarlo.
+
+**2026-11-25 · La carga viaja en base64 dentro del JSON**
+Simple y suficiente para adjuntos chicos, pero gasta 33 % más de tráfico y no permite subidas
+grandes ni reanudables. Debe pasar a carga directa al almacenamiento con URL prefirmada.
+
+**2026-11-25 · No hay análisis antivirus**
+El tipo se valida por declaración y extensión, no por contenido real. Un PDF con carga maliciosa
+entra igual. Falta un paso de cuarentena y escaneo.
+
+**2026-11-25 · La descarga no verifica la firma del enlace**
+/v1/documents/:id/content valida sesión y tenant, no la firma del enlace devuelto por
+getDocument. La firma se emite pero no se exige.
+
+**2026-11-25 · No hay cuota de almacenamiento por negocio**
+El plan puede definir un límite; hoy nada lo aplica.
+
+---
+
 ## Deuda técnica de fichas clínicas (fase 3)
 
 **2026-11-25 · El acceso de emergencia no notifica a nadie**
