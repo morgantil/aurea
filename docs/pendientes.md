@@ -102,6 +102,28 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de fichas clínicas (fase 3)
+
+**2026-11-25 · El acceso de emergencia no notifica a nadie**
+Queda registrado en la bitácora, pero no dispara aviso al responsable ni aparece en un tablero.
+Un acceso de emergencia que nadie mira no sirve.
+
+**2026-11-25 · La plantilla no se versiona**
+Si se cambia la definición de campos, las fichas viejas siguen apuntando a la definición nueva y
+una validación posterior puede rechazar contenido histórico.
+
+**2026-11-25 · No hay adjuntos ni imágenes en la ficha**
+Llegan con el módulo de archivos (DOC).
+
+**2026-11-25 · La firma es un registro de usuario y hora, no una firma digital**
+No hay certificado, ni hash encadenado, ni sellado de tiempo. Para validez probatoria fuerte falta
+ese paso.
+
+**2026-11-25 · La exportación de la historia clínica no existe**
+REG-09 pide exportar para el paciente; hoy no hay forma de entregarle su historia.
+
+---
+
 ## Deuda técnica de cobros (fase 2)
 
 **2026-11-25 · El número de recibo se calcula contando filas**

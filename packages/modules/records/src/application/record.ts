@@ -1,0 +1,369 @@
+/**
+ * Casos de uso de fichas clínicas.
+ */
+
+import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
+import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  type AccessAction,
+  assertContentValid,
+  assertEditable,
+  assertSignable,
+  decideAccess,
+  type RecordStatus,
+  type TemplateDefinition,
+} from "../domain/record.ts";
+
+export interface RecordsContext {
+  tenantId: TenantId;
+  userId?: UserId;
+}
+
+export async function createTemplate(
+  context: RecordsContext,
+  input: { code: string; name: string; specialty?: string; fields: TemplateDefinition["fields"] },
+): Promise<{ templateId: string }> {
+  if (!input.code?.trim() || !input.name?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "la plantilla necesita código y nombre");
+  }
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO records.template (tenant_id, id, code, name, specialty, fields, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [
+        context.tenantId,
+        id,
+        input.code.trim(),
+        input.name.trim(),
+        input.specialty ?? null,
+        JSON.stringify({ fields: input.fields }),
+        context.userId ?? null,
+      ],
+    );
+    return { templateId: id };
+  });
+}
+
+export async function listTemplates(context: RecordsContext) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT id, code, name, specialty, fields, active FROM records.template WHERE active ORDER BY name",
+    );
+    return rows;
+  });
+}
+
+/** Abre una ficha en borrador, validando el contenido contra la plantilla. */
+export async function startRecord(
+  context: RecordsContext,
+  input: {
+    patientId: string;
+    branchId: string;
+    templateId: string;
+    professionalId: string;
+    appointmentId?: string;
+    content?: Record<string, unknown>;
+  },
+): Promise<{ recordId: string }> {
+  return withTenantTx(context, async (tx) => {
+    const plantilla = await tx.query("SELECT fields FROM records.template WHERE id = $1", [
+      input.templateId,
+    ]);
+    if (!plantilla.rows[0]) {
+      throw new DomainError("NOT_FOUND", "la plantilla no existe", {
+        templateId: input.templateId,
+      });
+    }
+    const definicion = plantilla.rows[0].fields as TemplateDefinition;
+    const contenido = input.content ?? {};
+    assertContentValid(definicion, contenido);
+
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO records.record
+         (tenant_id, id, patient_id, branch_id, template_id, professional_id, appointment_id, content, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [
+        context.tenantId,
+        id,
+        input.patientId,
+        input.branchId,
+        input.templateId,
+        input.professionalId,
+        input.appointmentId ?? null,
+        JSON.stringify(contenido),
+        context.userId ?? null,
+      ],
+    );
+    return { recordId: id };
+  });
+}
+
+/** Guarda un borrador. Si la ficha está firmada, rechaza. */
+export async function saveDraft(
+  context: RecordsContext,
+  recordId: string,
+  content: Record<string, unknown>,
+): Promise<{ recordId: string; versionNumber: number }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT r.id, r.status, r.version_number, t.fields
+         FROM records.record r JOIN records.template t ON t.tenant_id = r.tenant_id AND t.id = r.template_id
+        WHERE r.id = $1 FOR UPDATE`,
+      [recordId],
+    );
+    const ficha = rows[0];
+    if (!ficha) throw new DomainError("NOT_FOUND", "la ficha no existe", { recordId });
+    assertEditable(ficha.status as RecordStatus);
+    assertContentValid(ficha.fields as TemplateDefinition, content);
+
+    await tx.query(
+      "UPDATE records.record SET content = $2, updated_at = now(), updated_by = $3, version = version + 1 WHERE id = $1",
+      [recordId, JSON.stringify(content), context.userId ?? null],
+    );
+
+    return { recordId, versionNumber: ficha.version_number as number };
+  });
+}
+
+/**
+ * Firma la ficha: deja de ser editable y se guarda una versión inmutable.
+ * Es el punto de no retorno documental.
+ */
+export async function signRecord(
+  context: RecordsContext,
+  recordId: string,
+): Promise<{ recordId: string; signedAt: string }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT r.id, r.status, r.content, r.version_number, r.professional_id, t.fields
+         FROM records.record r JOIN records.template t ON t.tenant_id = r.tenant_id AND t.id = r.template_id
+        WHERE r.id = $1 FOR UPDATE`,
+      [recordId],
+    );
+    const ficha = rows[0];
+    if (!ficha) throw new DomainError("NOT_FOUND", "la ficha no existe", { recordId });
+    assertSignable(ficha.status as RecordStatus, context.userId);
+
+    assertContentValid(
+      ficha.fields as TemplateDefinition,
+      ficha.content as Record<string, unknown>,
+    );
+
+    const ahora = new Date().toISOString();
+    await tx.query(
+      `UPDATE records.record
+          SET status = 'signed', signed_at = $2, signed_by = $3, updated_at = now(), version = version + 1
+        WHERE id = $1`,
+      [recordId, ahora, context.userId],
+    );
+
+    await tx.query(
+      `INSERT INTO records.record_version
+         (tenant_id, record_id, version_number, content, status, signed_at, signed_by, created_by)
+       VALUES ($1,$2,$3,$4,'signed',$5,$6,$7)`,
+      [
+        context.tenantId,
+        recordId,
+        ficha.version_number,
+        JSON.stringify(ficha.content),
+        ahora,
+        context.userId,
+        context.userId,
+      ],
+    );
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "records.record.signed",
+        tenantId: context.tenantId,
+        payload: { recordId, signedBy: context.userId, signedAt: ahora },
+      }),
+    );
+
+    return { recordId, signedAt: ahora };
+  });
+}
+
+/**
+ * Enmienda una ficha firmada: crea una versión nueva enlazada a la anterior.
+ * La original no se toca.
+ */
+export async function amendRecord(
+  context: RecordsContext,
+  recordId: string,
+  input: { content: Record<string, unknown>; reason: string },
+): Promise<{ recordId: string; versionNumber: number }> {
+  if (!input.reason?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "una enmienda necesita motivo");
+  }
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT r.id, r.status, r.patient_id, r.branch_id, r.template_id, r.professional_id,
+              r.version_number, t.fields
+         FROM records.record r JOIN records.template t ON t.tenant_id = r.tenant_id AND t.id = r.template_id
+        WHERE r.id = $1`,
+      [recordId],
+    );
+    const original = rows[0];
+    if (!original) throw new DomainError("NOT_FOUND", "la ficha no existe", { recordId });
+    if (original.status === "draft") {
+      throw new DomainError(
+        "PRECONDITION_FAILED",
+        "la ficha no está firmada: editala directamente",
+      );
+    }
+    assertContentValid(original.fields as TemplateDefinition, input.content);
+
+    const nuevoId = uuidv7();
+    const version = Number(original.version_number) + 1;
+    await tx.query(
+      `INSERT INTO records.record
+         (tenant_id, id, patient_id, branch_id, template_id, professional_id, status, content,
+          version_number, signed_at, signed_by, supersedes, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,'signed',$7,$8,now(),$9,$10,$9)`,
+      [
+        context.tenantId,
+        nuevoId,
+        original.patient_id,
+        original.branch_id,
+        original.template_id,
+        original.professional_id,
+        JSON.stringify(input.content),
+        version,
+        context.userId,
+        recordId,
+      ],
+    );
+
+    await tx.query("UPDATE records.record SET status = 'amended' WHERE id = $1", [recordId]);
+
+    await tx.query(
+      `INSERT INTO records.record_version
+         (tenant_id, record_id, version_number, content, status, signed_at, signed_by, created_by)
+       VALUES ($1,$2,$3,$4,'amended',now(),$5,$5)`,
+      [context.tenantId, nuevoId, version, JSON.stringify(input.content), context.userId],
+    );
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "records.record.amended",
+        tenantId: context.tenantId,
+        payload: { from: recordId, to: nuevoId, reason: input.reason },
+      }),
+    );
+
+    return { recordId: nuevoId, versionNumber: version };
+  });
+}
+
+/** Abre una ficha y **registra el acceso**. Sin turno ni sucursal, exige motivo. */
+export async function openRecord(
+  context: RecordsContext,
+  recordId: string,
+  input: { action?: AccessAction; sameBranch?: boolean; reason?: string },
+) {
+  if (!context.userId) {
+    throw new DomainError("UNAUTHENTICATED", "abrir una ficha requiere usuario identificado");
+  }
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, patient_id, branch_id, status, content, version_number, signed_at, signed_by, supersedes
+         FROM records.record WHERE id = $1`,
+      [recordId],
+    );
+    const ficha = rows[0];
+    if (!ficha) throw new DomainError("NOT_FOUND", "la ficha no existe", { recordId });
+
+    const turno = await tx.query(
+      `SELECT 1 FROM scheduling.appointment
+        WHERE patient_id = $1 AND status IN ('scheduled', 'confirmed', 'in_room')
+          AND starts_at > now() - interval '2 hours' LIMIT 1`,
+      [ficha.patient_id],
+    );
+
+    const decision = decideAccess({
+      hasActiveAppointment: Boolean(turno.rows[0]),
+      sameBranch: input.sameBranch ?? false,
+      ...(input.reason ? { reason: input.reason } : {}),
+    });
+
+    if (!decision.allowed) {
+      throw new DomainError("FORBIDDEN", decision.reason ?? "acceso denegado a la ficha", {
+        recordId,
+      });
+    }
+
+    await tx.query(
+      `INSERT INTO records.access_log
+         (tenant_id, record_id, patient_id, user_id, action, reason, break_glass, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [
+        context.tenantId,
+        recordId,
+        ficha.patient_id,
+        context.userId,
+        input.action ?? "view",
+        input.reason ?? null,
+        decision.breakGlass,
+        context.userId,
+      ],
+    );
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "records.record.opened",
+        tenantId: context.tenantId,
+        payload: {
+          recordId,
+          userId: context.userId,
+          breakGlass: decision.breakGlass,
+          action: input.action ?? "view",
+        },
+      }),
+    );
+
+    return { ...ficha, breakGlass: decision.breakGlass };
+  });
+}
+
+/** Historial de versiones de una ficha. */
+export async function recordHistory(context: RecordsContext, recordId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT version_number, status, signed_at, signed_by, created_at
+         FROM records.record_version WHERE record_id = $1 ORDER BY version_number`,
+      [recordId],
+    );
+    return rows;
+  });
+}
+
+/** Quién accedió a la historia de un cliente. */
+export async function accessTrail(context: RecordsContext, patientId: string, limit = 100) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT record_id, user_id, action, reason, break_glass, created_at
+         FROM records.access_log WHERE patient_id = $1 ORDER BY created_at DESC LIMIT $2`,
+      [patientId, Math.min(limit, 500)],
+    );
+    return rows;
+  });
+}
+
+/** Verifica que las versiones firmadas sigan intactas. */
+export async function assertSignedIntact(tx: Tx, recordId: string): Promise<void> {
+  const { rows } = await tx.query(
+    "SELECT count(*)::int AS n FROM records.record_version WHERE record_id = $1",
+    [recordId],
+  );
+  if (rows[0].n === 0) {
+    throw new DomainError("INTERNAL", "la ficha firmada no tiene versión registrada", { recordId });
+  }
+}

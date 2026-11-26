@@ -1,6 +1,33 @@
 /**
- * Módulo records.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de fichas clínicas: plantillas, firmas inmutables, enmiendas y auditoría de acceso.
  */
-export const MODULE_NAME = "records" as const;
+
+export {
+  accessTrail,
+  amendRecord,
+  assertSignedIntact,
+  createTemplate,
+  listTemplates,
+  openRecord,
+  type RecordsContext,
+  recordHistory,
+  saveDraft,
+  signRecord,
+  startRecord,
+} from "./src/application/record.ts";
+export {
+  type AccessAction,
+  assertBreakGlassReason,
+  assertContentValid,
+  assertEditable,
+  assertSignable,
+  CAMPOS_SENSIBLES,
+  canSign,
+  decideAccess,
+  type RecordStatus,
+  redactForLog,
+  type TemplateDefinition,
+  type TemplateField,
+  validateContent,
+} from "./src/domain/record.ts";
+export { recordsRoutes } from "./src/interface/routes.ts";
