@@ -256,6 +256,9 @@ importers:
       '@aurea/module-records':
         specifier: workspace:*
         version: link:../../packages/modules/records
+      '@aurea/module-reports':
+        specifier: workspace:*
+        version: link:../../packages/modules/reports
       '@aurea/module-sales':
         specifier: workspace:*
         version: link:../../packages/modules/sales
@@ -460,6 +463,15 @@ importers:
         version: link:../../kernel
 
   packages/modules/reporting: {}
+
+  packages/modules/reports:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
 
   packages/modules/retention: {}
 

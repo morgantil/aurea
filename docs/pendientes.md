@@ -102,6 +102,31 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de reportes (fase 4)
+
+**2026-11-26 · Los reportes consultan la base en vivo**
+Con 24.000 clientes y dos años de movimientos, el tablero va a necesitar agregados precalculados
+(vistas materializadas o tabla de resumen diario). Hoy mide bien solo con volúmenes chicos.
+
+**2026-11-26 · La ocupación no se calcula desde los horarios de sucursal**
+La fórmula existe y está probada, pero no hay consulta que la alimente: falta cruzar turnos con
+pp.branch_hours.
+
+**2026-11-26 · No hay comparación interanual ni proyección**
+Solo se compara contra el período inmediatamente anterior.
+
+**2026-11-26 · Los reportes no se pueden exportar**
+REP-09 pide exportar a PDF y Excel; no existe.
+
+**2026-11-26 · Falta el tablero por profesional y por sucursal**
+Todo se agrega a nivel negocio. Un dueño con tres sedes quiere verlas separadas.
+
+**2026-11-26 · Los importes viajan como texto en las respuestas**
+Otra vez la conversión manual de BigInt. Es la cuarta vez: conviene un serializador global en la API
+en lugar de repetirlo en cada módulo.
+
+---
+
 ## Deuda técnica de comunicación (fase 3)
 
 **2026-11-25 · El adaptador real de envío no existe**

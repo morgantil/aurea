@@ -1,0 +1,229 @@
+/**
+ * Casos de uso de reportes. Solo lectura: ningún reporte escribe.
+ */
+
+import { withTenantTx } from "@aurea/db";
+
+/** JSON no serializa BigInt: los importes viajan como texto. */
+function toSerializable(v: { absolute: bigint; percent: number; direction: string }) {
+  return { absolute: v.absolute.toString(), percent: v.percent, direction: v.direction };
+}
+
+import type { TenantId, UserId } from "@aurea/kernel";
+import {
+  assertPeriod,
+  averageTicket,
+  dailySeries,
+  noShowRate,
+  type Period,
+  percent,
+  previousPeriod,
+  retentionRate,
+  variation,
+} from "../domain/metrics.ts";
+
+export interface ReportsContext {
+  tenantId: TenantId;
+  userId?: UserId;
+}
+
+/** Ingresos del período: ventas válidas, cobros y ticket promedio. */
+export async function revenueSummary(context: ReportsContext, period: Period) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT COALESCE(sum(total_minor), 0) AS total, count(*)::int AS ventas
+         FROM sales.sale
+        WHERE status = 'open' AND converted_at >= $1::date AND converted_at < ($2::date + interval '1 day')`,
+      [period.from, period.to],
+    );
+    const total = BigInt(rows[0].total);
+    const ventas = Number(rows[0].ventas);
+
+    const cobros = await tx.query(
+      `SELECT COALESCE(sum(amount_minor), 0) AS total, count(*)::int AS cantidad
+         FROM finance.payment
+        WHERE status = 'settled' AND created_at >= $1::date AND created_at < ($2::date + interval '1 day')`,
+      [period.from, period.to],
+    );
+
+    const porDia = await tx.query(
+      `SELECT to_char(converted_at, 'YYYY-MM-DD') AS day, sum(total_minor) AS amount
+         FROM sales.sale
+        WHERE status = 'open' AND converted_at >= $1::date AND converted_at < ($2::date + interval '1 day')
+        GROUP BY 1 ORDER BY 1`,
+      [period.from, period.to],
+    );
+
+    return {
+      period,
+      totalMinor: total.toString(),
+      salesCount: ventas,
+      averageTicketMinor: averageTicket(total, ventas).toString(),
+      paymentsMinor: String(cobros.rows[0].total),
+      paymentsCount: Number(cobros.rows[0].cantidad),
+      series: dailySeries(
+        porDia.rows.map((row: { day: string; amount: string }) => ({
+          day: row.day,
+          amountMinor: BigInt(row.amount),
+        })),
+        period,
+      ),
+    };
+  });
+}
+
+/** Turnos por estado y tasa de ausencias del período. */
+export async function appointmentsSummary(context: ReportsContext, period: Period) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT status, count(*)::int AS n
+         FROM scheduling.appointment
+        WHERE starts_at >= $1::date AND starts_at < ($2::date + interval '1 day')
+        GROUP BY status`,
+      [period.from, period.to],
+    );
+
+    const porEstado: Record<string, number> = {};
+    for (const fila of rows) porEstado[fila.status] = Number(fila.n);
+
+    const atendidos = porEstado.attended ?? 0;
+    const ausentes = porEstado.no_show ?? 0;
+    const programados =
+      (porEstado.scheduled ?? 0) + (porEstado.confirmed ?? 0) + (porEstado.in_room ?? 0);
+    const cancelados = porEstado.cancelled ?? 0;
+    const total = atendidos + ausentes + programados + cancelados;
+
+    return {
+      period,
+      byStatus: porEstado,
+      total,
+      attended: atendidos,
+      noShow: ausentes,
+      cancelled: cancelados,
+      noShowRate: noShowRate(ausentes, atendidos, programados),
+      cancellationRate: percent(cancelados, total),
+    };
+  });
+}
+
+/** Servicios más vendidos por importe. */
+export async function topServices(context: ReportsContext, period: Period, limit = 10) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT l.description, sum(l.total_minor) AS amount, count(*)::int AS veces
+         FROM sales.sale_line l
+         JOIN sales.sale s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
+        WHERE s.status = 'open' AND l.kind = 'service'
+          AND s.converted_at >= $1::date AND s.converted_at < ($2::date + interval '1 day')
+        GROUP BY l.description
+        ORDER BY amount DESC
+        LIMIT $3`,
+      [period.from, period.to, Math.min(limit, 50)],
+    );
+    return rows.map((row: { description: string; amount: string; veces: number }) => ({
+      description: row.description,
+      amountMinor: String(row.amount),
+      count: row.veces,
+    }));
+  });
+}
+
+/**
+ * Retención: de los clientes que tenían un turno en el período anterior,
+ * cuántos volvieron a atenderse en el actual.
+ */
+export async function retention(context: ReportsContext, period: Period) {
+  assertPeriod(period);
+  const anterior = previousPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `WITH previos AS (
+         SELECT DISTINCT patient_id FROM scheduling.appointment
+          WHERE status = 'attended'
+            AND starts_at >= $1::date AND starts_at < ($2::date + interval '1 day')
+       ),
+       actuales AS (
+         SELECT DISTINCT patient_id FROM scheduling.appointment
+          WHERE status = 'attended'
+            AND starts_at >= $3::date AND starts_at < ($4::date + interval '1 day')
+       )
+       SELECT (SELECT count(*) FROM previos)::int AS elegibles,
+              (SELECT count(*) FROM previos p JOIN actuales a ON a.patient_id = p.patient_id)::int AS volvieron`,
+      [anterior.from, anterior.to, period.from, period.to],
+    );
+
+    const elegibles = Number(rows[0].elegibles);
+    const volvieron = Number(rows[0].volvieron);
+    return {
+      period,
+      previousPeriod: anterior,
+      eligible: elegibles,
+      returned: volvieron,
+      retentionRate: retentionRate(volvieron, elegibles),
+    };
+  });
+}
+
+/** Tablero completo: todo lo que el dueño mira junto, con comparación contra el período anterior. */
+export async function dashboard(context: ReportsContext, period: Period) {
+  assertPeriod(period);
+  const anterior = previousPeriod(period);
+
+  const [ingresos, ingresosPrevios, turnos, servicios, retencion] = await Promise.all([
+    revenueSummary(context, period),
+    revenueSummary(context, anterior),
+    appointmentsSummary(context, period),
+    topServices(context, period, 5),
+    retention(context, period),
+  ]);
+
+  return {
+    period,
+    previousPeriod: anterior,
+    revenue: {
+      totalMinor: ingresos.totalMinor,
+      averageTicketMinor: ingresos.averageTicketMinor,
+      salesCount: ingresos.salesCount,
+      // la variación se arma con bigint para no perder centavos, pero viaja como texto
+      variation: toSerializable(
+        variation(BigInt(ingresos.totalMinor), BigInt(ingresosPrevios.totalMinor)),
+      ),
+      series: ingresos.series,
+    },
+    appointments: turnos,
+    topServices: servicios,
+    retention: retencion,
+  };
+}
+
+/** Cobros por medio de pago, para conciliar contra la terminal. */
+export async function paymentsByMethod(context: ReportsContext, period: Period) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT method, sum(amount_minor) AS amount, count(*)::int AS cantidad
+         FROM finance.payment
+        WHERE status = 'settled' AND created_at >= $1::date AND created_at < ($2::date + interval '1 day')
+        GROUP BY method ORDER BY method`,
+      [period.from, period.to],
+    );
+    const total = rows.reduce(
+      (suma: bigint, row: { amount: string }) => suma + BigInt(row.amount),
+      0n,
+    );
+    return rows.map((row: { method: string; amount: string; cantidad: number }) => ({
+      method: row.method,
+      amountMinor: String(row.amount),
+      count: row.cantidad,
+      share: percent(Number(row.amount), Number(total)),
+    }));
+  });
+}

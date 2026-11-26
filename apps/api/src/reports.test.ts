@@ -1,0 +1,163 @@
+/**
+ * Pruebas de aceptación de reportes: los números tienen que cerrar con los datos cargados.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildServer } from "./server.ts";
+
+const app = buildServer();
+const tenantId = `4e900000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+const headers = { "x-tenant-id": tenantId, "x-user-id": "4e900000-2222-4222-8222-4e9000004e90" };
+const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
+
+let patientId = "";
+const hoy = new Date().toISOString().slice(0, 10);
+
+beforeAll(async () => {
+  await app.ready();
+
+  const paciente = await app.inject({
+    method: "POST",
+    url: "/v1/crm/patients",
+    headers,
+    payload: { fullName: "Reporte Prueba", document: `P${Date.now().toString().slice(-8)}` },
+  });
+  patientId = paciente.json().patientId;
+
+  // dos ventas concretas
+  for (const monto of ["300.00", "200.00"]) {
+    const quote = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/lines`,
+      headers,
+      payload: { description: "Limpieza facial", quantity: 1, unitPrice: monto },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/convert`,
+      headers,
+    });
+  }
+
+  // un cobro en efectivo y otro con tarjeta
+  for (const [metodo, monto] of [
+    ["cash", "100.00"],
+    ["card", "150.00"],
+  ] as const) {
+    await app.inject({
+      method: "POST",
+      url: "/v1/finance/cash/open",
+      headers,
+      payload: { branchId: BRANCH, opening: "0.00" },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers,
+      payload: { patientId, branchId: BRANCH, method: metodo, amount: monto },
+    });
+  }
+});
+
+afterAll(async () => {
+  await app.close();
+  const { closePools } = await import("@aurea/db");
+  await closePools();
+});
+
+describe("reportes", () => {
+  it("los ingresos del día suman las ventas creadas", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/revenue?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    expect(response.json().totalMinor).toBe("50000");
+    expect(response.json().salesCount).toBe(2);
+    expect(response.json().averageTicketMinor).toBe("25000");
+  });
+
+  it("la serie diaria tiene un punto por día del período", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/revenue?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    expect(response.json().series).toHaveLength(1);
+  });
+
+  it("los cobros se separan por medio de pago con su participación", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/payments?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    const metodos = response.json().methods as {
+      method: string;
+      amountMinor: string;
+      share: number;
+    }[];
+    const efectivo = metodos.find((m) => m.method === "cash");
+    const tarjeta = metodos.find((m) => m.method === "card");
+    expect(efectivo?.amountMinor).toBe("10000");
+    expect(tarjeta?.amountMinor).toBe("15000");
+    expect(efectivo?.share).toBe(40);
+    expect(tarjeta?.share).toBe(60);
+  });
+
+  it("el tablero compara contra el período anterior", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/dashboard?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    const cuerpo = response.json();
+    expect(cuerpo.revenue.totalMinor).toBe("50000");
+    // sin ventas el día anterior, la variación es 100 %
+    expect(cuerpo.revenue.variation.percent).toBe(100);
+    expect(cuerpo.revenue.variation.direction).toBe("up");
+    expect(cuerpo.appointments.noShowRate).toBe(0);
+    expect(cuerpo.topServices[0]).toMatchObject({
+      description: "Limpieza facial",
+      amountMinor: "50000",
+    });
+  });
+
+  it("rechaza un período inválido", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/revenue?from=${hoy}&to=2020-01-01`,
+      headers,
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("sin datos, los reportes devuelven cero y no fallan", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/v1/reports/revenue?from=2020-01-01&to=2020-01-31",
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().totalMinor).toBe("0");
+    expect(response.json().averageTicketMinor).toBe("0");
+  });
+
+  it("la retención informa el período anterior comparado", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/retention?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toHaveProperty("previousPeriod");
+    expect(response.json().retentionRate).toBe(0);
+  });
+});

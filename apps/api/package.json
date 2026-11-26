@@ -17,6 +17,7 @@
     "@aurea/module-audit": "workspace:*",
     "@aurea/module-catalog": "workspace:*",
     "@aurea/module-records": "workspace:*",
+    "@aurea/module-reports": "workspace:*",
     "@aurea/module-sales": "workspace:*",
     "@aurea/module-scheduling": "workspace:*",
     "@aurea/module-crm": "workspace:*",

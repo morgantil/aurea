@@ -15,6 +15,7 @@ import { iamRoutes } from "@aurea/module-iam";
 import { orgRoutes } from "@aurea/module-org";
 import { platformRoutes } from "@aurea/module-platform";
 import { recordsRoutes } from "@aurea/module-records";
+import { reportsRoutes } from "@aurea/module-reports";
 import { salesRoutes } from "@aurea/module-sales";
 import { schedulingRoutes } from "@aurea/module-scheduling";
 import Fastify from "fastify";
@@ -49,6 +50,7 @@ export function buildServer() {
   app.register(recordsRoutes);
   app.register(documentsRoutes);
   app.register(commsRoutes);
+  app.register(reportsRoutes);
 
   return app;
 }
