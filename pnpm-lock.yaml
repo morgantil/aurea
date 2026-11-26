@@ -229,6 +229,9 @@ importers:
       '@aurea/module-audit':
         specifier: workspace:*
         version: link:../../packages/modules/audit
+      '@aurea/module-billing':
+        specifier: workspace:*
+        version: link:../../packages/modules/billing
       '@aurea/module-catalog':
         specifier: workspace:*
         version: link:../../packages/modules/catalog
@@ -353,6 +356,15 @@ importers:
   packages/modules/ai: {}
 
   packages/modules/audit:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/modules/billing:
     dependencies:
       '@aurea/db':
         specifier: workspace:*

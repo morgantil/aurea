@@ -102,6 +102,29 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de suscripciones (fase 4)
+
+**2026-11-26 · El catálogo de planes estaba vacío y platform.plan.id sin valor por defecto**
+Ningún negocio podía suscribirse. Se sembraron tres planes (esencial, profesional, estudio) en la
+migración 0017 y se agregaron los permisos que faltaban en 0018.
+
+**2026-11-26 · Los límites no se aplican al crear recursos**
+ssertCanAdd existe y está probado, pero ningún módulo lo llama todavía. Hoy un negocio puede
+pasarse del plan sin que nada lo frene. Debe engancharse en iam.createUser, org.createBranch y
+crm.createPatient.
+
+**2026-11-26 · La factura del SaaS no se cobra**
+Se emite y queda registrada; no hay integración de cobro recurrente ni reintento por pago fallido.
+
+**2026-11-26 · El precio no sale del plan, lo manda el cliente**
+subscribe recibe priceMinor en la petición. Debe tomarlo de platform.plan.price_minor y
+rechazar cualquier otro valor.
+
+**2026-11-26 · No hay aviso de vencimiento ni de límite alcanzado**
+Falta emitir eventos para que comunicación avise al negocio antes de cortar el servicio.
+
+---
+
 ## Deuda técnica de reportes (fase 4)
 
 **2026-11-26 · Los reportes consultan la base en vivo**

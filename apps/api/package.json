@@ -15,6 +15,7 @@
     "@aurea/db": "workspace:*",
     "@aurea/kernel": "workspace:*",
     "@aurea/module-audit": "workspace:*",
+    "@aurea/module-billing": "workspace:*",
     "@aurea/module-catalog": "workspace:*",
     "@aurea/module-records": "workspace:*",
     "@aurea/module-reports": "workspace:*",
