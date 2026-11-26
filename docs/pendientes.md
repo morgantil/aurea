@@ -102,6 +102,32 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de comunicación (fase 3)
+
+**2026-11-25 · El adaptador real de envío no existe**
+Solo hay MemoryAdapter, que no envía nada. El puerto MessagePort está listo para SMTP
+(Mailpit en desarrollo), Twilio y WhatsApp Business.
+
+**2026-11-25 · El despacho no corre solo**
+dispatchDue existe y funciona, pero no está enganchado al trabajador. Falta que el trabajador lo
+llame cada minuto junto con el despachador de eventos.
+
+**2026-11-25 · No hay webhooks de entrega**
+No se procesan acuses de entrega, rebotes ni quejas de spam del proveedor; solo se registra el
+envío. Un rebote duro debería suprimir la dirección para siempre.
+
+**2026-11-25 · Los recordatorios no se cancelan al cancelar el turno**
+Si el turno se cancela, el mensaje programado sigue en cola. Falta enganchar
+scheduling.appointment.status_changed para cancelarlo.
+
+**2026-11-25 · El horario de silencio usa UTC**
+Debería usar la zona de la sucursal. Hoy usa getUTCHours, que para Argentina adelanta tres horas.
+
+**2026-11-25 · Sin plantillas por WhatsApp con formato aprobado**
+WhatsApp exige plantillas preaprobadas por Meta; el modelo actual no lo contempla.
+
+---
+
 ## Deuda técnica de archivos (fase 3)
 
 **2026-11-25 · El adaptador de producción (S3 o MinIO) no está escrito**

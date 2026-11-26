@@ -1,0 +1,145 @@
+/**
+ * Rutas de comunicación.
+ */
+
+import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import {
+  type CommsContext,
+  createTemplate,
+  dispatchDue,
+  enqueueMessage,
+  listTemplates,
+  messageHistory,
+  messageTrail,
+  scheduleAppointmentReminder,
+} from "../application/message.ts";
+import type { Channel, MessageKind } from "../domain/message.ts";
+
+function contexto(request: FastifyRequest): CommsContext {
+  const tenantId = request.headers["x-tenant-id"];
+  const userId = request.headers["x-user-id"];
+  if (typeof tenantId !== "string" || !tenantId) {
+    throw new DomainError("UNAUTHENTICATED", "falta x-tenant-id");
+  }
+  return {
+    tenantId: tenantId as TenantId,
+    ...(typeof userId === "string" && userId ? { userId: userId as UserId } : {}),
+  };
+}
+
+function fallo(reply: FastifyReply, error: unknown): void {
+  const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
+  reply.code(problema.status).type("application/problem+json").send(problema);
+}
+
+export async function commsRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/v1/comms/templates", async (request, reply) => {
+    try {
+      reply.send({ templates: await listTemplates(contexto(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/comms/templates", async (request, reply) => {
+    try {
+      const body = request.body as {
+        code?: string;
+        channel?: Channel;
+        kind?: MessageKind;
+        subject?: string;
+        body?: string;
+      };
+      if (!body?.code || !body?.channel || !body?.body) {
+        throw new DomainError("VALIDATION_FAILED", "code, channel y body son obligatorios");
+      }
+      reply.code(201).send(
+        await createTemplate(contexto(request), {
+          code: body.code,
+          channel: body.channel,
+          ...(body.kind ? { kind: body.kind } : {}),
+          ...(body.subject ? { subject: body.subject } : {}),
+          body: body.body,
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/comms/messages", async (request, reply) => {
+    try {
+      const body = request.body as {
+        patientId?: string;
+        channel?: Channel;
+        templateCode?: string;
+        vars?: Record<string, string>;
+        kind?: MessageKind;
+        to?: string;
+        scheduledAt?: string;
+      };
+      if (!body?.patientId || !body?.channel || !body?.templateCode) {
+        throw new DomainError(
+          "VALIDATION_FAILED",
+          "patientId, channel y templateCode son obligatorios",
+        );
+      }
+      const resultado = await enqueueMessage(contexto(request), {
+        patientId: body.patientId,
+        channel: body.channel,
+        templateCode: body.templateCode,
+        ...(body.vars ? { vars: body.vars } : {}),
+        ...(body.kind ? { kind: body.kind } : {}),
+        ...(body.to ? { to: body.to } : {}),
+        ...(body.scheduledAt ? { scheduledAt: body.scheduledAt } : {}),
+      });
+      reply.code(201).send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/comms/dispatch", async (request, reply) => {
+    try {
+      const body = request.body as { limit?: number };
+      reply.send(await dispatchDue(contexto(request), body?.limit ?? 20));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/comms/appointments/:id/reminder", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as { templateCode?: string; hoursBefore?: number };
+      reply.code(201).send(
+        await scheduleAppointmentReminder(contexto(request), {
+          appointmentId: id,
+          ...(body?.templateCode ? { templateCode: body.templateCode } : {}),
+          ...(body?.hoursBefore !== undefined ? { hoursBefore: body.hoursBefore } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/comms/patients/:id/messages", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send({ messages: await messageHistory(contexto(request), id) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/comms/messages/:id/trail", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send({ events: await messageTrail(contexto(request), id) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+}

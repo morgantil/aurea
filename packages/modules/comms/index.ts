@@ -1,6 +1,37 @@
 /**
- * Módulo comms.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de comunicación: plantillas, cola de mensajes y bitácora de entrega.
  */
-export const MODULE_NAME = "comms" as const;
+
+export {
+  type CommsContext,
+  createTemplate,
+  dispatchDue,
+  enqueueMessage,
+  listTemplates,
+  messageHistory,
+  messageTrail,
+  scheduleAppointmentReminder,
+} from "./src/application/message.ts";
+export {
+  getMessagePort,
+  MemoryAdapter,
+  type MessagePort,
+  setMessagePort,
+} from "./src/application/port.ts";
+export {
+  adjustForQuietHours,
+  backoffMs,
+  type Channel,
+  inQuietHours,
+  MAX_ATTEMPTS,
+  type MessageKind,
+  type MessageStatus,
+  nextAttemptAt,
+  type QuietHours,
+  reminderTime,
+  renderTemplate,
+  type Suppression,
+  shouldRetry,
+  shouldSend,
+} from "./src/domain/message.ts";
+export { commsRoutes } from "./src/interface/routes.ts";

@@ -1,0 +1,206 @@
+/**
+ * Pruebas de aceptación de comunicación: supresión sin consentimiento, despacho y bitácora.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildServer } from "./server.ts";
+
+const app = buildServer();
+const tenantId = `c0a55000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+const headers = { "x-tenant-id": tenantId, "x-user-id": "c0a55000-2222-4222-8222-c0a55000c0a5" };
+
+let patientId = "";
+let mensajeSuprimido = "";
+
+beforeAll(async () => {
+  await app.ready();
+  const paciente = await app.inject({
+    method: "POST",
+    url: "/v1/crm/patients",
+    headers,
+    payload: {
+      fullName: "Comunicación Prueba",
+      document: `M${Date.now().toString().slice(-8)}`,
+      email: "comunicacion@ejemplo.test",
+      phone: "1140009999",
+    },
+  });
+  patientId = paciente.json().patientId;
+});
+
+afterAll(async () => {
+  await app.close();
+  const { closePools } = await import("@aurea/db");
+  await closePools();
+});
+
+describe("comunicación", () => {
+  it("crea las plantillas de recordatorio y promoción", async () => {
+    const recordatorio = await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: {
+        code: "recordatorio-turno",
+        channel: "email",
+        kind: "transactional",
+        subject: "Turno de {{nombre}}",
+        body: "Hola {{nombre}}, te esperamos el {{fecha}} para {{tratamiento}}.",
+      },
+    });
+    expect(recordatorio.statusCode, JSON.stringify(recordatorio.json())).toBe(201);
+
+    const promo = await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: {
+        code: "promo-invierno",
+        channel: "email",
+        kind: "marketing",
+        subject: "Promo",
+        body: "Hola {{nombre}}, 20% en tratamientos.",
+      },
+    });
+    expect(promo.statusCode).toBe(201);
+  });
+
+  it("rechaza una plantilla con datos faltantes", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: {
+        patientId,
+        channel: "email",
+        templateCode: "recordatorio-turno",
+        vars: { nombre: "Ana" },
+      },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().detail).toMatch(/faltan datos/);
+  });
+
+  it("el marketing sin consentimiento queda suprimido y con motivo", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: {
+        patientId,
+        channel: "email",
+        templateCode: "promo-invierno",
+        vars: { nombre: "Comunicación" },
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json().status).toBe("suppressed");
+    expect(response.json().reason).toMatch(/sin consentimiento/);
+    mensajeSuprimido = response.json().messageId;
+  });
+
+  it("con consentimiento, el marketing se encola", async () => {
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientId}/consents`,
+      headers,
+      payload: { kind: "marketing", granted: true, source: "mostrador" },
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: {
+        patientId,
+        channel: "email",
+        templateCode: "promo-invierno",
+        vars: { nombre: "Comunicación" },
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json().status).toBe("queued");
+  });
+
+  it("el recordatorio de turno se encola con los datos del turno", async () => {
+    const manana = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: {
+        patientId,
+        channel: "email",
+        templateCode: "recordatorio-turno",
+        scheduledAt: manana,
+        vars: { nombre: "Comunicación", fecha: "12/06 10:00", tratamiento: "Limpieza" },
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    expect(response.json().status).toBe("queued");
+  });
+
+  it("el despacho envía lo que está en cola y deja la bitácora", async () => {
+    // un mensaje vencido y transaccional: el marketing puede estar postergado por horario de silencio
+    const vencido = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: {
+        patientId,
+        channel: "email",
+        templateCode: "recordatorio-turno",
+        scheduledAt: new Date(Date.now() - 60_000).toISOString(),
+        vars: { nombre: "Comunicación", fecha: "ayer", tratamiento: "Limpieza" },
+      },
+    });
+    expect(vencido.statusCode, JSON.stringify(vencido.json())).toBe(201);
+
+    const despacho = await app.inject({
+      method: "POST",
+      url: "/v1/comms/dispatch",
+      headers,
+      payload: { limit: 10 },
+    });
+    expect(despacho.statusCode, JSON.stringify(despacho.json())).toBe(200);
+    expect(despacho.json().sent).toBeGreaterThan(0);
+
+    const historial = await app.inject({
+      method: "GET",
+      url: `/v1/comms/patients/${patientId}/messages`,
+      headers,
+    });
+    const estados = historial.json().messages.map((m: { status: string }) => m.status);
+    expect(estados).toContain("sent");
+    expect(estados).toContain("suppressed");
+
+    const rastro = await app.inject({
+      method: "GET",
+      url: `/v1/comms/messages/${mensajeSuprimido}/trail`,
+      headers,
+    });
+    expect(rastro.json().events[0].event).toBe("suppressed");
+  });
+
+  it("quien pidió no ser contactado queda suprimido aunque tenga consentimiento", async () => {
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientId}/status`,
+      headers,
+      payload: { status: "do_not_contact", reason: "lo pidió por teléfono" },
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: {
+        patientId,
+        channel: "email",
+        templateCode: "recordatorio-turno",
+        vars: { nombre: "Comunicación", fecha: "12/06", tratamiento: "Limpieza" },
+      },
+    });
+    expect(response.json().status).toBe("suppressed");
+    expect(response.json().reason).toContain("no ser contactado");
+  });
+});

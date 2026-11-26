@@ -7,6 +7,7 @@
 
 import { auditRoutes } from "@aurea/module-audit";
 import { catalogRoutes } from "@aurea/module-catalog";
+import { commsRoutes } from "@aurea/module-comms";
 import { crmRoutes } from "@aurea/module-crm";
 import { documentsRoutes } from "@aurea/module-documents";
 import { collectionsRoutes, financeRoutes } from "@aurea/module-finance";
@@ -47,6 +48,7 @@ export function buildServer() {
   app.register(collectionsRoutes);
   app.register(recordsRoutes);
   app.register(documentsRoutes);
+  app.register(commsRoutes);
 
   return app;
 }
