@@ -117,6 +117,13 @@ reserva del portal se verificaron en el DOM pero no quedaron fotografiados.
 
 ---
 
+**2026-11-27 · Rutas con hash, no con historial del servidor**
+La navegación usa #/vista, así que un enlace directo a #/pacientes funciona pero el servidor no
+sabe nada de esas rutas. Alcanza para compartir; no para indexar ni para devolver 200 desde el
+servidor en un despliegue estático.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**

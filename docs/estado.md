@@ -103,6 +103,9 @@ Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/
 
 El portal vive fuera de la navegación interna: se abre con un enlace (`/?portal=<token>`).
 
+La vista vive en la URL (`#/agenda`): se puede compartir un enlace a una pantalla y el botón
+atrás funciona.
+
 Navegación: seis secciones de uso diario y el resto agrupado en «Más» (con quince, seis quedaban
 fuera de vista). Íconos propios en SVG, sin dependencias.
 
