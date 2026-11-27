@@ -101,6 +101,8 @@ Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/
 | Ajustes   | configuración de sucursal con el **origen** de cada valor                |
 | Caja      | resumen del turno y arqueo con faltante justificado                      |
 
+El portal vive fuera de la navegación interna: se abre con un enlace (`/?portal=<token>`).
+
 Diseño: tokens en `apps/web/src/estilos.css` (capas `tokens`, `base`, `componentes`), modo oscuro por
 `prefers-color-scheme`, tabla que se convierte en tarjetas por consulta de contenedor.
 

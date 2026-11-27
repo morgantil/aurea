@@ -102,6 +102,21 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Cierre de la interfaz
+
+**2026-11-27 · Sin íconos**
+La navegación y las acciones son solo texto. El diseño cumple contraste y jerarquía, pero un
+usuario entrenado reconoce iconos más rápido que palabras.
+
+**2026-11-27 · La enmienda no está cubierta por prueba de extremo a extremo**
+Funciona en pantalla y la API la valida, pero el circuito automatizado no la recorre.
+
+**2026-11-27 · Faltan capturas de la enmienda y del portal reservando**
+Las capturas existentes muestran el estado inicial de cada pantalla; el envío de mensajes y la
+reserva del portal se verificaron en el DOM pero no quedaron fotografiados.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**
