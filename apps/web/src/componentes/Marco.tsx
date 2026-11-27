@@ -13,6 +13,8 @@ export type Vista =
   | "comisiones"
   | "comunicacion"
   | "plan"
+  | "auditoria"
+  | "copiloto"
   | "ajustes"
   | "caja";
 
@@ -47,6 +49,8 @@ export function Marco({
     { id: "comisiones", texto: "Comisiones" },
     { id: "comunicacion", texto: "Mensajes" },
     { id: "plan", texto: "Plan" },
+    { id: "auditoria", texto: "Auditoría" },
+    { id: "copiloto", texto: "Copiloto" },
     { id: "ajustes", texto: "Ajustes" },
     { id: "caja", texto: "Caja" },
   ];

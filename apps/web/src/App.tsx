@@ -4,10 +4,12 @@ import { guardarToken, leerToken } from "./api-portal.ts";
 import { Marco, type Vista } from "./componentes/Marco.tsx";
 import { Agenda } from "./paginas/Agenda.tsx";
 import { Ajustes } from "./paginas/Ajustes.tsx";
+import { Auditoria } from "./paginas/Auditoria.tsx";
 import { Caja } from "./paginas/Caja.tsx";
 import { Cobros } from "./paginas/Cobros.tsx";
 import { Comisiones } from "./paginas/Comisiones.tsx";
 import { Comunicacion } from "./paginas/Comunicacion.tsx";
+import { Copiloto } from "./paginas/Copiloto.tsx";
 import { Fichas } from "./paginas/Fichas.tsx";
 import { Inventario } from "./paginas/Inventario.tsx";
 import { Login } from "./paginas/Login.tsx";
@@ -97,6 +99,8 @@ export function App() {
       {vista === "comisiones" ? <Comisiones sesion={sesion} /> : null}
       {vista === "comunicacion" ? <Comunicacion sesion={sesion} /> : null}
       {vista === "plan" ? <Suscripcion sesion={sesion} /> : null}
+      {vista === "auditoria" ? <Auditoria sesion={sesion} /> : null}
+      {vista === "copiloto" ? <Copiloto sesion={sesion} /> : null}
       {vista === "ajustes" ? <Ajustes sesion={sesion} branchId={branchId} /> : null}
       {vista === "caja" ? <Caja sesion={sesion} branchId={branchId} /> : null}
     </Marco>
