@@ -85,11 +85,29 @@ aparecen, se sepa que fueron una elección y no un olvido.
 | Trabajo directo sobre `main`                               | se saltea la regla 1 de `AGENTS.md` por pedido explícito (velocidad); queda anotado en `pendientes.md`     | antes de sumar colaboradores            |
 | Interfaz muy por detrás del backend                        | solo hay login y panel: los módulos de negocio no tienen pantalla todavía                                  | antes de la primera demo a un cliente   |
 
+## Interfaz
+
+Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.
+
+| Pantalla  | Qué resuelve                                                             |
+| --------- | ------------------------------------------------------------------------ |
+| Panel     | sucursal activa y accesos al trabajo del día                             |
+| Agenda    | turnos del día, cambio de estado y vista apilada en pantallas chicas     |
+| Pacientes | búsqueda con retardo, alta rápida con aviso de duplicados y ficha        |
+| Venta     | paciente, tratamientos, total y cobro con recibo en un solo flujo        |
+| Cobros    | antigüedad de deuda en tramos y registro de pago                         |
+| Fichas    | plantilla, borrador editable, firma que congela y campos en solo lectura |
+| Reportes  | indicadores del mes, serie diaria y cobros por medio                     |
+| Ajustes   | configuración de sucursal con el **origen** de cada valor                |
+| Caja      | resumen del turno y arqueo con faltante justificado                      |
+
+Diseño: tokens en `apps/web/src/estilos.css` (capas `tokens`, `base`, `componentes`), modo oscuro por
+`prefers-color-scheme`, tabla que se convierte en tarjetas por consulta de contenedor.
+
 ## Próximos pasos
 
-1. **Comisiones y personal** — cerrar devengo y liquidación (en curso).
-2. **Retención de datos y auditoría de cumplimiento** — plazos, purga y exportación de historia.
-3. **Inventario** — productos, stock por sucursal, consumos y costos.
-4. **Portal del paciente** — reserva online, historia y pagos.
-5. **Integraciones** — calendario, medios de pago y facturación fiscal.
-6. **Interfaz de los módulos de negocio** — el hueco más grande del producto hoy.
+1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
+2. **Enmienda de ficha firmada en pantalla** — la API lo permite (`/amend`), la interfaz no lo ofrece.
+3. **Panel con datos reales** — hoy muestra la sucursal, no indicadores.
+4. **Íconos y densidad** — el diseño es correcto pero todavía no tiene iconografía.
+5. **Accesibilidad auditada** — falta revisar con lector de pantalla real.

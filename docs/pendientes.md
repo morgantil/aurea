@@ -102,6 +102,34 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de la interfaz
+
+**2026-11-27 · Las pantallas no tienen pruebas automatizadas**
+Se verificaron a mano en el navegador con capturas en docs/capturas/. Falta Playwright de extremo
+a extremo: entrar, cobrar y comprobar el recibo.
+
+**2026-11-27 · La enmienda de una ficha firmada no está en la interfaz**
+La API la soporta (POST /v1/records/:id/amend) con motivo obligatorio, pero la pantalla solo
+muestra el aviso. Es la única acción clínica que quedó sin botón.
+
+**2026-11-27 · El panel no muestra indicadores**
+Hoy solo elige la sucursal. El dueño espera ver algo al entrar: facturación del día, turnos y deuda.
+
+**2026-11-27 · Los importes negativos no se explican**
+En la ficha del paciente un saldo negativo aparece como «−\$ 750» sin decir que es a favor suyo.
+
+**2026-11-27 · Sin íconos ni densidad para escritorio**
+El diseño cumple contraste y jerarquía, pero no tiene iconografía y desaprovecha el ancho en 1440 px.
+
+**2026-11-27 · El servidor de desarrollo no recarga el backend**
+Tres veces una ruta nueva dio 404 porque la API seguía corriendo la versión anterior. Conviene
+sx watch en el script dev de la API.
+
+**2026-11-27 · Las pruebas de los scripts de datos no verificaban el estado HTTP**
+Los scripts imprimían «creado» aunque la petición fallara, y eso ocultó un bug real de conversión.
+
+---
+
 ## Deuda técnica de integraciones (fase 5)
 
 **2026-11-27 · Los cuatro adaptadores reales no existen**
