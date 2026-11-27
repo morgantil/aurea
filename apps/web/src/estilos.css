@@ -165,7 +165,7 @@
     margin-inline: auto;
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: var(--e-3);
     padding: var(--e-3) var(--e-5);
   }
@@ -181,6 +181,9 @@
   .site-nav {
     margin-inline-start: auto;
     min-inline-size: 0;
+    flex: 1 1 auto;
+    display: flex;
+    justify-content: flex-end;
   }
 
   .site-menu {
@@ -202,10 +205,15 @@
 
   /* angosto: la navegación pasa a una fila propia, debajo del logotipo */
   @media (max-width: 52rem) {
+    .header-inner {
+      flex-wrap: wrap;
+    }
+
     .site-nav {
       order: 3;
       inline-size: 100%;
       margin-inline-start: 0;
+      justify-content: flex-start;
     }
   }
 
