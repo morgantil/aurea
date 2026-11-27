@@ -273,7 +273,17 @@ export function Comunicacion({ sesion }: { sesion: Sesion }) {
               </div>
             ))}
 
-            <button type="button" onClick={() => void enviar()} disabled={!elegida}>
+            {plantilla?.channel === "email" && !paciente.email ? (
+              <p className="error" role="alert">
+                Este paciente no tiene correo cargado: cargalo en su ficha antes de enviar.
+              </p>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => void enviar()}
+              disabled={!elegida || (plantilla?.channel === "email" && !paciente.email)}
+            >
               Encolar y despachar
             </button>
           </>
