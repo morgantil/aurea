@@ -9,6 +9,11 @@ export type Vista =
   | "cobros"
   | "fichas"
   | "reportes"
+  | "inventario"
+  | "comisiones"
+  | "comunicacion"
+  | "plan"
+  | "ajustes"
   | "caja";
 
 /**

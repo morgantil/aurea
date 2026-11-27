@@ -13,6 +13,7 @@ import {
   plantillas,
   textoEstadoFicha,
 } from "../api-fichas.ts";
+import { Archivos } from "../componentes/Archivos.tsx";
 import type { Sesion } from "../sesion.ts";
 
 /**
@@ -319,6 +320,8 @@ export function Fichas({ sesion, branchId }: { sesion: Sesion; branchId: string 
           </div>
         </section>
       ) : null}
+
+      {paciente ? <Archivos sesion={sesion} ownerType="patient" ownerId={paciente.id} /> : null}
 
       {paciente ? (
         <p className="ayuda">

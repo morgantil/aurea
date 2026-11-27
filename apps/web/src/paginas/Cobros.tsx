@@ -244,8 +244,8 @@ export function Cobros({ sesion, branchId }: { sesion: Sesion; branchId: string 
                 Últimos movimientos
               </h3>
               <ul className="lista-simple">
-                {movimientos.map((movimiento, indice) => (
-                  <li key={`${movimiento.kind}-${movimiento.occurred_at ?? indice}`}>
+                {movimientos.map((movimiento) => (
+                  <li key={`${movimiento.kind}-${movimiento.debitMinor}-${movimiento.creditMinor}`}>
                     {movimiento.kind === "sale" ? "Venta" : "Cobro"} ·{" "}
                     {movimiento.debitMinor !== "0"
                       ? `debe ${pesos(movimiento.debitMinor)}`

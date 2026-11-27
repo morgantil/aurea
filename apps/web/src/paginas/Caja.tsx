@@ -193,7 +193,7 @@ export function Caja({ sesion, branchId }: { sesion: Sesion; branchId: string })
               <p className={falta ? "error" : "ayuda"} role={falta ? "alert" : undefined}>
                 {diferencia === 0n
                   ? "Coincide exactamente."
-                  : `${falta ? "Faltan" : "Sobran"} ${pesos(diferencia < 0n ? -diferencia : diferencia)}.`}
+                  : `${falta ? "Faltan" : "Sobran"} ${pesos(String(diferencia < 0n ? -diferencia : diferencia))}.`}
               </p>
             ) : null}
 

@@ -322,8 +322,10 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
             <p className="ayuda">Sin movimientos registrados.</p>
           ) : (
             <ul className="lista-simple">
-              {historial.slice(0, 8).map((movimientoFila, indice) => (
-                <li key={`${movimientoFila.kind}-${movimientoFila.created_at ?? indice}`}>
+              {historial.slice(0, 8).map((movimientoFila) => (
+                <li
+                  key={`${movimientoFila.kind}-${movimientoFila.quantity}-${movimientoFila.reason ?? "sin-motivo"}`}
+                >
                   {movimientoFila.kind === "in"
                     ? "Ingreso"
                     : movimientoFila.kind === "out"

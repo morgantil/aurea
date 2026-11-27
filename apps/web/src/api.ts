@@ -153,6 +153,13 @@ export function sucursales(sesion: Sesion) {
 
 // ---------------------------------------------------------------- pacientes
 
+export interface Branch {
+  id: string;
+  name: string;
+  legal_name: string;
+  active: boolean;
+}
+
 export interface Paciente {
   id: string;
   full_name: string;
