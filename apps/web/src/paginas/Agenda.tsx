@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { agenda, cambiarEstadoTurno, hora, hoy, type Turno } from "../api.ts";
+import { NuevoTurno } from "../componentes/NuevoTurno.tsx";
 import type { Sesion } from "../sesion.ts";
 
 /** Estados con su nombre en castellano: el valor técnico no se muestra al usuario. */
