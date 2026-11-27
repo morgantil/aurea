@@ -33,6 +33,21 @@ function fallo(reply: FastifyReply, error: unknown): void {
 }
 
 export async function staffRoutes(app: FastifyInstance): Promise<void> {
+  /** Profesionales activos del negocio, para elegir a quién liquidar. */
+  app.get("/v1/staff/professionals", async (request, reply) => {
+    try {
+      const { withTenantTx } = await import("@aurea/db");
+      const filas = await withTenantTx(contexto(request), async (tx) => {
+        const { rows } = await tx.query(
+          "SELECT id, full_name, branch_id, active FROM scheduling.professional WHERE active ORDER BY full_name",
+        );
+        return rows;
+      });
+      reply.send({ professionals: filas });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
   app.get("/v1/staff/rules", async (request, reply) => {
     try {
       const query = request.query as { professionalId?: string };
