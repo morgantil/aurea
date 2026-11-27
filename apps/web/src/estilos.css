@@ -156,8 +156,7 @@
     position: sticky;
     inset-block-start: 0;
     z-index: 10;
-    background: color-mix(in oklab, var(--fondo) 82%, transparent);
-    backdrop-filter: blur(12px);
+    background: var(--superficie);
     border-block-end: 1px solid var(--borde);
   }
 
@@ -208,15 +207,16 @@
       color 150ms ease;
   }
 
-  .enlace-nav:hover {
+  .enlace-nav:hover:not([aria-current="page"]) {
     background: var(--superficie-2);
     color: var(--texto);
   }
 
   .enlace-nav[aria-current="page"] {
-    background: var(--marca-suave);
-    color: var(--marca-fuerte);
+    background: var(--marca);
+    color: var(--texto-inverso);
     font-weight: 600;
+    box-shadow: var(--sombra-1);
   }
 
   /* ---------------------------------------------------------------- botones */
