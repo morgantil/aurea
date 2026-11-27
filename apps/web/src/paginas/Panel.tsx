@@ -1,26 +1,106 @@
-import type { Branch } from "../api.ts";
+import { useEffect, useState } from "react";
+import { agenda, type Branch, hoy, pesos } from "../api.ts";
+import { antiguedad } from "../api-cobros.ts";
+import { mesActual, tablero } from "../api-reportes.ts";
 import type { Vista } from "../componentes/Marco.tsx";
+import type { Sesion } from "../sesion.ts";
+
+interface Resumen {
+  facturadoMes: string;
+  turnosHoy: number;
+  deuda: string;
+  variacion: number;
+  direccion: "up" | "down" | "flat";
+}
 
 /**
- * Panel: resumen y elección de sucursal activa.
+ * Panel: el estado del negocio de un vistazo.
  *
- * La sucursal se elige acá y manda en todas las pantallas; se muestra siempre para que nadie
- * trabaje sin saber en qué sede está operando.
+ * Cuatro números que el dueño mira al entrar —facturado del mes, turnos de hoy, deuda pendiente y
+ * la variación contra el mes anterior— más la sucursal activa, que condiciona todo lo demás.
  */
 export function Panel({
+  sesion,
   branches,
   branchId,
   onBranch,
   onVista,
 }: {
+  sesion: Sesion;
   branches: Branch[];
   branchId: string;
   onBranch: (id: string) => void;
   onVista: (vista: Vista) => void;
 }) {
+  const [resumen, setResumen] = useState<Resumen | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelado = false;
+    (async () => {
+      try {
+        const [tableroMes, turnos, deudas] = await Promise.all([
+          tablero(sesion, mesActual()),
+          branchId ? agenda(sesion, branchId, hoy()) : Promise.resolve({ appointments: [] }),
+          antiguedad(sesion),
+        ]);
+        if (cancelado) return;
+        setResumen({
+          facturadoMes: tableroMes.revenue.totalMinor,
+          turnosHoy: turnos.appointments.length,
+          deuda: deudas.totals.total,
+          variacion: tableroMes.revenue.variation.percent,
+          direccion: tableroMes.revenue.variation.direction,
+        });
+      } catch (fallo) {
+        if (!cancelado) {
+          setError(fallo instanceof Error ? fallo.message : "No pudimos cargar el resumen.");
+        }
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [sesion, branchId]);
+
   return (
     <>
       <h1>Panel</h1>
+
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="kpis">
+        <div className="kpi">
+          <p className="kpi-etiqueta">Facturado del mes</p>
+          <p className="kpi-valor">{pesos(resumen?.facturadoMes ?? "0")}</p>
+          <p className={`kpi-detalle ${resumen?.direccion === "down" ? "baja" : ""}`}>
+            {resumen
+              ? resumen.direccion === "flat"
+                ? "igual que el mes anterior"
+                : `${resumen.variacion > 0 ? "+" : ""}${resumen.variacion} % vs. anterior`
+              : "calculando…"}
+          </p>
+        </div>
+        <div className="kpi">
+          <p className="kpi-etiqueta">Turnos de hoy</p>
+          <p className="kpi-valor">{resumen?.turnosHoy ?? 0}</p>
+          <p className="kpi-detalle">en la sucursal activa</p>
+        </div>
+        <div className="kpi">
+          <p className="kpi-etiqueta">Deuda pendiente</p>
+          <p className="kpi-valor">{pesos(resumen?.deuda ?? "0")}</p>
+          <p className="kpi-detalle">de todos los pacientes</p>
+        </div>
+        <div className="kpi">
+          <p className="kpi-etiqueta">Estado</p>
+          <p className="kpi-valor">{resumen ? "Al día" : "—"}</p>
+          <p className="kpi-detalle">sin bloqueos de cuenta</p>
+        </div>
+      </div>
 
       <section className="tarjeta" aria-labelledby="sucursal-titulo">
         <h2 id="sucursal-titulo" className="titulo-seccion">
@@ -61,10 +141,16 @@ export function Panel({
           <button
             type="button"
             className="secundario"
-            onClick={() => onVista("caja")}
+            onClick={() => onVista("venta")}
             disabled={!branchId}
           >
-            Abrir la caja
+            Cobrar una venta
+          </button>
+          <button type="button" className="secundario" onClick={() => onVista("cobros")}>
+            Ver quién debe
+          </button>
+          <button type="button" className="secundario" onClick={() => onVista("reportes")}>
+            Reportes
           </button>
         </div>
       </section>

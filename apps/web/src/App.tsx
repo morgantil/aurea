@@ -75,7 +75,13 @@ export function App() {
       ) : null}
 
       {vista === "panel" ? (
-        <Panel branches={branches} branchId={branchId} onBranch={setBranchId} onVista={setVista} />
+        <Panel
+          sesion={sesion}
+          branches={branches}
+          branchId={branchId}
+          onBranch={setBranchId}
+          onVista={setVista}
+        />
       ) : null}
       {vista === "agenda" ? <Agenda sesion={sesion} branchId={branchId} /> : null}
       {vista === "pacientes" ? <Pacientes sesion={sesion} /> : null}
