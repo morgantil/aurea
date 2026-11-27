@@ -38,6 +38,7 @@ export function Marco({
     { id: "cobros", texto: "Cobros" },
     { id: "fichas", texto: "Fichas" },
     { id: "reportes", texto: "Reportes" },
+    { id: "ajustes", texto: "Ajustes" },
     { id: "caja", texto: "Caja" },
   ];
 

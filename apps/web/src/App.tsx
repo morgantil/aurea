@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { type Branch, sucursales } from "./api.ts";
 import { Marco, type Vista } from "./componentes/Marco.tsx";
 import { Agenda } from "./paginas/Agenda.tsx";
+import { Ajustes } from "./paginas/Ajustes.tsx";
 import { Caja } from "./paginas/Caja.tsx";
 import { Cobros } from "./paginas/Cobros.tsx";
 import { Fichas } from "./paginas/Fichas.tsx";
@@ -80,6 +81,7 @@ export function App() {
       {vista === "cobros" ? <Cobros sesion={sesion} branchId={branchId} /> : null}
       {vista === "fichas" ? <Fichas sesion={sesion} branchId={branchId} /> : null}
       {vista === "reportes" ? <Reportes sesion={sesion} /> : null}
+      {vista === "ajustes" ? <Ajustes sesion={sesion} branchId={branchId} /> : null}
       {vista === "caja" ? <Caja sesion={sesion} branchId={branchId} /> : null}
     </Marco>
   );
