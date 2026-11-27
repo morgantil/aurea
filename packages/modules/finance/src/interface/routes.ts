@@ -2,6 +2,7 @@
  * Rutas de finanzas: cuenta corriente y caja.
  */
 
+import { withTenantTx } from "@aurea/db";
 import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -99,6 +100,28 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           ...(body.opening ? { openingMinor: parse(body.opening, "ARS").amount } : {}),
         }),
       );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Caja abierta de una sucursal: la pantalla necesita retomarla al recargar. */
+  app.get("/v1/finance/cash/branch/:branchId", async (request, reply) => {
+    try {
+      const { branchId } = request.params as { branchId: string };
+      const resultado = await withTenantTx(contexto(request), async (tx) =>
+        tx.query(
+          "SELECT id, status, opening_minor, expected_minor FROM finance.cash_session WHERE branch_id = $1 AND status = 'open' LIMIT 1",
+          [branchId],
+        ),
+      );
+      const fila = resultado.rows[0];
+      if (!fila) {
+        throw new DomainError("NOT_FOUND", "no hay una caja abierta en esta sucursal", {
+          branchId,
+        });
+      }
+      reply.send({ cashSessionId: fila.id });
     } catch (error) {
       fallo(reply, error);
     }

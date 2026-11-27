@@ -1,0 +1,151 @@
+/**
+ * Cliente de la API.
+ *
+ * Un solo lugar para: cabeceras de sesión, lectura de errores en formato problema y conversión de
+ * importes. Si esto se repite en cada pantalla, alguna se olvida del manejo de errores.
+ */
+import type { Sesion } from "./sesion.ts";
+
+export interface Problema {
+  title?: string;
+  detail?: string;
+  status?: number;
+}
+
+export class ErrorApi extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "ErrorApi";
+  }
+}
+
+async function pedir<T>(sesion: Sesion, ruta: string, init: RequestInit = {}): Promise<T> {
+  const respuesta = await fetch(`/api${ruta}`, {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${sesion.token}`,
+      "x-tenant-id": sesion.tenant,
+      "x-user-id": sesion.userId,
+      ...(init.headers ?? {}),
+    },
+  });
+
+  if (!respuesta.ok) {
+    const problema = (await respuesta.json().catch(() => null)) as Problema | null;
+    throw new ErrorApi(problema?.detail ?? "No pudimos completar la operación.", respuesta.status);
+  }
+
+  if (respuesta.status === 204) return undefined as T;
+  return (await respuesta.json()) as T;
+}
+
+/** Importe en centavos (texto) a pesos legibles. Sin decimales si son cero. */
+export function pesos(minor: string | number | undefined): string {
+  if (minor === undefined || minor === null || minor === "") return "—";
+  const centavos = BigInt(String(minor));
+  const entero = centavos / 100n;
+  const resto = centavos % 100n;
+  const signo = entero < 0n ? "-" : "";
+  const absoluto = entero < 0n ? -entero : entero;
+  const miles = absoluto.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  if (resto === 0n) return `${signo}$ ${miles}`;
+  return `${signo}$ ${miles},${resto.toString().padStart(2, "0")}`;
+}
+
+export function hora(iso: string): string {
+  return new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+}
+
+export function hoy(): string {
+  const ahora = new Date();
+  const local = new Date(ahora.getTime() - ahora.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+}
+
+// ---------------------------------------------------------------- agenda
+
+export interface Turno {
+  id: string;
+  starts_at: string;
+  ends_at: string;
+  status: string;
+  patient_name: string;
+  service_name: string;
+  professional_name: string;
+  resource_name: string | null;
+}
+
+export function agenda(sesion: Sesion, branchId: string, day: string) {
+  return pedir<{ appointments: Turno[] }>(
+    sesion,
+    `/v1/scheduling/agenda?branchId=${branchId}&day=${day}`,
+  );
+}
+
+export function cambiarEstadoTurno(sesion: Sesion, id: string, status: string, reason?: string) {
+  return pedir<{ appointmentId: string; status: string }>(
+    sesion,
+    `/v1/scheduling/appointments/${id}/status`,
+    {
+      method: "POST",
+      body: JSON.stringify({ status, ...(reason ? { reason } : {}) }),
+    },
+  );
+}
+
+// ---------------------------------------------------------------- caja
+
+export interface ResumenCaja {
+  cashSessionId: string;
+  status: string;
+  currency: string;
+  openingMinor: string;
+  byMethod: Record<string, string>;
+  expectedCashMinor: string;
+}
+
+export function cajasAbiertas(sesion: Sesion, branchId: string) {
+  return pedir<{ cashSessionId: string } | null>(
+    sesion,
+    `/v1/finance/cash/branch/${branchId}`,
+  ).catch(() => null);
+}
+
+export function resumenCaja(sesion: Sesion, id: string) {
+  return pedir<ResumenCaja>(sesion, `/v1/finance/cash/${id}`);
+}
+
+export function abrirCaja(sesion: Sesion, branchId: string, opening: string) {
+  return pedir<{ cashSessionId: string }>(sesion, "/v1/finance/cash/open", {
+    method: "POST",
+    body: JSON.stringify({ branchId, opening }),
+  });
+}
+
+export function cerrarCaja(sesion: Sesion, id: string, counted: string, reason?: string) {
+  return pedir<{ differenceMinor: string; kind: string }>(sesion, `/v1/finance/cash/${id}/close`, {
+    method: "POST",
+    body: JSON.stringify({ counted, ...(reason ? { reason } : {}) }),
+  });
+}
+
+export function cobro(
+  sesion: Sesion,
+  input: { patientId: string; branchId: string; method: string; amount: string },
+) {
+  return pedir<{ paymentId: string; entryId: string }>(sesion, "/v1/finance/payments", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function sucursales(sesion: Sesion) {
+  return pedir<{ branches: { id: string; name: string; legal_name: string; active: boolean }[] }>(
+    sesion,
+    "/v1/org/branches",
+  );
+}

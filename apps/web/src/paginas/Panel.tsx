@@ -1,143 +1,73 @@
-import { useEffect, useState } from "react";
-import type { Sesion } from "../sesion.ts";
-
-interface Sucursal {
-  id: string;
-  name: string;
-  legal_name: string;
-  active: boolean;
-}
+import type { Branch } from "../api.ts";
+import type { Vista } from "../componentes/Marco.tsx";
 
 /**
- * Panel: cabecera con navegación y selector de sucursal.
+ * Panel: resumen y elección de sucursal activa.
  *
- * Una sola lista semántica de navegación en todos los anchos; en pantallas chicas se envuelve
- * debajo del logotipo y `aria-current="page"` marca dónde está la persona.
+ * La sucursal se elige acá y manda en todas las pantallas; se muestra siempre para que nadie
+ * trabaje sin saber en qué sede está operando.
  */
-export function Panel({ sesion, onSalir }: { sesion: Sesion; onSalir: () => void }) {
-  const [sucursales, setSucursales] = useState<Sucursal[]>([]);
-  const [sucursalId, setSucursalId] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [cargando, setCargando] = useState(true);
-
-  useEffect(() => {
-    let cancelado = false;
-
-    fetch("/api/v1/org/branches", {
-      headers: {
-        authorization: `Bearer ${sesion.token}`,
-        "x-tenant-id": sesion.tenant,
-        "x-user-id": sesion.userId,
-      },
-    })
-      .then(async (respuesta) => {
-        if (cancelado) return;
-        if (!respuesta.ok) {
-          const problema = (await respuesta.json().catch(() => null)) as { detail?: string } | null;
-          setError(problema?.detail ?? "No pudimos cargar las sucursales.");
-          return;
-        }
-        const datos = (await respuesta.json()) as { branches?: Sucursal[] };
-        const activas = (datos.branches ?? []).filter((sucursal) => sucursal.active);
-        setSucursales(activas);
-        if (activas[0]) setSucursalId(activas[0].id);
-      })
-      .catch(() => {
-        if (!cancelado) setError("No hay conexión con el servidor.");
-      })
-      .finally(() => {
-        if (!cancelado) setCargando(false);
-      });
-
-    return () => {
-      cancelado = true;
-    };
-  }, [sesion]);
-
+export function Panel({
+  branches,
+  branchId,
+  onBranch,
+  onVista,
+}: {
+  branches: Branch[];
+  branchId: string;
+  onBranch: (id: string) => void;
+  onVista: (vista: Vista) => void;
+}) {
   return (
     <>
-      <header className="site-header">
-        <div className="header-inner">
-          <a className="site-logo" href="/">
-            AUREA
-          </a>
-          <nav className="site-nav" aria-label="Principal">
-            <ul id="menu-principal" className="site-menu">
-              <li>
-                <a href="/" aria-current="page">
-                  Panel
-                </a>
-              </li>
-              <li>
-                <a href="/pacientes">Pacientes</a>
-              </li>
-              <li>
-                <a href="/agenda">Agenda</a>
-              </li>
-              <li>
-                <a href="/caja">Caja</a>
-              </li>
-            </ul>
-          </nav>
-          <button type="button" className="secundario" onClick={onSalir}>
-            Salir
+      <h1>Panel</h1>
+
+      <section className="tarjeta" aria-labelledby="sucursal-titulo">
+        <h2 id="sucursal-titulo" className="titulo-seccion">
+          Sucursal activa
+        </h2>
+
+        {branches.length === 0 ? (
+          <p className="ayuda">Todavía no hay sucursales cargadas para este negocio.</p>
+        ) : (
+          <div className="campo">
+            <label htmlFor="sucursal">Elegí la sucursal con la que vas a trabajar</label>
+            <select
+              id="sucursal"
+              name="sucursal"
+              value={branchId}
+              onChange={(evento) => onBranch(evento.target.value)}
+              required
+            >
+              {branches.map((rama) => (
+                <option key={rama.id} value={rama.id}>
+                  {rama.name} — {rama.legal_name}
+                </option>
+              ))}
+            </select>
+            <span className="ayuda">Todo lo que hagas se registra en esta sucursal.</span>
+          </div>
+        )}
+      </section>
+
+      <section className="tarjeta" aria-labelledby="accesos-titulo">
+        <h2 id="accesos-titulo" className="titulo-seccion">
+          Trabajo del día
+        </h2>
+        <div className="accesos">
+          <button type="button" onClick={() => onVista("agenda")} disabled={!branchId}>
+            Ver la agenda
+          </button>
+          <button
+            type="button"
+            className="secundario"
+            onClick={() => onVista("caja")}
+            disabled={!branchId}
+          >
+            Abrir la caja
           </button>
         </div>
-      </header>
-
-      <main>
-        <h1>Panel</h1>
-
-        <section className="tarjeta" aria-labelledby="sucursal-titulo">
-          <h2 id="sucursal-titulo" className="titulo-seccion">
-            Sucursal activa
-          </h2>
-
-          {error ? (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          ) : null}
-
-          {cargando ? <p className="ayuda">Cargando sucursales…</p> : null}
-
-          {!cargando && sucursales.length === 0 && !error ? (
-            <p className="ayuda">Todavía no hay sucursales cargadas para este negocio.</p>
-          ) : null}
-
-          {sucursales.length > 0 ? (
-            <div className="campo">
-              <label htmlFor="sucursal">Elegí la sucursal con la que vas a trabajar</label>
-              <select
-                id="sucursal"
-                name="sucursal"
-                value={sucursalId}
-                onChange={(evento) => setSucursalId(evento.target.value)}
-                required
-              >
-                {sucursales.map((sucursal) => (
-                  <option key={sucursal.id} value={sucursal.id}>
-                    {sucursal.name} — {sucursal.legal_name}
-                  </option>
-                ))}
-              </select>
-              <span className="ayuda">
-                Todo lo que hagas se registra en esta sucursal. Podés cambiarla cuando quieras.
-              </span>
-            </div>
-          ) : null}
-        </section>
-
-        <section className="tarjeta" aria-labelledby="siguiente-titulo">
-          <h2 id="siguiente-titulo" className="titulo-seccion">
-            Qué sigue
-          </h2>
-          <p className="ayuda" style={{ margin: 0 }}>
-            Pacientes, agenda y caja llegan en las próximas fases. Esta es la base del sistema:
-            sesión, negocio y sucursal funcionando de punta a punta.
-          </p>
-        </section>
-      </main>
+      </section>
     </>
   );
 }

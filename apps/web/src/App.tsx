@@ -1,17 +1,49 @@
 import { useEffect, useState } from "react";
+import { type Branch, sucursales } from "./api.ts";
+import { Marco, type Vista } from "./componentes/Marco.tsx";
+import { Agenda } from "./paginas/Agenda.tsx";
+import { Caja } from "./paginas/Caja.tsx";
 import { Login } from "./paginas/Login.tsx";
 import { Panel } from "./paginas/Panel.tsx";
 import { borrarSesion, guardarSesion, leerSesion, type Sesion } from "./sesion.ts";
 
 /**
- * Enrutado mínimo por estado: hay dos pantallas, así que un router todavía no se justifica.
+ * Raíz de la aplicación: sesión, sucursal activa y vista.
+ *
+ * La sucursal se carga una sola vez acá y se pasa a las pantallas: si cada una la pidiera, habría
+ * tres selecciones distintas conviviendo.
  */
 export function App() {
   const [sesion, setSesion] = useState<Sesion | null>(null);
+  const [vista, setVista] = useState<Vista>("panel");
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [branchId, setBranchId] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setSesion(leerSesion());
   }, []);
+
+  useEffect(() => {
+    if (!sesion) return;
+    let cancelado = false;
+    sucursales(sesion)
+      .then((datos) => {
+        if (cancelado) return;
+        const activas = datos.branches.filter((rama) => rama.active);
+        setBranches(activas);
+        const primera = activas[0];
+        if (primera) setBranchId((actual) => actual || primera.id);
+      })
+      .catch((fallo: unknown) => {
+        if (!cancelado) {
+          setError(fallo instanceof Error ? fallo.message : "No pudimos cargar las sucursales.");
+        }
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [sesion]);
 
   function onIngreso(nueva: Sesion) {
     guardarSesion(nueva);
@@ -21,8 +53,24 @@ export function App() {
   function onSalir() {
     borrarSesion();
     setSesion(null);
+    setVista("panel");
   }
 
   if (!sesion) return <Login onIngreso={onIngreso} />;
-  return <Panel sesion={sesion} onSalir={onSalir} />;
+
+  return (
+    <Marco sesion={sesion} vista={vista} onVista={setVista} onSalir={onSalir}>
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {vista === "panel" ? (
+        <Panel branches={branches} branchId={branchId} onBranch={setBranchId} onVista={setVista} />
+      ) : null}
+      {vista === "agenda" ? <Agenda sesion={sesion} branchId={branchId} /> : null}
+      {vista === "caja" ? <Caja sesion={sesion} branchId={branchId} /> : null}
+    </Marco>
+  );
 }
