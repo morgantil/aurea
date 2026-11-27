@@ -102,6 +102,22 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica del copiloto (fase 5)
+
+**2026-11-27 · El adaptador de modelo real no existe**
+DeterministicModel no redacta. El puerto ModelPort está listo para conectar cualquier proveedor,
+con la verificación ssertGrounded que descarta respuestas con cifras inventadas.
+
+**2026-11-27 · Solo seis consultas**
+El copiloto entiende seis preguntas. Ampliar el catálogo es agregar una intención y su consulta,
+no reentrenar nada; pero cualquier intento de texto libre queda fuera a propósito.
+
+**2026-11-27 · El nombre del paciente se extrae con expresiones regulares**
+Frágil ante nombres compuestos o preguntas raras. Con las seis intenciones alcanza; si se amplía,
+conviene pedir el paciente por identificador en lugar de adivinarlo del texto.
+
+---
+
 ## Deuda técnica del portal (fase 5)
 
 **2026-11-27 · El enlace se emite pero no se envía**

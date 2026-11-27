@@ -1,0 +1,15 @@
+{
+  "name": "@aurea/module-copilot",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aurea/db": "workspace:*",
+    "@aurea/kernel": "workspace:*"
+  }
+}

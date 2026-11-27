@@ -238,6 +238,9 @@ importers:
       '@aurea/module-comms':
         specifier: workspace:*
         version: link:../../packages/modules/comms
+      '@aurea/module-copilot':
+        specifier: workspace:*
+        version: link:../../packages/modules/copilot
       '@aurea/module-crm':
         specifier: workspace:*
         version: link:../../packages/modules/crm
@@ -397,6 +400,15 @@ importers:
   packages/modules/commissions: {}
 
   packages/modules/comms:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/modules/copilot:
     dependencies:
       '@aurea/db':
         specifier: workspace:*
