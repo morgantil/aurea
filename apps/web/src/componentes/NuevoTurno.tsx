@@ -10,6 +10,8 @@ import type { Sesion } from "../sesion.ts";
  * Es la acción más frecuente de un consultorio, así que pide lo mínimo: paciente, tratamiento,
  * profesional y horario. La duración se toma del tratamiento y se puede ajustar.
  */
+const hoyLocal = new Date().toLocaleDateString("en-CA");
+
 export function NuevoTurno({
   sesion,
   branchId,
@@ -31,7 +33,11 @@ export function NuevoTurno({
   >([]);
   const [servicio, setServicio] = useState("");
   const [profesional, setProfesional] = useState("");
-  const [hora, setHora] = useState("10:00");
+  const [hora, setHora] = useState(() => {
+    const ahora = new Date();
+    const maniana = new Date(ahora.getTime() + 60 * 60 * 1000);
+    return `${String(maniana.getHours()).padStart(2, "0")}:${String(maniana.getMinutes()).padStart(2, "0")}`;
+  });
   const [duracion, setDuracion] = useState("60");
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -225,7 +231,9 @@ export function NuevoTurno({
                 required
               />
               <p id="turno-hora-ayuda" className="ayuda">
-                Hora de inicio, por ejemplo 10:30.
+                {dia === hoyLocal
+                  ? "Hoy solo se puede agendar en un horario que todavía no pasó."
+                  : "Hora de inicio, por ejemplo 10:30."}
               </p>
               <p className="error-msg">Ingresá una hora válida para el turno.</p>
             </div>
