@@ -27,9 +27,33 @@ import { borrarSesion, guardarSesion, leerSesion, type Sesion } from "./sesion.t
  * La sucursal se carga una sola vez acá y se pasa a las pantallas: si cada una la pidiera, habría
  * tres selecciones distintas conviviendo.
  */
+/** Las vistas válidas viajan en el hash: `#/agenda`. */
+const VISTAS: Vista[] = [
+  "panel",
+  "agenda",
+  "pacientes",
+  "venta",
+  "cobros",
+  "fichas",
+  "reportes",
+  "inventario",
+  "comisiones",
+  "comunicacion",
+  "plan",
+  "auditoria",
+  "copiloto",
+  "ajustes",
+  "caja",
+];
+
+function vistaDelHash(): Vista {
+  const crudo = window.location.hash.replace(/^#\/?/, "");
+  return (VISTAS as string[]).includes(crudo) ? (crudo as Vista) : "panel";
+}
+
 export function App() {
   const [sesion, setSesion] = useState<Sesion | null>(null);
-  const [vista, setVista] = useState<Vista>("panel");
+  const [vista, setVistaState] = useState<Vista>(vistaDelHash());
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +61,24 @@ export function App() {
   useEffect(() => {
     setSesion(leerSesion());
   }, []);
+
+  // la vista se refleja en la URL para poder compartir un enlace a una pantalla
+  useEffect(() => {
+    const alCambiar = () => setVistaState(vistaDelHash());
+    // `pushState` no dispara hashchange: el botón atrás avisa por popstate
+    window.addEventListener("hashchange", alCambiar);
+    window.addEventListener("popstate", alCambiar);
+    return () => {
+      window.removeEventListener("hashchange", alCambiar);
+      window.removeEventListener("popstate", alCambiar);
+    };
+  }, []);
+
+  const setVista = (siguiente: Vista) => {
+    setVistaState(siguiente);
+    const destino = `#/${siguiente}`;
+    if (window.location.hash !== destino) window.history.pushState(null, "", destino);
+  };
 
   useEffect(() => {
     if (!sesion) return;

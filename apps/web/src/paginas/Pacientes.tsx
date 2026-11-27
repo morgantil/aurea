@@ -11,6 +11,7 @@ import {
   ventasDelPaciente,
 } from "../api.ts";
 import { EditarPaciente } from "../componentes/EditarPaciente.tsx";
+import { EnlacePortal } from "../componentes/EnlacePortal.tsx";
 import type { Sesion } from "../sesion.ts";
 
 /**
@@ -268,6 +269,8 @@ export function Pacientes({ sesion }: { sesion: Sesion }) {
             paciente={ficha}
             onGuardado={() => setRefresco((valor) => valor + 1)}
           />
+
+          <EnlacePortal sesion={sesion} pacienteId={ficha.id} />
 
           <h3 className="titulo-seccion">Consentimientos</h3>
           {ficha.consents.length === 0 ? (
