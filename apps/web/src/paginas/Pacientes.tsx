@@ -255,8 +255,8 @@ export function Pacientes({ sesion }: { sesion: Sesion }) {
               <dd>{textoEstadoPaciente(ficha.status)}</dd>
             </div>
             <div className="destacado">
-              <dt>Saldo de cuenta corriente</dt>
-              <dd>{pesos(saldo)}</dd>
+              <dt>{Number(saldo) < 0 ? "Saldo a favor" : "Saldo de cuenta corriente"}</dt>
+              <dd>{pesos(saldo.startsWith("-") ? saldo.slice(1) : saldo)}</dd>
             </div>
           </dl>
 

@@ -4,6 +4,7 @@ import {
   abrirFicha,
   type CampoPlantilla,
   crearFicha,
+  enmendarFicha,
   type Ficha,
   type FichaResumen,
   fichasDelPaciente,
@@ -35,6 +36,8 @@ export function Fichas({ sesion, branchId }: { sesion: Sesion; branchId: string 
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [enmendando, setEnmendando] = useState(false);
+  const [motivoEnmienda, setMotivoEnmienda] = useState("");
 
   useEffect(() => {
     plantillas(sesion)
@@ -77,6 +80,7 @@ export function Fichas({ sesion, branchId }: { sesion: Sesion; branchId: string 
   async function abrir(recordId: string) {
     setError(null);
     try {
+      setEnmendando(false);
       const datos = await abrirFicha(sesion, recordId);
       setFicha(datos);
       setValores(
@@ -161,7 +165,36 @@ export function Fichas({ sesion, branchId }: { sesion: Sesion; branchId: string 
     }
   }
 
-  const editable = ficha?.status === "draft";
+  async function enmendar() {
+    if (!ficha) return;
+    setOcupado(true);
+    setError(null);
+    try {
+      const contenido = Object.fromEntries(
+        Object.entries(valores).filter(([, valor]) => valor !== ""),
+      );
+      const resultado = await enmendarFicha(sesion, ficha.id, {
+        content: contenido,
+        reason: motivoEnmienda,
+      });
+      setAviso(
+        `Enmienda guardada como versión ${resultado.versionNumber}. La original queda intacta.`,
+      );
+      setEnmendando(false);
+      setMotivoEnmienda("");
+      await abrir(resultado.recordId);
+      if (paciente) {
+        const datos = await fichasDelPaciente(sesion, paciente.id).catch(() => ({ records: [] }));
+        setLista(datos.records);
+      }
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos enmendar la ficha.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const editable = ficha?.status === "draft" || enmendando;
 
   return (
     <>
@@ -302,10 +335,52 @@ export function Fichas({ sesion, branchId }: { sesion: Sesion; branchId: string 
                     </button>
                   </>
                 ) : (
-                  <p className="ayuda">
-                    Ficha firmada: no se edita. Si hay un error, se enmienda con una versión nueva y
-                    su motivo.
-                  </p>
+                  <>
+                    <div className="campo" style={{ flex: "1 1 100%" }}>
+                      <label htmlFor="motivo-enmienda">Motivo de la enmienda</label>
+                      <input
+                        id="motivo-enmienda"
+                        type="text"
+                        value={motivoEnmienda}
+                        onChange={(evento) => setMotivoEnmienda(evento.target.value)}
+                        placeholder="la paciente informó una alergia nueva"
+                        disabled={!enmendando}
+                      />
+                      <span className="ayuda">
+                        Enmendar crea una versión nueva: la original queda intacta con su firma.
+                      </span>
+                    </div>
+                    {enmendando ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void enmendar()}
+                          disabled={ocupado || !motivoEnmienda.trim()}
+                        >
+                          Guardar enmienda
+                        </button>
+                        <button
+                          type="button"
+                          className="secundario"
+                          onClick={() => {
+                            setEnmendando(false);
+                            setMotivoEnmienda("");
+                            if (ficha) void abrir(ficha.id);
+                          }}
+                        >
+                          Cancelar
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="secundario"
+                        onClick={() => setEnmendando(true)}
+                      >
+                        Enmendar ficha
+                      </button>
+                    )}
+                  </>
                 )}
               </>
             ) : (
