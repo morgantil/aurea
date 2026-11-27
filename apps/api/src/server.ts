@@ -16,6 +16,7 @@ import { iamRoutes } from "@aurea/module-iam";
 import { inventoryRoutes } from "@aurea/module-inventory";
 import { orgRoutes } from "@aurea/module-org";
 import { platformRoutes } from "@aurea/module-platform";
+import { portalRoutes } from "@aurea/module-portal";
 import { recordsRoutes } from "@aurea/module-records";
 import { reportsRoutes } from "@aurea/module-reports";
 import { retentionRoutes } from "@aurea/module-retention";
@@ -59,6 +60,7 @@ export function buildServer() {
   app.register(staffRoutes);
   app.register(retentionRoutes);
   app.register(inventoryRoutes);
+  app.register(portalRoutes);
 
   return app;
 }

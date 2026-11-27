@@ -102,6 +102,25 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica del portal (fase 5)
+
+**2026-11-27 · El enlace se emite pero no se envía**
+issueToken devuelve el token en la respuesta; falta que comunicación lo mande por correo o
+WhatsApp automáticamente al paciente.
+
+**2026-11-27 · Sin pago desde el portal**
+La tabla y el propósito payment existen, pero no hay cobro con tarjeta desde el portal.
+
+**2026-11-27 · Sin reprogramación**
+El paciente puede cancelar; para mover el turno tiene que cancelar y reservar de nuevo, y eso no
+está explicado en la interfaz.
+
+**2026-11-27 · Los permisos se otorgan a mano por esquema**
+Otra vez un esquema nuevo sin GRANT para urea_platform (migración 0023). Conviene que el
+ejecutor de migraciones aplique los permisos base a todo esquema nuevo automáticamente.
+
+---
+
 ## Deuda técnica de inventario (fase 5)
 
 **2026-11-27 · El consumo no se dispara al atender**

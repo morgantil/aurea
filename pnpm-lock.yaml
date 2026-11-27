@@ -259,6 +259,9 @@ importers:
       '@aurea/module-platform':
         specifier: workspace:*
         version: link:../../packages/modules/platform
+      '@aurea/module-portal':
+        specifier: workspace:*
+        version: link:../../packages/modules/portal
       '@aurea/module-records':
         specifier: workspace:*
         version: link:../../packages/modules/records
@@ -473,6 +476,15 @@ importers:
   packages/modules/plans: {}
 
   packages/modules/platform:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/modules/portal:
     dependencies:
       '@aurea/db':
         specifier: workspace:*
