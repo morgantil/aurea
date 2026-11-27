@@ -273,7 +273,7 @@ export async function openRecord(
 
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT id, patient_id, branch_id, status, content, version_number, signed_at, signed_by, supersedes
+      `SELECT id, patient_id, branch_id, template_id, status, content, version_number, signed_at, signed_by, supersedes
          FROM records.record WHERE id = $1`,
       [recordId],
     );

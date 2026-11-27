@@ -83,7 +83,7 @@ export function Fichas({ sesion, branchId }: { sesion: Sesion; branchId: string 
           Object.entries(datos.content ?? {}).map(([clave, valor]) => [clave, String(valor)]),
         ),
       );
-      const plantilla = plantillasDisponibles.find((p) => p.name === datos.template_name);
+      const plantilla = plantillasDisponibles.find((p) => p.id === datos.template_id);
       setCampos(plantilla?.fields.fields ?? []);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos abrir la ficha.");

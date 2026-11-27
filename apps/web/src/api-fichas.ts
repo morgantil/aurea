@@ -29,7 +29,9 @@ export interface FichaResumen {
   created_at: string;
 }
 
-export interface Ficha extends FichaResumen {
+export interface Ficha extends Omit<FichaResumen, "template_name"> {
+  template_id: string;
+  template_name?: string;
   content: Record<string, unknown>;
   signed_by: string | null;
   breakGlass: boolean;
