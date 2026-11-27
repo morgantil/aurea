@@ -1,0 +1,143 @@
+import { DomainError } from "@aurea/kernel";
+import { describe, expect, it } from "vitest";
+import {
+  assertNotSettled,
+  assertRule,
+  assertSettleable,
+  type CommissionRule,
+  computeCommission,
+  resolveRule,
+  ruleApplies,
+  settlementPeriod,
+  summarizeSettlement,
+} from "./commission.ts";
+
+const regla = (overrides: Partial<CommissionRule> & { id: string }): CommissionRule => ({
+  id: overrides.id,
+  scope: overrides.scope ?? "all",
+  serviceId: overrides.serviceId ?? null,
+  categoryId: overrides.categoryId ?? null,
+  kind: overrides.kind ?? "percent",
+  value: overrides.value ?? 3000n,
+  validFrom: overrides.validFrom ?? "2026-01-01",
+  validTo: overrides.validTo ?? null,
+});
+
+describe("vigencia de reglas", () => {
+  it("respeta el rango de fechas", () => {
+    const conFin = regla({ id: "a", validFrom: "2026-01-01", validTo: "2026-05-31" });
+    expect(ruleApplies(conFin, "2026-03-15")).toBe(true);
+    expect(ruleApplies(conFin, "2026-06-01")).toBe(false);
+    expect(ruleApplies(conFin, "2025-12-31")).toBe(false);
+  });
+});
+
+describe("resolución de regla", () => {
+  const reglas = [
+    regla({ id: "general", scope: "all", value: 2000n }),
+    regla({ id: "categoria", scope: "category", categoryId: "c1", value: 3000n }),
+    regla({ id: "servicio", scope: "service", serviceId: "s1", value: 4000n }),
+  ];
+
+  it("el servicio puntual gana sobre categoría y general", () => {
+    expect(
+      resolveRule(reglas, { onDate: "2026-06-01", serviceId: "s1", categoryId: "c1" })?.id,
+    ).toBe("servicio");
+  });
+
+  it("sin servicio puntual, gana la categoría", () => {
+    expect(
+      resolveRule(reglas, { onDate: "2026-06-01", serviceId: "s2", categoryId: "c1" })?.id,
+    ).toBe("categoria");
+  });
+
+  it("sin coincidencias puntuales, gana la general", () => {
+    expect(
+      resolveRule(reglas, { onDate: "2026-06-01", serviceId: "s9", categoryId: "c9" })?.id,
+    ).toBe("general");
+  });
+
+  it("sin reglas vigentes devuelve vacío, no un error", () => {
+    expect(
+      resolveRule(reglas, { onDate: "2020-01-01", serviceId: "s1", categoryId: "c1" }),
+    ).toBeUndefined();
+  });
+});
+
+describe("cálculo", () => {
+  it("aplica porcentaje en puntos básicos", () => {
+    expect(computeCommission(50_000n, regla({ id: "x", value: 3000n }))).toBe(15_000n);
+    expect(computeCommission(45_000n, regla({ id: "x", value: 3300n }))).toBe(14_850n);
+  });
+
+  it("aplica importe fijo", () => {
+    expect(computeCommission(50_000n, regla({ id: "x", kind: "fixed", value: 8_000n }))).toBe(
+      8_000n,
+    );
+  });
+
+  it("la comisión nunca supera la base", () => {
+    expect(computeCommission(1_000n, regla({ id: "x", kind: "fixed", value: 99_999n }))).toBe(
+      1_000n,
+    );
+    expect(computeCommission(1_000n, regla({ id: "x", value: 10_000n }))).toBe(1_000n);
+  });
+
+  it("sin regla o sin base, no hay comisión", () => {
+    expect(computeCommission(50_000n, undefined)).toBe(0n);
+    expect(computeCommission(0n, regla({ id: "x" }))).toBe(0n);
+  });
+});
+
+describe("validación de reglas", () => {
+  it("rechaza porcentajes imposibles y valores negativos", () => {
+    expect(() => assertRule({ kind: "percent", scope: "all", value: 10_001n })).toThrow(/100/);
+    expect(() => assertRule({ kind: "fixed", scope: "all", value: -1n })).toThrow(/negativo/);
+  });
+
+  it("exige el objetivo de la regla", () => {
+    expect(() => assertRule({ kind: "percent", scope: "service", value: 1000n })).toThrow(
+      /servicio/,
+    );
+    expect(() => assertRule({ kind: "percent", scope: "category", value: 1000n })).toThrow(
+      /categoría/,
+    );
+    expect(() => assertRule({ kind: "percent", scope: "all", value: 1000n })).not.toThrow();
+  });
+});
+
+describe("liquidación", () => {
+  const devengos = [
+    { appointmentId: "a1", baseMinor: 50_000n, amountMinor: 15_000n, earnedOn: "2026-06-02" },
+    { appointmentId: "a2", baseMinor: 40_000n, amountMinor: 12_000n, earnedOn: "2026-06-05" },
+  ];
+
+  it("suma los devengos del período", () => {
+    const resumen = summarizeSettlement(devengos);
+    expect(resumen.totalMinor).toBe(27_000n);
+    expect(resumen.count).toBe(2);
+  });
+
+  it("sin devengos no se liquida", () => {
+    expect(() => assertSettleable([], { start: "2026-06-01", end: "2026-06-15" })).toThrow(
+      /no hay comisiones/,
+    );
+  });
+
+  it("un devengo fuera del período se rechaza", () => {
+    expect(() => assertSettleable(devengos, { start: "2026-06-01", end: "2026-06-03" })).toThrow(
+      /fuera del período/,
+    );
+  });
+
+  it("no se liquida dos veces", () => {
+    expect(() => assertNotSettled("settled")).toThrow(DomainError);
+    expect(() => assertNotSettled("accrued")).not.toThrow();
+  });
+
+  it("arma las quincenas del mes", () => {
+    expect(settlementPeriod("2026-06", 1)).toEqual({ start: "2026-06-01", end: "2026-06-15" });
+    expect(settlementPeriod("2026-06", 2)).toEqual({ start: "2026-06-16", end: "2026-06-30" });
+    expect(settlementPeriod("2026-02", 2)).toEqual({ start: "2026-02-16", end: "2026-02-28" });
+  });
+});

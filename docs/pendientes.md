@@ -102,6 +102,39 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de comisiones (fase 4)
+
+**2026-11-26 · El devengo no lo dispara el evento de asistencia**
+staff.commission.accrue existe y es idempotente, pero nadie lo llama al marcar un turno como
+atendido. Debe consumirlo el trabajador desde scheduling.appointment.status_changed.
+
+**2026-11-26 · La liquidación no verifica solapamientos entre quincenas**
+Si se liquida la primera quincena dos veces con meses distintos no hay conflicto, pero falta la
+guarda explícita contra períodos superpuestos.
+
+**2026-11-26 · El pago de la liquidación no genera asiento**
+Se marca paid y nada más: no sale del libro mayor ni afecta la caja.
+
+---
+
+## Deuda técnica de retención (fase 4)
+
+**2026-11-26 · La purga efectiva no está implementada**
+Hay anonimización y exportación; el borrado físico de documentos y mensajes vencidos no ejecuta
+todavía, solo se informa en el reporte de vencimientos.
+
+**2026-11-26 · El trabajo programado de retención no existe**
+El informe de vencimientos se pide a mano. Debe correr mensualmente y dejar constancia.
+
+**2026-11-26 · Falta el borrado por pedido del titular con conservación legal**
+Si alguien pide borrar sus datos y hay obligación de guarda, hay que anonimizar y explicarlo por
+escrito; hoy no hay circuito.
+
+**2026-11-26 · Las políticas por defecto son genéricas**
+Los plazos sembrados (120 meses) hay que validarlos con abogado antes del primer cliente real.
+
+---
+
 ## Deuda técnica de suscripciones (fase 4)
 
 **2026-11-26 · El catálogo de planes estaba vacío y platform.plan.id sin valor por defecto**

@@ -1,0 +1,29 @@
+/**
+ * Módulo de personal: reglas de comisión, devengo por turno atendido y liquidación quincenal.
+ */
+
+export {
+  accrueForAppointment,
+  createRule,
+  listRules,
+  listSettlements,
+  pendingCommissions,
+  type StaffContext,
+  settle,
+} from "./src/application/commission.ts";
+export {
+  type AccrualRow,
+  assertNotSettled,
+  assertRule,
+  assertSettleable,
+  type CommissionRule,
+  computeCommission,
+  type RuleKind,
+  type RuleScope,
+  resolveRule,
+  ruleApplies,
+  type SettlementSummary,
+  settlementPeriod,
+  summarizeSettlement,
+} from "./src/domain/commission.ts";
+export { staffRoutes } from "./src/interface/routes.ts";

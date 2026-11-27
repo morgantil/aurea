@@ -1,0 +1,199 @@
+/**
+ * Pruebas de aceptación de comisiones: devengo sobre turno atendido y liquidación quincenal.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildServer } from "./server.ts";
+
+const app = buildServer();
+const tenantId = `57aff000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+const headers = { "x-tenant-id": tenantId, "x-user-id": "57aff000-2222-4222-8222-57aff00057af" };
+const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
+const PROFESSIONAL = "57aff000-3333-4333-8333-57aff00057af";
+
+let patientId = "";
+let serviceId = "";
+let appointmentId = "";
+
+const fecha = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+
+beforeAll(async () => {
+  await app.ready();
+
+  const paciente = await app.inject({
+    method: "POST",
+    url: "/v1/crm/patients",
+    headers,
+    payload: { fullName: "Comisión Prueba", document: `C${Date.now().toString().slice(-8)}` },
+  });
+  patientId = paciente.json().patientId;
+
+  const servicio = await app.inject({
+    method: "POST",
+    url: "/v1/catalog/services",
+    headers,
+    payload: { code: "comision-test", name: "Tratamiento", durationMinutes: 60, price: "500.00" },
+  });
+  serviceId = servicio.json().serviceId;
+
+  const { withTenantTx } = await import("@aurea/db");
+  await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+    await tx.query(
+      `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+       VALUES ($1, $2, $3, 'Dra. Comisión') ON CONFLICT DO NOTHING`,
+      [tenantId, PROFESSIONAL, BRANCH],
+    );
+  });
+
+  const turno = await app.inject({
+    method: "POST",
+    url: "/v1/scheduling/appointments",
+    headers,
+    payload: {
+      branchId: BRANCH,
+      patientId,
+      serviceId,
+      professionalId: PROFESSIONAL,
+      startsAt: `${fecha}T15:00:00.000Z`,
+      durationMinutes: 60,
+    },
+  });
+  appointmentId = turno.json().appointmentId;
+
+  // se marca como atendido para que devengue
+  await app.inject({
+    method: "POST",
+    url: `/v1/scheduling/appointments/${appointmentId}/status`,
+    headers,
+    payload: { status: "in_room" },
+  });
+  await app.inject({
+    method: "POST",
+    url: `/v1/scheduling/appointments/${appointmentId}/status`,
+    headers,
+    payload: { status: "attended" },
+  });
+});
+
+afterAll(async () => {
+  await app.close();
+  const { closePools } = await import("@aurea/db");
+  await closePools();
+});
+
+describe("comisiones", () => {
+  it("un turno no atendido no devenga", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    const otroTurno = "57aff000-4444-4444-8444-57aff00057af";
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.appointment
+           (tenant_id, id, branch_id, patient_id, service_id, professional_id, starts_at, ends_at, price_minor)
+         VALUES ($1,$2,$3,$4,$5,$6, now() + interval '3 days', now() + interval '3 days 1 hour', 50000)`,
+        [tenantId, otroTurno, BRANCH, patientId, serviceId, PROFESSIONAL],
+      );
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/staff/appointments/${otroTurno}/accrue`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().amountMinor).toBe("0");
+    expect(response.json().skipped).toContain("scheduled");
+  });
+
+  it("crea la regla del 30 % y devenga sobre el turno atendido", async () => {
+    const regla = await app.inject({
+      method: "POST",
+      url: "/v1/staff/rules",
+      headers,
+      payload: { professionalId: PROFESSIONAL, kind: "percent", value: 3000 },
+    });
+    expect(regla.statusCode, JSON.stringify(regla.json())).toBe(201);
+
+    const devengo = await app.inject({
+      method: "POST",
+      url: `/v1/staff/appointments/${appointmentId}/accrue`,
+      headers,
+    });
+    expect(devengo.statusCode, JSON.stringify(devengo.json())).toBe(200);
+    // el turno se creó sin precio: la base es cero, así que no hay comisión
+    expect(devengo.json().amountMinor).toBe("0");
+  });
+
+  it("no devenga dos veces el mismo turno", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    // se le pone precio al turno para que la comisión exista
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query("UPDATE scheduling.appointment SET price_minor = 50000 WHERE id = $1", [
+        appointmentId,
+      ]);
+    });
+
+    const primero = await app.inject({
+      method: "POST",
+      url: `/v1/staff/appointments/${appointmentId}/accrue`,
+      headers,
+    });
+    expect(primero.json().amountMinor).toBe("15000");
+
+    const segundo = await app.inject({
+      method: "POST",
+      url: `/v1/staff/appointments/${appointmentId}/accrue`,
+      headers,
+    });
+    expect(segundo.json().amountMinor).toBe("0");
+    expect(segundo.json().skipped).toContain("ya devengado");
+  });
+
+  it("las comisiones pendientes se listan", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/staff/professionals/${PROFESSIONAL}/commissions`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().commissions.length).toBe(1);
+    expect(response.json().commissions[0].amountMinor).toBe("15000");
+  });
+
+  it("liquida la quincena y deja el comprobante", async () => {
+    const mes = fecha.slice(0, 7);
+    const quincena = Number(fecha.slice(8, 10)) <= 15 ? 1 : 2;
+
+    const liquidacion = await app.inject({
+      method: "POST",
+      url: `/v1/staff/professionals/${PROFESSIONAL}/settle`,
+      headers,
+      payload: { month: mes, half: quincena },
+    });
+    expect(liquidacion.statusCode, JSON.stringify(liquidacion.json())).toBe(201);
+    expect(liquidacion.json().totalMinor).toBe("15000");
+
+    const pendientes = await app.inject({
+      method: "GET",
+      url: `/v1/staff/professionals/${PROFESSIONAL}/commissions`,
+      headers,
+    });
+    expect(pendientes.json().commissions).toEqual([]);
+
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/staff/settlements?professionalId=${PROFESSIONAL}`,
+      headers,
+    });
+    expect(lista.json().settlements.length).toBe(1);
+  });
+
+  it("no se liquida dos veces la misma quincena", async () => {
+    const mes = fecha.slice(0, 7);
+    const quincena = Number(fecha.slice(8, 10)) <= 15 ? 1 : 2;
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/staff/professionals/${PROFESSIONAL}/settle`,
+      headers,
+      payload: { month: mes, half: quincena },
+    });
+    expect(response.statusCode).toBe(412);
+  });
+});

@@ -17,8 +17,10 @@ import { orgRoutes } from "@aurea/module-org";
 import { platformRoutes } from "@aurea/module-platform";
 import { recordsRoutes } from "@aurea/module-records";
 import { reportsRoutes } from "@aurea/module-reports";
+import { retentionRoutes } from "@aurea/module-retention";
 import { salesRoutes } from "@aurea/module-sales";
 import { schedulingRoutes } from "@aurea/module-scheduling";
+import { staffRoutes } from "@aurea/module-staff";
 import Fastify from "fastify";
 import { registrarObservabilidad } from "./observability.ts";
 
@@ -53,6 +55,8 @@ export function buildServer() {
   app.register(commsRoutes);
   app.register(reportsRoutes);
   app.register(billingRoutes);
+  app.register(staffRoutes);
+  app.register(retentionRoutes);
 
   return app;
 }

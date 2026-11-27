@@ -262,12 +262,18 @@ importers:
       '@aurea/module-reports':
         specifier: workspace:*
         version: link:../../packages/modules/reports
+      '@aurea/module-retention':
+        specifier: workspace:*
+        version: link:../../packages/modules/retention
       '@aurea/module-sales':
         specifier: workspace:*
         version: link:../../packages/modules/sales
       '@aurea/module-scheduling':
         specifier: workspace:*
         version: link:../../packages/modules/scheduling
+      '@aurea/module-staff':
+        specifier: workspace:*
+        version: link:../../packages/modules/staff
       fastify:
         specifier: 5.12.8
         version: 5.12.8
@@ -485,7 +491,14 @@ importers:
         specifier: workspace:*
         version: link:../../kernel
 
-  packages/modules/retention: {}
+  packages/modules/retention:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
 
   packages/modules/sales:
     dependencies:
@@ -497,6 +510,15 @@ importers:
         version: link:../../kernel
 
   packages/modules/scheduling:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/modules/staff:
     dependencies:
       '@aurea/db':
         specifier: workspace:*

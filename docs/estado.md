@@ -3,46 +3,73 @@
 > Único tablero. Se actualiza en cada commit que avance trabajo.
 > Si algo no está acá, no está pasando.
 
-**Última actualización**: 2026-11-22
+**Última actualización**: 2026-11-26
 
 ## Dónde estamos
 
-| Campo                 | Valor                                                               |
-| --------------------- | ------------------------------------------------------------------- |
-| Fase                  | **0 — fundación en curso**: kernel, base de datos y plataforma      |
-| Repositorio de código | ✅ https://github.com/morgantil/aurea (privado, rama `main`)        |
-| Entorno local         | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit             |
-| Último hito           | **paso 0.7 completo** — identidad, sesiones y permisos por sucursal |
+| Campo                  | Valor                                                        |
+| ---------------------- | ------------------------------------------------------------ |
+| Fase                   | **4 — administración**: reportes, planes y personal          |
+| Repositorio de código  | ✅ https://github.com/morgantil/aurea (privado, rama `main`) |
+| Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
+| Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
+| Pasos del plan         | **31 de 49** (63 %)                                          |
+| Pruebas                | **338** en verde                                             |
+| Tablas con aislamiento | **64** verificadas por `check-rls`                           |
+| Commits                | 35                                                           |
 
 ## Qué está listo
 
-| Artefacto                                    | Estado                                                                              |
-| -------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Relevamiento del sistema actual              | ✅ 10 documentos + 53 capturas                                                      |
-| Análisis funcional v1.0                      | ✅ **Completo** — 243 requisitos de módulo + 14 reglas transversales (257 entradas) |
-| Manual de arquitectura v1.0                  | ✅ 13 secciones + anexo — pendiente revisión de Pablo                               |
-| Modelo UX/UI                                 | ✅ 11 páginas, 22 módulos                                                           |
-| Flujo de codificación (49 pasos)             | ✅ completo                                                                         |
-| Presentación para ARBET                      | ✅ 16 slides                                                                        |
-| Protocolo de trabajo y plantilla de historia | ✅                                                                                  |
-| Cumplimiento legal                           | ✅ `docs/cumplimiento.md` — **requiere validación de abogado**                      |
-| Seguridad y modelo de amenazas               | ✅ `docs/seguridad.md` — 7 amenazas, controles por capa, respuesta a incidentes     |
-| Decisiones registradas (ADR)                 | ✅ **ADR-001 a 008** — 4 fundacionales + 4 con medición                             |
-| Pruebas de concepto (paso 0.2)               | ✅ **4 de 4**: RLS con pooler · formularios · tiempo real · agenda UI               |
-| Kernel técnico (paso 0.3)                    | ✅ dinero, prorrateo, IDs, contexto, módulos, eventos, idempotencia — **92,8 %**    |
-| Base de datos y multi-tenencia (paso 0.4)    | ✅ RLS forzada, outbox, `check-rls` y **16 verificaciones de aislamiento**          |
-| Plataforma (paso 0.5)                        | ✅ alta de negocio por API, estados, módulos, flags y resolución por host           |
-| Organización (paso 0.6)                      | ✅ entidades legales, sucursales, configuración en cascada y terminología           |
+### Fundación (fase 0, cerrada con hito H0)
+
+| Artefacto                                 | Estado                                                                              |
+| ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| Relevamiento del sistema actual           | ✅ 10 documentos + 53 capturas                                                      |
+| Análisis funcional v1.0                   | ✅ **Completo** — 243 requisitos de módulo + 14 reglas transversales (257 entradas) |
+| Manual de arquitectura v1.0               | ✅ 13 secciones + anexo — pendiente revisión de Pablo                               |
+| Modelo UX/UI                              | ✅ 11 páginas, 22 módulos                                                           |
+| Flujo de codificación (49 pasos)          | ✅ completo                                                                         |
+| Cumplimiento legal                        | ✅ `docs/cumplimiento.md` — **requiere validación de abogado**                      |
+| Seguridad y modelo de amenazas            | ✅ `docs/seguridad.md` — 7 amenazas, controles por capa, respuesta a incidentes     |
+| Decisiones registradas (ADR)              | ✅ **ADR-001 a 009**                                                                |
+| Pruebas de concepto (paso 0.2)            | ✅ **4 de 4**: RLS con pooler · formularios · tiempo real · agenda UI               |
+| Kernel técnico (paso 0.3)                 | ✅ dinero, prorrateo, IDs, contexto, módulos, eventos, idempotencia — **92,8 %**    |
+| Base de datos y multi-tenencia (paso 0.4) | ✅ RLS forzada, outbox, `check-rls` y **16 verificaciones de aislamiento**          |
+| Plataforma (paso 0.5)                     | ✅ alta de negocio por API, estados, módulos, flags y resolución por host           |
+| Organización (paso 0.6)                   | ✅ entidades legales, sucursales, configuración en cascada y terminología           |
+| Identidad (paso 0.7)                      | ✅ argon2id, 2FA, sesiones revocables y permisos con alcance                        |
+| Auditoría, soporte y cuotas (paso 0.8)    | ✅ bitácora de solo inserción y sesión de soporte con consentimiento                |
+| Interfaz base (paso 0.10)                 | ✅ login accesible, shell y selector de sucursal (Vite, ADR-009)                    |
+| Observabilidad y trabajador (paso 0.11)   | ✅ id por solicitud, métricas, salud de dependencias y despachador de eventos       |
+| Instalador y PWA (paso 0.13)              | ✅ `pnpm instalar`, manifiesto y service worker; acta en `docs/hito-h0.md`          |
+
+### Módulos de negocio
+
+| Módulo                          | Estado                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------- |
+| Clientes (fase 1)               | ✅ alta con duplicados, búsqueda con trigramas, etiquetas y consentimiento      |
+| Catálogo y precios (fase 1)     | ✅ servicios, precios con vigencia por sucursal y paquetes                      |
+| Agenda (fase 1)                 | ✅ turnos sin superposición (restricción de exclusión), agenda y disponibilidad |
+| Ventas (fase 2)                 | ✅ presupuesto, descuento con motivo y conversión con prorrateo exacto          |
+| Finanzas (fase 2)               | ✅ libro inmutable de partida doble, cuenta corriente y caja con arqueo         |
+| Cobros (fase 2)                 | ✅ imputación FIFO, recibos numerados y antigüedad de deuda                     |
+| Fichas clínicas (fase 3)        | ✅ plantillas, firma inmutable, enmienda versionada y acceso auditado           |
+| Archivos (fase 3)               | ✅ tipos cerrados, enlaces firmados con vencimiento y borrado auditado          |
+| Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora                 |
+| Reportes (fase 4)               | ✅ tablero, ingresos, turnos, servicios, retención y cobros por medio           |
+| Planes y suscripciones (fase 4) | ✅ catálogo, límites por uso, cambio prorrateado y factura inmutable            |
+| Comisiones y personal (fase 4)  | 🚧 en curso — devengo por turno atendido y liquidación quincenal                |
 
 ## En curso
 
-| Quién | Qué | Desde |
-| ----- | --- | ----- |
-| —     | —   | —     |
+| Quién  | Qué                                                                  | Desde      |
+| ------ | -------------------------------------------------------------------- | ---------- |
+| agente | Comisiones: corregir el cálculo en puntos básicos y cerrar el módulo | 2026-11-26 |
 
 ## Bloqueos
 
-Ninguno. El repositorio existe, la infraestructura levanta y las pruebas están en verde.
+Ninguno técnico. **Un bloqueo operativo**: cada instalación, migración, prueba y push requiere
+aprobación manual del sandbox, y eso frena el ritmo.
 
 ## Riesgos asumidos
 
@@ -55,9 +82,14 @@ aparecen, se sepa que fueron una elección y no un olvido.
 | Validación legal pendiente (6 puntos en `cumplimiento.md`) | se construye con datos ficticios y adaptadores simulados; no se opera con datos reales hasta validar       | antes del primer cliente real           |
 | Manual de arquitectura sin revisión de Pablo               | se toma como propuesta vigente y se corrige sobre la marcha con ADR                                        | en la primera revisión técnica conjunta |
 | Rama `main` sin protección                                 | repos privados requieren GitHub Pro para proteger ramas; se compensa con PR y disciplina                   | al sumar a Pablo como colaborador       |
+| Trabajo directo sobre `main`                               | se saltea la regla 1 de `AGENTS.md` por pedido explícito (velocidad); queda anotado en `pendientes.md`     | antes de sumar colaboradores            |
+| Interfaz muy por detrás del backend                        | solo hay login y panel: los módulos de negocio no tienen pantalla todavía                                  | antes de la primera demo a un cliente   |
 
 ## Próximos pasos
 
-1. **Paso 0.6: organización** — entidades legales, sucursales y configuración en cascada.
-2. Paso 0.7: identidad y acceso (reemplaza el token de operador por identidad real).
-3. Pasos 0.8 a 0.13 hasta el hito H0: negocio operable en 15 minutos.
+1. **Comisiones y personal** — cerrar devengo y liquidación (en curso).
+2. **Retención de datos y auditoría de cumplimiento** — plazos, purga y exportación de historia.
+3. **Inventario** — productos, stock por sucursal, consumos y costos.
+4. **Portal del paciente** — reserva online, historia y pagos.
+5. **Integraciones** — calendario, medios de pago y facturación fiscal.
+6. **Interfaz de los módulos de negocio** — el hueco más grande del producto hoy.

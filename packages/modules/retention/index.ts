@@ -1,6 +1,32 @@
 /**
- * Módulo retention.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de retención: plazos legales, bloqueo judicial, anonimización y exportación.
  */
-export const MODULE_NAME = "retention" as const;
+
+export {
+  activeHolds,
+  anonymizePatientData,
+  expiryReport,
+  exportPatient,
+  listPolicies,
+  placeHold,
+  type RetentionContext,
+  releaseHold,
+  retentionLog,
+  upsertPolicy,
+} from "./src/application/retention.ts";
+export {
+  anonymizePatient,
+  anonymizeText,
+  assertHoldReason,
+  assertPolicy,
+  assertReleasable,
+  type Eligibility,
+  eligibility,
+  expiryDate,
+  hasActiveHold,
+  isExpired,
+  type Policy,
+  type RetentionAction,
+  type RetentionEntity,
+} from "./src/domain/retention.ts";
+export { retentionRoutes } from "./src/interface/routes.ts";
