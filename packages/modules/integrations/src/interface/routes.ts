@@ -1,0 +1,160 @@
+/**
+ * Rutas de integraciones.
+ */
+
+import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import {
+  chargeSale,
+  connect,
+  disconnect,
+  handleWebhook,
+  type IntegrationContext,
+  issueFiscal,
+  listConnections,
+  sendWhatsApp,
+  syncAppointment,
+  syncHistory,
+} from "../application/integration.ts";
+
+function contexto(request: FastifyRequest): IntegrationContext {
+  const tenantId = request.headers["x-tenant-id"];
+  const userId = request.headers["x-user-id"];
+  if (typeof tenantId !== "string" || !tenantId) {
+    throw new DomainError("UNAUTHENTICATED", "falta x-tenant-id");
+  }
+  return {
+    tenantId: tenantId as TenantId,
+    ...(typeof userId === "string" && userId ? { userId: userId as UserId } : {}),
+  };
+}
+
+function fallo(reply: FastifyReply, error: unknown): void {
+  const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
+  reply.code(problema.status).type("application/problem+json").send(problema);
+}
+
+export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/v1/integrations", async (request, reply) => {
+    try {
+      reply.send({ connections: await listConnections(contexto(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/integrations", async (request, reply) => {
+    try {
+      const body = request.body as {
+        provider?: string;
+        config?: Record<string, string>;
+        credentialsRef?: string;
+      };
+      if (!body?.provider || !body?.config || !body?.credentialsRef) {
+        throw new DomainError(
+          "VALIDATION_FAILED",
+          "provider, config y credentialsRef son obligatorios",
+        );
+      }
+      reply.code(201).send(
+        await connect(contexto(request), {
+          provider: body.provider,
+          config: body.config,
+          credentialsRef: body.credentialsRef,
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.delete("/v1/integrations/:provider", async (request, reply) => {
+    try {
+      const { provider } = request.params as { provider: string };
+      reply.send(await disconnect(contexto(request), provider));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/integrations/calendar/appointments/:id", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send(await syncAppointment(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/integrations/payments/sales/:id/charge", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.code(201).send(await chargeSale(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/integrations/whatsapp/send", async (request, reply) => {
+    try {
+      const body = request.body as {
+        to?: string;
+        template?: string;
+        variables?: Record<string, string>;
+      };
+      if (!body?.to || !body?.template) {
+        throw new DomainError("VALIDATION_FAILED", "to y template son obligatorios");
+      }
+      reply.code(201).send(
+        await sendWhatsApp(contexto(request), {
+          to: body.to,
+          template: body.template,
+          variables: body.variables ?? {},
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/integrations/fiscal/sales/:id/invoice", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.code(201).send(await issueFiscal(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/integrations/webhooks/:provider", async (request, reply) => {
+    try {
+      const { provider } = request.params as { provider: string };
+      const body = request.body as { eventId?: string; payload?: Record<string, unknown> };
+      const firma = request.headers["x-signature"];
+      if (!body?.eventId || !body?.payload || typeof firma !== "string") {
+        throw new DomainError("VALIDATION_FAILED", "eventId, payload y firma son obligatorios");
+      }
+      reply.send(
+        await handleWebhook(contexto(request), {
+          provider,
+          eventId: body.eventId,
+          payload: body.payload,
+          signature: firma,
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/integrations/history", async (request, reply) => {
+    try {
+      const query = request.query as { limit?: string };
+      reply.send({
+        entries: await syncHistory(contexto(request), query.limit ? Number(query.limit) : 50),
+      });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+}

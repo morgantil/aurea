@@ -29,6 +29,7 @@
     "@aurea/module-documents": "workspace:*",
     "@aurea/module-finance": "workspace:*",
     "@aurea/module-iam": "workspace:*",
+    "@aurea/module-integrations": "workspace:*",
     "@aurea/module-inventory": "workspace:*",
     "@aurea/module-org": "workspace:*",
     "@aurea/module-platform": "workspace:*",

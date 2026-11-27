@@ -102,6 +102,28 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de integraciones (fase 5)
+
+**2026-11-27 · Los cuatro adaptadores reales no existen**
+Hay puertos y simulados que funcionan de punta a punta. Conectar Google Calendar, Mercado Pago,
+WhatsApp Business y AFIP es escribir un archivo por proveedor y probarlo con credenciales reales.
+
+**2026-11-27 · La firma del webhook usa un único secreto global**
+Debe ser por conexión y rotable. Además falta verificar el esquema de firma propio de cada
+proveedor (Mercado Pago y Meta no firman igual).
+
+**2026-11-27 · Los webhooks no disparan acciones**
+Se registran y validan, pero no actualizan nada: un pago aprobado debería imputarse solo.
+
+**2026-11-27 · Sin reintento automático de sincronización**
+isRetryable y ackoffMs están probados, pero no hay cola que los use. Debe engancharse al
+trabajador.
+
+**2026-11-27 · La factura fiscal no se guarda**
+El número y el CAE se devuelven al llamador y no quedan asociados a la venta.
+
+---
+
 ## Deuda técnica del copiloto (fase 5)
 
 **2026-11-27 · El adaptador de modelo real no existe**

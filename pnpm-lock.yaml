@@ -253,6 +253,9 @@ importers:
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../../packages/modules/iam
+      '@aurea/module-integrations':
+        specifier: workspace:*
+        version: link:../../packages/modules/integrations
       '@aurea/module-inventory':
         specifier: workspace:*
         version: link:../../packages/modules/inventory
@@ -463,7 +466,14 @@ importers:
         specifier: 12.0.1
         version: 12.0.1
 
-  packages/modules/integrations: {}
+  packages/modules/integrations:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
 
   packages/modules/inventory:
     dependencies:
