@@ -124,6 +124,16 @@ servidor en un despliegue estático.
 
 ---
 
+**2026-11-27 · El consumo por tratamiento no se puede quitar**
+Se configura y se lista, pero no hay forma de eliminar un insumo de un tratamiento desde la
+pantalla: falta el endpoint de baja. Mientras tanto, corregir la cantidad alcanza.
+
+**2026-11-27 · La comisión sigue siendo general**
+Las reglas por servicio existen en la API (serviceId), pero la pantalla solo crea reglas para
+"todos los servicios". Un profesional que cobra distinto según el tratamiento todavía necesita la API.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**
