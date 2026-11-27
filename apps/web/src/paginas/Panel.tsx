@@ -9,6 +9,7 @@ interface Resumen {
   facturadoMes: string;
   turnosHoy: number;
   deuda: string;
+  atendidos: number;
   variacion: number;
   direccion: "up" | "down" | "flat";
 }
@@ -49,6 +50,7 @@ export function Panel({
           facturadoMes: tableroMes.revenue.totalMinor,
           turnosHoy: turnos.appointments.length,
           deuda: deudas.totals.total,
+          atendidos: tableroMes.appointments.attended,
           variacion: tableroMes.revenue.variation.percent,
           direccion: tableroMes.revenue.variation.direction,
         });
@@ -96,9 +98,9 @@ export function Panel({
           <p className="kpi-detalle">de todos los pacientes</p>
         </div>
         <div className="kpi">
-          <p className="kpi-etiqueta">Estado</p>
-          <p className="kpi-valor">{resumen ? "Al día" : "—"}</p>
-          <p className="kpi-detalle">sin bloqueos de cuenta</p>
+          <p className="kpi-etiqueta">Atendidos del mes</p>
+          <p className="kpi-valor">{resumen?.atendidos ?? 0}</p>
+          <p className="kpi-detalle">turnos marcados como atendidos</p>
         </div>
       </div>
 
