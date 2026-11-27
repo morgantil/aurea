@@ -24,7 +24,10 @@ export async function listPolicies(context: RetentionContext) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT id, entity, retention_months, action, legal_basis, active
-         FROM retention.policy WHERE active ORDER BY entity`,
+         FROM retention.policy
+        WHERE active
+          AND (tenant_id = app_current_tenant() OR tenant_id = '00000000-0000-0000-0000-000000000000')
+        ORDER BY entity`,
     );
     return rows;
   });
