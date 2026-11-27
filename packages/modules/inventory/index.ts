@@ -2,6 +2,7 @@
  * Módulo de inventario: productos, stock por sucursal, movimientos y consumo por tratamiento.
  */
 
+export { listServiceConsumption } from "./src/application/consumption.ts";
 export {
   adjustStock,
   consumeForAppointment,

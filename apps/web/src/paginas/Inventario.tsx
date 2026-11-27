@@ -9,6 +9,7 @@ import {
   stock,
   textoUnidad,
 } from "../api-inventario.ts";
+import { ConsumoPorTratamiento } from "../componentes/ConsumoPorTratamiento.tsx";
 import type { Sesion } from "../sesion.ts";
 
 /**
@@ -274,6 +275,8 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
           </table>
         </section>
       )}
+
+      <ConsumoPorTratamiento sesion={sesion} branchId={branchId} />
 
       {seleccionado ? (
         <section
