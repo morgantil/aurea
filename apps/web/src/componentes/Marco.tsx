@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Sesion } from "../sesion.ts";
 
-export type Vista = "panel" | "agenda" | "pacientes" | "venta" | "cobros" | "caja";
+export type Vista = "panel" | "agenda" | "pacientes" | "venta" | "cobros" | "fichas" | "caja";
 
 /**
  * Marco de la aplicación: cabecera, navegación y botón de salir.
@@ -28,6 +28,7 @@ export function Marco({
     { id: "pacientes", texto: "Pacientes" },
     { id: "venta", texto: "Venta" },
     { id: "cobros", texto: "Cobros" },
+    { id: "fichas", texto: "Fichas" },
     { id: "caja", texto: "Caja" },
   ];
 

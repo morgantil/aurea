@@ -153,6 +153,29 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  /** Fichas de un paciente, para la pantalla clínica. */
+  app.get("/v1/records/patients/:id/records", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const { withTenantTx } = await import("@aurea/db");
+      const filas = await withTenantTx(contexto(request), async (tx) => {
+        const { rows } = await tx.query(
+          `SELECT r.id, r.status, r.signed_at, r.version_number, t.name AS template_name,
+                  r.created_at
+             FROM records.record r
+             JOIN records.template t ON t.tenant_id = r.tenant_id AND t.id = r.template_id
+            WHERE r.patient_id = $1
+            ORDER BY r.created_at DESC
+            LIMIT 50`,
+          [id],
+        );
+        return rows;
+      });
+      reply.send({ records: filas });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
   app.get("/v1/records/:id/history", async (request, reply) => {
     try {
       const { id } = request.params as { id: string };
