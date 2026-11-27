@@ -1,0 +1,201 @@
+import { useEffect, useState } from "react";
+import { pesos } from "../api.ts";
+import { cobrosPorMedio, mesActual, nombreMes, type Tablero, tablero } from "../api-reportes.ts";
+import type { Sesion } from "../sesion.ts";
+
+const MEDIOS: Record<string, string> = {
+  cash: "Efectivo",
+  card: "Tarjeta",
+  transfer: "Transferencia",
+  other: "Otro",
+};
+
+/**
+ * Reportes del mes.
+ *
+ * Cada número lleva su comparación o su unidad: un importe suelto no dice nada. La serie diaria se
+ * dibuja con barras de CSS y va acompañada del texto, para que no dependa del color.
+ */
+export function Reportes({ sesion }: { sesion: Sesion }) {
+  const [mes, setMes] = useState(mesActual());
+  const [datos, setDatos] = useState<Tablero | null>(null);
+  const [medios, setMedios] = useState<
+    { method: string; amountMinor: string; count: number; share: number }[]
+  >([]);
+  const [error, setError] = useState<string | null>(null);
+  const [cargando, setCargando] = useState(true);
+
+  useEffect(() => {
+    let cancelado = false;
+    setCargando(true);
+    setError(null);
+    Promise.all([tablero(sesion, mes), cobrosPorMedio(sesion, mes)])
+      .then(([resumen, pagos]) => {
+        if (cancelado) return;
+        setDatos(resumen);
+        setMedios(pagos.methods);
+      })
+      .catch((fallo: unknown) => {
+        if (!cancelado)
+          setError(fallo instanceof Error ? fallo.message : "No pudimos leer los reportes.");
+      })
+      .finally(() => {
+        if (!cancelado) setCargando(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [sesion, mes]);
+
+  const maximo = datos
+    ? datos.revenue.series.reduce((tope, dia) => {
+        const valor = Number(dia.amountMinor);
+        return valor > tope ? valor : tope;
+      }, 0)
+    : 0;
+
+  return (
+    <>
+      <h1>Reportes</h1>
+
+      <div className="barra">
+        <div className="campo campo-inline">
+          <label htmlFor="mes">Mes</label>
+          <input
+            id="mes"
+            name="mes"
+            type="month"
+            value={mes}
+            onChange={(evento) => setMes(evento.target.value)}
+          />
+        </div>
+        <span className="ayuda">
+          {cargando ? "Calculando…" : datos ? nombreMes(mes) : "sin datos"}
+          {datos ? ` · comparado con ${nombreMes(datos.previousPeriod.from.slice(0, 7))}` : ""}
+        </span>
+      </div>
+
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {datos ? (
+        <>
+          <div className="kpis">
+            <div className="kpi">
+              <p className="kpi-etiqueta">Facturado</p>
+              <p className="kpi-valor">{pesos(datos.revenue.totalMinor)}</p>
+              <p
+                className={`kpi-detalle ${datos.revenue.variation.direction === "down" ? "baja" : ""}`}
+              >
+                {datos.revenue.variation.direction === "flat"
+                  ? "igual que el período anterior"
+                  : `${datos.revenue.variation.percent > 0 ? "+" : ""}${datos.revenue.variation.percent} % vs. anterior`}
+              </p>
+            </div>
+            <div className="kpi">
+              <p className="kpi-etiqueta">Ticket promedio</p>
+              <p className="kpi-valor">{pesos(datos.revenue.averageTicketMinor)}</p>
+              <p className="kpi-detalle">{datos.revenue.salesCount} ventas</p>
+            </div>
+            <div className="kpi">
+              <p className="kpi-etiqueta">Ausencias</p>
+              <p className="kpi-valor">{datos.appointments.noShowRate} %</p>
+              <p className="kpi-detalle">
+                {datos.appointments.attended} atendidos de {datos.appointments.total}
+              </p>
+            </div>
+            <div className="kpi">
+              <p className="kpi-etiqueta">Retención</p>
+              <p className="kpi-valor">{datos.retention.retentionRate} %</p>
+              <p className="kpi-detalle">
+                {datos.retention.returned} de {datos.retention.eligible} volvieron
+              </p>
+            </div>
+          </div>
+
+          <section className="tarjeta" aria-labelledby="serie-titulo">
+            <h2 id="serie-titulo" className="titulo-seccion">
+              Facturación por día
+            </h2>
+            {maximo === 0 ? (
+              <p className="ayuda">Sin ventas en el mes.</p>
+            ) : (
+              <>
+                <div className="serie" aria-hidden="true">
+                  {datos.revenue.series.map((dia) => (
+                    <span
+                      key={dia.day}
+                      className="barra-dia"
+                      style={{
+                        blockSize: `${Math.max((Number(dia.amountMinor) / maximo) * 100, 2)}%`,
+                      }}
+                      title={`${dia.day}: ${pesos(dia.amountMinor)}`}
+                    />
+                  ))}
+                </div>
+                <p className="ayuda">
+                  El día de mayor facturación fue {pesos(String(maximo))}. Total del mes:{" "}
+                  {pesos(datos.revenue.totalMinor)}.
+                </p>
+              </>
+            )}
+          </section>
+
+          <section className="tarjeta" aria-labelledby="servicios-titulo">
+            <h2 id="servicios-titulo" className="titulo-seccion">
+              Tratamientos más vendidos
+            </h2>
+            {datos.topServices.length === 0 ? (
+              <p className="ayuda">Sin ventas registradas en el mes.</p>
+            ) : (
+              <ul className="lista-simple">
+                {datos.topServices.map((servicio) => (
+                  <li key={servicio.description}>
+                    {servicio.description} · {pesos(servicio.amountMinor)} · {servicio.count}{" "}
+                    venta(s)
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="tarjeta" aria-labelledby="medios-titulo">
+            <h2 id="medios-titulo" className="titulo-seccion">
+              Cobros por medio de pago
+            </h2>
+            {medios.length === 0 ? (
+              <p className="ayuda">Sin cobros en el mes.</p>
+            ) : (
+              <div className="tabla-envoltura">
+                <table>
+                  <caption>Cobros registrados en {nombreMes(mes)}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Medio</th>
+                      <th scope="col">Importe</th>
+                      <th scope="col">Cobros</th>
+                      <th scope="col">Participación</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {medios.map((medio) => (
+                      <tr key={medio.method}>
+                        <th scope="row">{MEDIOS[medio.method] ?? medio.method}</th>
+                        <td data-etiqueta="Importe">{pesos(medio.amountMinor)}</td>
+                        <td data-etiqueta="Cobros">{medio.count}</td>
+                        <td data-etiqueta="Participación">{medio.share} %</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      ) : null}
+    </>
+  );
+}

@@ -8,6 +8,7 @@ import { Fichas } from "./paginas/Fichas.tsx";
 import { Login } from "./paginas/Login.tsx";
 import { Pacientes } from "./paginas/Pacientes.tsx";
 import { Panel } from "./paginas/Panel.tsx";
+import { Reportes } from "./paginas/Reportes.tsx";
 import { Venta } from "./paginas/Venta.tsx";
 import { borrarSesion, guardarSesion, leerSesion, type Sesion } from "./sesion.ts";
 
@@ -78,6 +79,7 @@ export function App() {
       {vista === "venta" ? <Venta sesion={sesion} branchId={branchId} /> : null}
       {vista === "cobros" ? <Cobros sesion={sesion} branchId={branchId} /> : null}
       {vista === "fichas" ? <Fichas sesion={sesion} branchId={branchId} /> : null}
+      {vista === "reportes" ? <Reportes sesion={sesion} /> : null}
       {vista === "caja" ? <Caja sesion={sesion} branchId={branchId} /> : null}
     </Marco>
   );

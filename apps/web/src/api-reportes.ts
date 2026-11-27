@@ -1,0 +1,52 @@
+/**
+ * Cliente de reportes.
+ */
+import { pedir } from "./api.ts";
+import type { Sesion } from "./sesion.ts";
+
+export interface Tablero {
+  period: { from: string; to: string };
+  previousPeriod: { from: string; to: string };
+  revenue: {
+    totalMinor: string;
+    averageTicketMinor: string;
+    salesCount: number;
+    variation: { absolute: string; percent: number; direction: "up" | "down" | "flat" };
+    series: { day: string; amountMinor: string }[];
+  };
+  appointments: {
+    total: number;
+    attended: number;
+    noShow: number;
+    cancelled: number;
+    noShowRate: number;
+    cancellationRate: number;
+  };
+  topServices: { description: string; amountMinor: string; count: number }[];
+  retention: { eligible: number; returned: number; retentionRate: number };
+}
+
+export function tablero(sesion: Sesion, month: string) {
+  return pedir<Tablero>(sesion, `/v1/reports/dashboard?month=${month}`);
+}
+
+export function cobrosPorMedio(sesion: Sesion, month: string) {
+  return pedir<{
+    methods: { method: string; amountMinor: string; count: number; share: number }[];
+  }>(sesion, `/v1/reports/payments?month=${month}`);
+}
+
+export function mesActual(): string {
+  const ahora = new Date();
+  const local = new Date(ahora.getTime() - ahora.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 7);
+}
+
+export function nombreMes(mes: string): string {
+  const [anio, numero] = mes.split("-").map(Number);
+  if (!anio || !numero) return mes;
+  return new Date(anio, numero - 1, 1).toLocaleDateString("es-AR", {
+    month: "long",
+    year: "numeric",
+  });
+}
