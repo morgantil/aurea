@@ -149,3 +149,66 @@ export function sucursales(sesion: Sesion) {
     "/v1/org/branches",
   );
 }
+
+// ---------------------------------------------------------------- pacientes
+
+export interface Paciente {
+  id: string;
+  full_name: string;
+  document: string | null;
+  phone: string | null;
+  email: string | null;
+  status: string;
+  created_at: string;
+}
+
+export interface FichaPaciente extends Paciente {
+  tags: { id: string; name: string; color: string; clinical: boolean }[];
+  consents: { kind: string; granted: boolean; source: string }[];
+}
+
+export function buscarPacientes(sesion: Sesion, consulta: string) {
+  return pedir<{ patients: Paciente[] }>(
+    sesion,
+    `/v1/crm/patients?q=${encodeURIComponent(consulta)}&limit=25`,
+  );
+}
+
+export function crearPaciente(
+  sesion: Sesion,
+  input: { fullName: string; document?: string; phone?: string; email?: string },
+) {
+  return pedir<{
+    patientId: string;
+    duplicates: { id: string; motivo: string; confianza: string }[];
+  }>(sesion, "/v1/crm/patients", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function fichaPaciente(sesion: Sesion, id: string) {
+  return pedir<FichaPaciente>(sesion, `/v1/crm/patients/${id}`);
+}
+
+export function cuentaPaciente(sesion: Sesion, id: string) {
+  return pedir<{
+    balanceMinor: string;
+    movements: { kind: string; debitMinor: string; creditMinor: string; occurred_at: string }[];
+  }>(sesion, `/v1/finance/patients/${id}/account`);
+}
+
+export function ventasDelPaciente(sesion: Sesion, id: string) {
+  return pedir<{
+    sales: { id: string; total_minor: string; status: string; converted_at: string }[];
+  }>(sesion, `/v1/sales/patients/${id}/sales`);
+}
+
+/** Texto legible del estado del cliente. */
+export function textoEstadoPaciente(status: string): string {
+  const mapa: Record<string, string> = {
+    active: "Activo",
+    inactive: "Inactivo",
+    deceased: "Fallecido",
+    legal: "En legales",
+    do_not_contact: "No contactar",
+  };
+  return mapa[status] ?? status;
+}

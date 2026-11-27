@@ -4,6 +4,7 @@ import { Marco, type Vista } from "./componentes/Marco.tsx";
 import { Agenda } from "./paginas/Agenda.tsx";
 import { Caja } from "./paginas/Caja.tsx";
 import { Login } from "./paginas/Login.tsx";
+import { Pacientes } from "./paginas/Pacientes.tsx";
 import { Panel } from "./paginas/Panel.tsx";
 import { borrarSesion, guardarSesion, leerSesion, type Sesion } from "./sesion.ts";
 
@@ -70,6 +71,7 @@ export function App() {
         <Panel branches={branches} branchId={branchId} onBranch={setBranchId} onVista={setVista} />
       ) : null}
       {vista === "agenda" ? <Agenda sesion={sesion} branchId={branchId} /> : null}
+      {vista === "pacientes" ? <Pacientes sesion={sesion} /> : null}
       {vista === "caja" ? <Caja sesion={sesion} branchId={branchId} /> : null}
     </Marco>
   );

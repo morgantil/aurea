@@ -128,7 +128,7 @@ for (const [indice, nombre] of pacientes.entries()) {
 }
 
 // caja abierta con dos cobros
-const abierta = await json("/v1/finance/cash/branch/" + branch.id, { headers: auth });
+const abierta = await json(`/v1/finance/cash/branch/${branch.id}`, { headers: auth });
 let cajaId = abierta.ok ? abierta.cuerpo.cashSessionId : null;
 if (!cajaId) {
   const nueva = await json("/v1/finance/cash/open", {

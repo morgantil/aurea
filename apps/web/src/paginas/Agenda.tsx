@@ -121,8 +121,7 @@ export function Agenda({ sesion, branchId }: { sesion: Sesion; branchId: string 
       ) : null}
 
       {turnos.length > 0 ? (
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: el contenedor con desplazamiento necesita foco para recorrerse con teclado (guía responsive-table)
-        <section className="tabla-envoltura" tabIndex={0} aria-labelledby="tabla-agenda">
+        <section className="tabla-envoltura" aria-labelledby="tabla-agenda">
           <table>
             <caption id="tabla-agenda">
               Turnos del {new Date(`${dia}T00:00:00`).toLocaleDateString("es-AR")}

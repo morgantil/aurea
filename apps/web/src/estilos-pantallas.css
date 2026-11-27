@@ -134,3 +134,33 @@
     }
   }
 }
+
+@layer pantallas {
+  .vacio {
+    border: 1px dashed var(--borde-fuerte);
+    border-radius: var(--radio-lg);
+    padding: var(--e-6);
+    text-align: center;
+    background: var(--superficie);
+  }
+
+  .titulo-vacio {
+    margin: 0 0 var(--e-1);
+    font-weight: 600;
+    font-size: var(--t-lg);
+  }
+
+  .lista-simple {
+    margin: 0 0 var(--e-5);
+    padding-inline-start: var(--e-5);
+    font-size: var(--t-sm);
+  }
+
+  .lista-simple li {
+    padding-block: 0.15rem;
+  }
+
+  .tabla-envoltura tbody tr[aria-selected="true"] {
+    background: var(--marca-suave);
+  }
+}
