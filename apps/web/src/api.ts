@@ -22,7 +22,7 @@ export class ErrorApi extends Error {
   }
 }
 
-async function pedir<T>(sesion: Sesion, ruta: string, init: RequestInit = {}): Promise<T> {
+export async function pedir<T>(sesion: Sesion, ruta: string, init: RequestInit = {}): Promise<T> {
   const respuesta = await fetch(`/api${ruta}`, {
     ...init,
     headers: {
