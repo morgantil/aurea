@@ -128,7 +128,7 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
                   {datos.revenue.series.map((dia) => (
                     <span
                       key={dia.day}
-                      className="barra-dia"
+                      className={`barra-dia ${Number(dia.amountMinor) === 0 ? "vacia" : ""}`}
                       style={{
                         blockSize: `${Math.max((Number(dia.amountMinor) / maximo) * 100, 2)}%`,
                       }}

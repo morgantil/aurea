@@ -227,4 +227,11 @@
   .barra-dia:hover {
     opacity: 1;
   }
+
+  /* un día sin ventas no dibuja barra: solo una marca en la línea de base */
+  .barra-dia.vacia {
+    background: var(--borde);
+    block-size: 2px !important;
+    opacity: 1;
+  }
 }
