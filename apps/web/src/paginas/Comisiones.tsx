@@ -195,8 +195,11 @@ export function Comisiones({ sesion, branchId }: { sesion: Sesion; branchId: str
                 {reglasDel.map((regla) => (
                   <li key={regla.id}>
                     {regla.kind === "percent" ? porcentaje(regla.value) : pesos(regla.value)} ·{" "}
-                    {regla.scope === "all" ? "todos los servicios" : regla.scope} · desde{" "}
-                    {regla.valid_from}
+                    {regla.scope === "all"
+                      ? "todos los servicios"
+                      : (catalogo.find((item) => item.id === regla.service_id)?.name ??
+                        "un tratamiento")}{" "}
+                    · desde {regla.valid_from}
                   </li>
                 ))}
               </ul>
