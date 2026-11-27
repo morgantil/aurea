@@ -33,6 +33,23 @@ export function buildServer() {
 
   registrarObservabilidad(app);
 
+  // un POST sin cuerpo es válido (por ejemplo, convertir un presupuesto). Fastify lo rechaza por
+  // defecto si el cliente declara `content-type: application/json`, así que se acepta como vacío.
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (_request, cuerpo, done) => {
+    const texto = (cuerpo as string).trim();
+    if (texto === "") {
+      done(null, undefined);
+      return;
+    }
+    try {
+      done(null, JSON.parse(texto));
+    } catch {
+      const error = new Error("EMPTY_BODY: JSON inválido") as Error & { statusCode?: number };
+      error.statusCode = 400;
+      done(error, undefined);
+    }
+  });
+
   app.get("/health", async () => ({ ok: true, service: "api" }));
 
   app.get("/health/ready", async (_request, reply) => {

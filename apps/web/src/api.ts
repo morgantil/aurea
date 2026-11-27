@@ -26,7 +26,8 @@ export async function pedir<T>(sesion: Sesion, ruta: string, init: RequestInit =
   const respuesta = await fetch(`/api${ruta}`, {
     ...init,
     headers: {
-      "content-type": "application/json",
+      // sin cuerpo no se declara JSON: un POST vacío con content-type es rechazado por el servidor
+      ...(init.body ? { "content-type": "application/json" } : {}),
       authorization: `Bearer ${sesion.token}`,
       "x-tenant-id": sesion.tenant,
       "x-user-id": sesion.userId,
