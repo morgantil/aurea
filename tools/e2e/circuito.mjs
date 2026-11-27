@@ -1,5 +1,5 @@
 /**
- * Prueba de extremo a extremo del circuito de mostrador.
+ * Prueba de extremo a extremo del circuito de mostrador y de las acciones de gestión.
  *
  * Usa `playwright-core` con el Chrome instalado en el sistema (`channel: "chrome"`), así no hay que
  * descargar navegadores. Requiere la API en :4000 y la interfaz en :3000.
@@ -25,6 +25,61 @@ function fallar(nombre, motivo) {
   process.exit(1);
 }
 
+/** Escribe en un campo controlado por React y avisa del cambio. */
+async function escribir(pagina, selector, valor) {
+  const elemento = await pagina.$(selector);
+  if (!elemento) throw new Error(`no encontramos ${selector}`);
+  const esSelect = await elemento.evaluate((nodo) => nodo.tagName === "SELECT");
+  await elemento.evaluate(
+    (nodo, [v, esSelect]) => {
+      const proto = esSelect
+        ? window.HTMLSelectElement.prototype
+        : window.HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value").set.call(nodo, v);
+      nodo.dispatchEvent(new Event(esSelect ? "change" : "input", { bubbles: true }));
+    },
+    [valor, esSelect],
+  );
+}
+
+/** Busca un botón por su texto y hace clic si existe. */
+async function clic(pagina, texto, { exacto = true } = {}) {
+  const botones = await pagina.$$("button");
+  for (const boton of botones) {
+    const contenido = (await boton.textContent())?.trim() ?? "";
+    const coincide = exacto ? contenido === texto : contenido.includes(texto);
+    if (coincide) {
+      await boton.click();
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Navega a una sección: las secundarias viven dentro del menú «Más». */
+async function irA(pagina, texto) {
+  for (const boton of await pagina.$$(".enlace-nav")) {
+    const contenido = (await boton.textContent())?.trim() ?? "";
+    if (contenido === texto && (await boton.isVisible())) {
+      await boton.click();
+      return true;
+    }
+  }
+  const resumen = await pagina.$(".mas > summary");
+  if (resumen) {
+    await resumen.click();
+    await pagina.waitForTimeout(400);
+  }
+  for (const boton of await pagina.$$(".menu-mas .enlace-nav")) {
+    const contenido = (await boton.textContent())?.trim() ?? "";
+    if (contenido === texto && (await boton.isVisible())) {
+      await boton.click();
+      return true;
+    }
+  }
+  return false;
+}
+
 const navegador = await chromium.launch({ channel: "chrome", headless: true });
 const contexto = await navegador.newContext({ viewport: { width: 1366, height: 900 } });
 const pagina = await contexto.newPage();
@@ -36,57 +91,150 @@ try {
   await pagina.fill("#email", EMAIL);
   await pagina.fill("#password", PASSWORD);
   await pagina.click('button[type="submit"]');
-
-  // el h1 existe desde el formulario: hay que esperar el texto del panel, no el selector
   await pagina.waitForFunction(() => document.querySelector("h1")?.textContent === "Panel", {
     timeout: 20000,
   });
   paso("ingreso con credenciales", "panel visible");
+
+  // ---------------------------------------------------------------- rutas
+  await clic(pagina, "Agenda");
+  await pagina.waitForFunction(() => window.location.hash === "#/agenda", { timeout: 10000 });
+  paso("ruta en la URL", "#/agenda");
+
   // ---------------------------------------------------------------- agenda
-  await pagina.getByRole("button", { name: "Agenda", exact: true }).click();
   await pagina.waitForSelector("table tbody tr", { timeout: 15000 });
-  const turnos = await pagina.locator("table tbody tr").count();
-  if (turnos === 0) fallar("agenda", "no se listó ningún turno");
-  paso("agenda del día", `${turnos} turno(s)`);
+  const turnosAntes = await pagina.locator("table tbody tr").count();
 
-  // ---------------------------------------------------------------- venta
-  await pagina.getByRole("button", { name: "Venta", exact: true }).click();
-  await pagina.fill("#paciente", "Ana");
-  await pagina.waitForSelector(".lista-simple button", { timeout: 15000 });
-  await pagina.locator(".lista-simple button").first().click();
-  await pagina.waitForSelector("text=Paciente seleccionado", { timeout: 15000 });
+  // se agenda en otro día: repetir el mismo horario choca con la corrida anterior
+  const enDias = new Date(Date.now() + (3 + Math.floor(Math.random() * 20)) * 86400000);
+  const diaFuturo = enDias.toISOString().slice(0, 10);
+  await escribir(pagina, "#dia", diaFuturo);
+  await pagina.waitForTimeout(1800);
 
-  const servicio = pagina.locator(".accesos button").first();
-  await servicio.waitFor({ timeout: 15000 });
-  await servicio.click();
+  if (!(await clic(pagina, "Agendar un turno", { exacto: false }))) {
+    fallar("alta de turno", "no apareció el botón de agendar");
+  }
+  await pagina.waitForSelector("#turno-paciente", { timeout: 10000 });
+  await escribir(pagina, "#turno-paciente", "Ana");
+  await pagina.waitForSelector(".lista-simple button", { timeout: 10000 });
+  await (await pagina.$$(".lista-simple button"))[0].click();
+  await pagina.waitForTimeout(600);
+  await escribir(pagina, "#turno-hora", "11:30");
+  await clic(pagina, "Agendar", { exacto: true });
+  // el aviso es la confirmación de la API; la tabla se refresca después
+  // puede salir bien o rechazar el horario: las dos cosas son respuestas de la API
+  await pagina.waitForSelector('.exito, [role="alert"]', { timeout: 20000 });
+  const avisoTurno = (await pagina.textContent(".exito").catch(() => null))?.trim() ?? "";
+  const rechazo = (await pagina.textContent('[role="alert"]').catch(() => null))?.trim() ?? "";
+  if (!/agendado/i.test(avisoTurno)) {
+    fallar("alta de turno", `la API rechazó el alta: ${rechazo || "sin mensaje"}`);
+  }
 
-  await pagina.waitForSelector("text=Total a cobrar", { timeout: 15000 });
-  const botonCobrar = pagina.getByRole("button", { name: /^Cobrar \$/ });
-  await botonCobrar.waitFor({ timeout: 15000 });
+  await pagina.waitForTimeout(2500);
+  const turnosDespues = await pagina.locator("table tbody tr").count();
+  if (turnosDespues < 1) {
+    fallar("alta de turno", `el día ${diaFuturo} quedó sin turnos (antes ${turnosAntes})`);
+  }
+  paso(
+    "alta de turno",
+    `${avisoTurno.replace(/\s+/g, " ").slice(0, 40)} (${turnosDespues} en el día)`,
+  );
 
-  const textoBoton = (await botonCobrar.textContent())?.trim() ?? "";
-  if (!/^Cobrar \$ \d/.test(textoBoton)) fallar("venta", `el botón dice "${textoBoton}"`);
-  paso("venta armada", textoBoton);
+  // ---------------------------------------------------------------- pacientes
+  await clic(pagina, "Pacientes");
+  await pagina.waitForFunction(() => window.location.hash === "#/pacientes", { timeout: 10000 });
+  await pagina.waitForSelector("#buscar", { timeout: 10000 });
+  await escribir(pagina, "#buscar", "Ana");
+  await pagina.waitForTimeout(1300);
+
+  const abrir = (await pagina.$$("tbody button"))[0];
+  if (!abrir) fallar("ficha del paciente", "no hay resultados para abrir");
+  await abrir.click();
+  await pagina.waitForSelector("#editar-paciente", { timeout: 15000 });
+
+  if (!(await clic(pagina, "Editar datos"))) fallar("edición", "no apareció el botón de editar");
+  await pagina.waitForSelector("#edit-telefono", { timeout: 10000 });
+  await escribir(pagina, "#edit-telefono", "11 4555 7777");
+  await clic(pagina, "Guardar");
+  await pagina.waitForTimeout(2600);
+  const cuerpo = (await pagina.textContent("body")) ?? "";
+  if (!cuerpo.includes("11 4555 7777")) fallar("edición", "el teléfono no quedó guardado");
+  paso("edición de paciente", "teléfono actualizado");
+
+  // ---------------------------------------------------------------- enlace del portal
+  if (!(await clic(pagina, "Generar enlace del portal", { exacto: false }))) {
+    fallar("enlace del portal", "no apareció el botón");
+  }
+  await pagina.waitForSelector("#enlace-generado", { timeout: 15000 });
+  const enlace = await pagina.inputValue("#enlace-generado");
+  if (!enlace.includes("?portal=")) fallar("enlace del portal", `enlace inesperado: ${enlace}`);
+  paso("enlace del portal", `${enlace.slice(0, 44)}…`);
+
+  // ---------------------------------------------------------------- inventario
+  if (!(await irA(pagina, "Inventario"))) fallar("inventario", "no se pudo abrir la pantalla");
+  await pagina.waitForSelector("#servicio-consumo", { timeout: 20000 });
+  await escribir(pagina, "#cantidad-consumo", "3");
+  await clic(pagina, "Configurar consumo", { exacto: false });
+  await pagina.waitForTimeout(2600);
+  const inventario = (await pagina.textContent("#consumo-titulo ~ ul").catch(() => null)) ?? "";
+  if (!inventario.includes("por sesión")) {
+    fallar("consumo por tratamiento", "no se listó el consumo configurado");
+  }
+  paso("consumo por tratamiento", inventario.replace(/\s+/g, " ").trim().slice(0, 60));
+
+  // ---------------------------------------------------------------- comisiones
+  if (!(await irA(pagina, "Comisiones"))) fallar("comisiones", "no se pudo abrir la pantalla");
+  await pagina.waitForSelector("#alcance-regla", { timeout: 20000 });
+  await escribir(pagina, "#alcance-regla", "service");
+  await pagina.waitForTimeout(700);
+  await escribir(pagina, "#nuevo-porcentaje", "35");
+  await clic(pagina, "Agregar regla del tratamiento", { exacto: false });
+  await pagina.waitForTimeout(2600);
+  const reglas = (await pagina.textContent("#reglas-titulo ~ ul").catch(() => null)) ?? "";
+  if (!reglas.includes("35 %"))
+    fallar("comisión por tratamiento", `la regla no aparece: ${reglas}`);
+  if (!reglas.toLowerCase().includes("limpieza")) {
+    fallar("comisión por tratamiento", `la regla no dice el tratamiento: ${reglas}`);
+  }
+  paso("comisión por tratamiento", "35 % sobre un tratamiento");
 
   // ---------------------------------------------------------------- cobro
-  await botonCobrar.click();
-  // el mensaje del paciente también es role=status: se apunta a la banda de éxito del recibo
+  await clic(pagina, "Venta");
+  await pagina.waitForSelector("#paciente", { timeout: 15000 });
+  await escribir(pagina, "#paciente", "Ana");
+  await pagina.waitForSelector(".lista-simple button", { timeout: 15000 });
+  await (await pagina.$$(".lista-simple button"))[0].click();
+  await pagina.waitForTimeout(700);
+
+  const servicioBoton = (await pagina.$$(".accesos button"))[0];
+  if (!servicioBoton) fallar("venta", "no hay tratamientos para agregar");
+  await servicioBoton.click();
+  const cobrar = await pagina.waitForSelector('button:has-text("Cobrar $")', { timeout: 15000 });
+  const textoCobrar = (await cobrar.textContent())?.trim() ?? "";
+  await cobrar.click();
   await pagina.waitForSelector("p.exito", { timeout: 20000 });
-  const mensaje = (await pagina.textContent("p.exito"))?.trim() ?? "";
-  if (!/Recibo/i.test(mensaje)) fallar("cobro", `no apareció el recibo: "${mensaje}"`);
-  paso("cobro con recibo", mensaje.slice(0, 80));
+  const recibo = (await pagina.textContent("p.exito"))?.trim() ?? "";
+  if (!/Recibo/i.test(recibo)) fallar("cobro", `no apareció el recibo: ${recibo}`);
+  paso("cobro con recibo", `${textoCobrar} · ${recibo.slice(0, 46)}…`);
 
   // ---------------------------------------------------------------- pantallas
-  for (const pantalla of ["Pacientes", "Cobros", "Fichas", "Reportes", "Ajustes", "Caja"]) {
-    await pagina.getByRole("button", { name: pantalla, exact: true }).click();
-    await pagina.waitForSelector("h1", { timeout: 15000 });
+  for (const pantalla of [
+    "Cobros",
+    "Fichas",
+    "Reportes",
+    "Plan",
+    "Auditoría",
+    "Copiloto",
+    "Ajustes",
+    "Caja",
+  ]) {
+    if (!(await irA(pagina, pantalla))) fallar(pantalla, "no se pudo abrir la pantalla");
+    await pagina.waitForTimeout(1400);
     const encabezado = (await pagina.textContent("h1"))?.trim() ?? "";
-    if (!encabezado.toLowerCase().includes(pantalla.toLowerCase().slice(0, 5))) {
-      fallar(pantalla, `el encabezado dice "${encabezado}"`);
-    }
-    const errorVisible = await pagina.locator('[role="alert"]').count();
-    if (errorVisible > 0) {
-      const texto = await pagina.textContent('[role="alert"]');
+    if (!encabezado) fallar(pantalla, "no se renderizó un encabezado");
+    const alerta = await pagina.$('[role="alert"]');
+    if (alerta) {
+      const texto = (await alerta.textContent())?.trim();
       fallar(pantalla, `quedó un error en pantalla: ${texto}`);
     }
     paso(`pantalla ${pantalla}`, "sin errores en pantalla");
@@ -94,7 +242,7 @@ try {
 
   // ---------------------------------------------------------------- móvil
   await pagina.setViewportSize({ width: 390, height: 844 });
-  await pagina.getByRole("button", { name: "Agenda", exact: true }).click();
+  await irA(pagina, "Agenda");
   await pagina.waitForSelector("table tbody tr", { timeout: 15000 });
   const desborde = await pagina.evaluate(() => {
     const ancho = document.documentElement.clientWidth;

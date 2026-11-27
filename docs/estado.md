@@ -103,6 +103,14 @@ Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/
 
 El portal vive fuera de la navegación interna: se abre con un enlace (`/?portal=<token>`).
 
+Acciones de gestión que ya no necesitan la API: agendar un turno, editar los datos de contacto,
+generar el enlace del portal, configurar el consumo de insumos por tratamiento y crear reglas de
+comisión generales o por tratamiento.
+
+Prueba de extremo a extremo: `pnpm e2e` recorre **17 verificaciones** —ingreso, ruta en la URL,
+alta de turno, edición de paciente, enlace del portal, consumo, comisión, cobro con recibo, ocho
+pantallas sin errores y móvil sin desborde— contra los servidores locales.
+
 La vista vive en la URL (`#/agenda`): se puede compartir un enlace a una pantalla y el botón
 atrás funciona.
 
