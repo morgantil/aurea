@@ -1,0 +1,122 @@
+/**
+ * Dominio de inventario.
+ *
+ * Las cantidades se manejan en milésimas de unidad (3 decimales) para admitir mililitros y gramos
+ * sin punto flotante. Todo se guarda como entero escalado.
+ */
+import { DomainError } from "@aurea/kernel";
+
+export const SCALE = 1000;
+
+export type MovementKind = "in" | "out" | "adjust" | "transfer_in" | "transfer_out";
+
+/** Convierte "12.5" o 12.5 a milésimas (12500). */
+export function toScaled(value: number | string): number {
+  const numero = typeof value === "string" ? Number(value.replace(",", ".")) : value;
+  if (!Number.isFinite(numero)) {
+    throw new DomainError("VALIDATION_FAILED", "cantidad inválida", { value: String(value) });
+  }
+  return Math.round(numero * SCALE);
+}
+
+export function fromScaled(scaled: number): string {
+  return (scaled / SCALE).toFixed(3);
+}
+
+export interface StockState {
+  quantityScaled: number;
+}
+
+export interface MovementInput {
+  kind: MovementKind;
+  quantityScaled: number;
+}
+
+/**
+ * Aplica un movimiento y devuelve el nuevo saldo.
+ *
+ * Regla: el stock **no puede quedar negativo**. Si el negocio quiere permitirlo —porque cargó la
+ * venta antes de la compra— tiene que decirlo explícitamente con `allowNegative`.
+ */
+export function applyMovement(
+  current: number,
+  movement: MovementInput,
+  options: { allowNegative?: boolean } = {},
+): number {
+  if (!Number.isInteger(movement.quantityScaled) || movement.quantityScaled <= 0) {
+    throw new DomainError("VALIDATION_FAILED", "la cantidad del movimiento debe ser positiva");
+  }
+
+  const signo = movement.kind === "out" || movement.kind === "transfer_out" ? -1 : 1;
+  const nuevo = current + signo * movement.quantityScaled;
+
+  if (nuevo < 0 && !options.allowNegative) {
+    throw new DomainError("PRECONDITION_FAILED", "el stock no puede quedar negativo", {
+      disponible: fromScaled(current),
+      solicitado: fromScaled(movement.quantityScaled),
+    });
+  }
+  return nuevo;
+}
+
+/** Valor del stock a costo. */
+export function stockValue(costMinor: bigint, quantityScaled: number): bigint {
+  if (quantityScaled <= 0) return 0n;
+  // se multiplica y se divide una sola vez para no arrastrar redondeos
+  return (costMinor * BigInt(quantityScaled)) / BigInt(SCALE);
+}
+
+/** ¿Está por debajo del mínimo? Sin mínimo definido (cero) no se avisa. */
+export function isLowStock(quantityScaled: number, minStockScaled: number): boolean {
+  return minStockScaled > 0 && quantityScaled <= minStockScaled;
+}
+
+/** Ajuste por conteo físico: el movimiento es la diferencia absoluta, con el signo que corresponda. */
+export function adjustTo(
+  current: number,
+  counted: number,
+  options: { allowNegative?: boolean } = {},
+): { direction: "in" | "out"; quantityScaled: number } | null {
+  if (counted < 0 && !options.allowNegative) {
+    throw new DomainError("VALIDATION_FAILED", "el conteo no puede ser negativo");
+  }
+  const diferencia = counted - current;
+  if (diferencia === 0) return null;
+  return {
+    direction: diferencia > 0 ? "in" : "out",
+    quantityScaled: Math.abs(diferencia),
+  };
+}
+
+/** Valida un producto antes de crearlo. */
+export function assertProduct(input: {
+  code: string;
+  name: string;
+  costMinor: bigint;
+  priceMinor: bigint;
+}): void {
+  if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(input.code)) {
+    throw new DomainError("VALIDATION_FAILED", "el código del producto es inválido", {
+      code: input.code,
+    });
+  }
+  if (!input.name?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "el producto necesita un nombre");
+  }
+  if (input.costMinor < 0n || input.priceMinor < 0n) {
+    throw new DomainError("VALIDATION_FAILED", "los importes no pueden ser negativos");
+  }
+}
+
+/** Un consumo no puede ser cero: no tiene sentido descontar nada. */
+export function assertConsumption(quantityScaled: number): void {
+  if (!Number.isInteger(quantityScaled) || quantityScaled <= 0) {
+    throw new DomainError("VALIDATION_FAILED", "el consumo debe ser mayor que cero");
+  }
+}
+
+/** Margen bruto por unidad, en puntos básicos. Cero si no hay precio de venta. */
+export function marginBps(costMinor: bigint, priceMinor: bigint): number {
+  if (priceMinor <= 0n) return 0;
+  return Number(((priceMinor - costMinor) * 10_000n) / priceMinor);
+}

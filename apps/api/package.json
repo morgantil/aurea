@@ -28,6 +28,7 @@
     "@aurea/module-documents": "workspace:*",
     "@aurea/module-finance": "workspace:*",
     "@aurea/module-iam": "workspace:*",
+    "@aurea/module-inventory": "workspace:*",
     "@aurea/module-org": "workspace:*",
     "@aurea/module-platform": "workspace:*",
     "fastify": "5.12.8"

@@ -102,6 +102,28 @@ Si alcanza con la inscripción de cada clínica o ARBET necesita una propia como
 
 ---
 
+## Deuda técnica de inventario (fase 5)
+
+**2026-11-27 · El consumo no se dispara al atender**
+consumeForAppointment funciona, pero nadie lo llama al marcar asistencia. Debe consumirlo el
+trabajador desde scheduling.appointment.status_changed.
+
+**2026-11-27 · El costo del consumo no se asienta**
+No hay asiento de costo de insumos: el margen real sigue sin poder calcularse.
+
+**2026-11-27 · No hay transferencias entre sucursales**
+El tipo de movimiento existe ( ransfer_in/ ransfer_out) pero no hay operación que mueva stock
+entre sedes de forma atómica.
+
+**2026-11-27 · Sin lotes ni vencimientos**
+Para cremas y ampollas hace falta lote y fecha de vencimiento; hoy el stock es un número por
+producto.
+
+**2026-11-27 · La compra no genera cuenta por pagar**
+Ingresar stock no crea deuda con el proveedor ni asiento en el libro.
+
+---
+
 ## Deuda técnica de comisiones (fase 4)
 
 **2026-11-26 · El devengo no lo dispara el evento de asistencia**

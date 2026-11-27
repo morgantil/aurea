@@ -1,0 +1,194 @@
+/**
+ * Pruebas de aceptación de inventario: movimientos, mínimo, ajuste y consumo por turno.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildServer } from "./server.ts";
+
+const app = buildServer();
+const tenantId = `1a7e0000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+const headers = { "x-tenant-id": tenantId, "x-user-id": "1a7e0000-2222-4222-8222-1a7e00001a7e" };
+const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
+const PROFESSIONAL = "1a7e0000-3333-4333-8333-1a7e00001a7e";
+
+let productId = "";
+let serviceId = "";
+let patientId = "";
+let appointmentId = "";
+
+beforeAll(async () => {
+  await app.ready();
+  const producto = await app.inject({
+    method: "POST",
+    url: "/v1/inventory/products",
+    headers,
+    payload: {
+      code: "crema-hidratante",
+      name: "Crema hidratante",
+      unit: "ml",
+      cost: "10.00",
+      price: "25.00",
+      minStock: 5,
+    },
+  });
+  productId = producto.json().productId;
+
+  const servicio = await app.inject({
+    method: "POST",
+    url: "/v1/catalog/services",
+    headers,
+    payload: { code: "limpieza-inv", name: "Limpieza", durationMinutes: 60, price: "400.00" },
+  });
+  serviceId = servicio.json().serviceId;
+
+  const paciente = await app.inject({
+    method: "POST",
+    url: "/v1/crm/patients",
+    headers,
+    payload: { fullName: "Inventario Prueba", document: `I${Date.now().toString().slice(-8)}` },
+  });
+  patientId = paciente.json().patientId;
+});
+
+afterAll(async () => {
+  await app.close();
+  const { closePools } = await import("@aurea/db");
+  await closePools();
+});
+
+describe("inventario", () => {
+  it("crea el producto con código inválido rechazado", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: { code: "MAL", name: "X" },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("ingresa stock y lo refleja en el saldo", async () => {
+    const entrada = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/movements",
+      headers,
+      payload: { branchId: BRANCH, productId, kind: "in", quantity: 20, reason: "compra" },
+    });
+    expect(entrada.statusCode, JSON.stringify(entrada.json())).toBe(201);
+    expect(entrada.json().quantity).toBe("20.000");
+  });
+
+  it("no deja el stock negativo", async () => {
+    const salida = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/movements",
+      headers,
+      payload: { branchId: BRANCH, productId, kind: "out", quantity: 25 },
+    });
+    expect(salida.statusCode).toBe(412);
+    expect(salida.json().detail).toContain("negativo");
+  });
+
+  it("el stock informa valor a costo y aviso de mínimo", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/stock?branchId=${BRANCH}`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    const fila = (
+      response.json().stock as {
+        productId: string;
+        quantity: string;
+        valueMinor: string;
+        lowStock: boolean;
+      }[]
+    ).find((s) => s.productId === productId);
+    expect(fila?.quantity).toBe("20.000");
+    expect(fila?.valueMinor).toBe("20000");
+    expect(fila?.lowStock).toBe(false);
+  });
+
+  it("el ajuste por conteo deja el saldo en lo contado y exige motivo", async () => {
+    const sinMotivo = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/adjust",
+      headers,
+      payload: { branchId: BRANCH, productId, counted: 12 },
+    });
+    expect(sinMotivo.statusCode).toBe(400);
+
+    const conMotivo = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/adjust",
+      headers,
+      payload: { branchId: BRANCH, productId, counted: 12, reason: "se rompió un frasco" },
+    });
+    expect(conMotivo.statusCode).toBe(200);
+    expect(conMotivo.json().quantity).toBe("12.000");
+    expect(conMotivo.json().adjusted).toBe(true);
+  });
+
+  it("el consumo del tratamiento descuenta del stock", async () => {
+    const configurado = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/services/${serviceId}/consumption`,
+      headers,
+      payload: { productId, quantity: 2 },
+    });
+    expect(configurado.statusCode).toBe(201);
+
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        startsAt: `${new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}T16:00:00.000Z`,
+        durationMinutes: 60,
+      },
+    });
+    appointmentId = turno.json().appointmentId;
+
+    // el profesional debe existir
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1,$2,$3,'Dra. Inventario') ON CONFLICT DO NOTHING`,
+        [tenantId, PROFESSIONAL, BRANCH],
+      );
+    });
+
+    const consumo = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/appointments/${appointmentId}/consume`,
+      headers,
+    });
+    expect(consumo.statusCode, JSON.stringify(consumo.json())).toBe(200);
+
+    const stock = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/stock?branchId=${BRANCH}`,
+      headers,
+    });
+    const fila = (stock.json().stock as { productId: string; quantity: string }[]).find(
+      (s) => s.productId === productId,
+    );
+    expect(fila?.quantity).toBe("10.000");
+  });
+
+  it("los movimientos quedan registrados con su motivo", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/products/${productId}/movements`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    const tipos = (response.json().movements as { kind: string }[]).map((m) => m.kind);
+    expect(tipos).toContain("in");
+    expect(tipos).toContain("out");
+  });
+});

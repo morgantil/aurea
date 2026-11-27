@@ -1,6 +1,31 @@
 /**
- * Módulo inventory.
- * Única superficie pública: nada de afuera importa archivos internos.
- * Se implementa en los pasos de su fase; por ahora solo declara su identidad.
+ * Módulo de inventario: productos, stock por sucursal, movimientos y consumo por tratamiento.
  */
-export const MODULE_NAME = "inventory" as const;
+
+export {
+  adjustStock,
+  consumeForAppointment,
+  createProduct,
+  type InventoryContext,
+  listProducts,
+  movements,
+  moveStock,
+  setConsumption,
+  stockByBranch,
+} from "./src/application/inventory.ts";
+export {
+  adjustTo,
+  applyMovement,
+  assertConsumption,
+  assertProduct,
+  fromScaled,
+  isLowStock,
+  type MovementInput,
+  type MovementKind,
+  marginBps,
+  SCALE,
+  type StockState,
+  stockValue,
+  toScaled,
+} from "./src/domain/inventory.ts";
+export { inventoryRoutes } from "./src/interface/routes.ts";
