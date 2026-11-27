@@ -16,6 +16,7 @@ export {
   type SearchInput,
   searchPatients,
   setConsent,
+  updatePatientContact,
 } from "./src/application/patient.ts";
 export {
   assertPatientInput,

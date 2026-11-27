@@ -8,6 +8,7 @@
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
 import {
+  assertPatientContactUpdate,
   assertPatientInput,
   type ConsentKind,
   canBook,
@@ -16,6 +17,7 @@ import {
   normalizeDocument,
   normalizeEmail,
   normalizePhone,
+  type PatientContactUpdate,
   type PatientInput,
   type PatientStatus,
 } from "../domain/patient.ts";
@@ -308,4 +310,51 @@ export async function assertCanBook(tx: Tx, patientId: string): Promise<void> {
       status: fila.status,
     });
   }
+}
+
+/**
+ * Edición de los datos de contacto.
+ *
+ * Un teléfono mal cargado obligaba a crear un paciente duplicado; esto lo evita. La versión sube
+ * para que un cambio concurrente no pise al otro en silencio.
+ */
+export async function updatePatientContact(
+  context: CrmContext,
+  patientId: string,
+  input: PatientContactUpdate,
+) {
+  assertPatientContactUpdate(input);
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `UPDATE crm.patient
+          SET full_name = COALESCE($2, full_name),
+              email = CASE WHEN $3::text IS NULL THEN email ELSE NULLIF($3, '') END,
+              phone = CASE WHEN $4::text IS NULL THEN phone ELSE NULLIF($4, '') END,
+              address = CASE WHEN $5::text IS NULL THEN address ELSE NULLIF($5, '') END,
+              updated_at = now(),
+              version = version + 1
+        WHERE id = $1
+        RETURNING id, full_name, email, phone, address, version`,
+      [
+        patientId,
+        input.fullName?.trim() ?? null,
+        input.email === undefined ? null : input.email,
+        input.phone === undefined ? null : input.phone,
+        input.address === undefined ? null : input.address,
+      ],
+    );
+    const actualizado = rows[0];
+    if (!actualizado) throw new DomainError("NOT_FOUND", "el cliente no existe", { patientId });
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "crm.patient.updated",
+        tenantId: context.tenantId as TenantId,
+        payload: { patientId, version: String(actualizado.version) },
+      }),
+    );
+
+    return actualizado;
+  });
 }

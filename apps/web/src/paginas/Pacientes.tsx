@@ -10,6 +10,7 @@ import {
   textoEstadoPaciente,
   ventasDelPaciente,
 } from "../api.ts";
+import { EditarPaciente } from "../componentes/EditarPaciente.tsx";
 import type { Sesion } from "../sesion.ts";
 
 /**
@@ -29,6 +30,7 @@ export function Pacientes({ sesion }: { sesion: Sesion }) {
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [buscando, setBuscando] = useState(false);
+  const [refresco, setRefresco] = useState(0);
   const [altaAbierta, setAltaAbierta] = useState(false);
 
   useEffect(() => {
@@ -57,6 +59,7 @@ export function Pacientes({ sesion }: { sesion: Sesion }) {
       setFicha(null);
       return;
     }
+    void refresco;
     let cancelado = false;
     (async () => {
       try {
@@ -77,7 +80,7 @@ export function Pacientes({ sesion }: { sesion: Sesion }) {
     return () => {
       cancelado = true;
     };
-  }, [sesion, seleccionado]);
+  }, [sesion, seleccionado, refresco]);
 
   async function alta(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -259,6 +262,12 @@ export function Pacientes({ sesion }: { sesion: Sesion }) {
               <dd>{pesos(saldo.startsWith("-") ? saldo.slice(1) : saldo)}</dd>
             </div>
           </dl>
+
+          <EditarPaciente
+            sesion={sesion}
+            paciente={ficha}
+            onGuardado={() => setRefresco((valor) => valor + 1)}
+          />
 
           <h3 className="titulo-seccion">Consentimientos</h3>
           {ficha.consents.length === 0 ? (

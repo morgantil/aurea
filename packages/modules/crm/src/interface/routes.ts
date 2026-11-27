@@ -18,6 +18,7 @@ import {
   listTags,
   searchPatients,
   setConsent,
+  updatePatientContact,
 } from "../application/patient.ts";
 import type { ConsentKind, PatientStatus } from "../domain/patient.ts";
 
@@ -79,6 +80,22 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
     try {
       const { id } = request.params as { id: string };
       reply.send(await getPatient(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Edición de datos de contacto: solo se valida lo que llega. */
+  app.patch("/v1/crm/patients/:id", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const body = (request.body ?? {}) as {
+        fullName?: string;
+        email?: string | null;
+        phone?: string | null;
+        address?: string | null;
+      };
+      reply.send(await updatePatientContact(contexto(request), id, body));
     } catch (error) {
       fallo(reply, error);
     }

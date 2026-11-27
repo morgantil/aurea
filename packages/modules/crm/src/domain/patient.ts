@@ -168,3 +168,45 @@ export function canContact(
 export function canBook(status: PatientStatus): boolean {
   return status === "active" || status === "inactive";
 }
+
+/**
+ * Validación de una edición de datos de contacto.
+ *
+ * Solo se valida lo que llega: editar el teléfono no debe exigir reenviar el nombre.
+ */
+export interface PatientContactUpdate {
+  fullName?: string;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+}
+
+export function assertPatientContactUpdate(input: PatientContactUpdate): void {
+  if (input.fullName !== undefined) {
+    const nombre = input.fullName.trim();
+    if (nombre.length < 3 || !nombre.includes(" ")) {
+      throw new DomainError("VALIDATION_FAILED", "indicá nombre y apellido", {
+        fullName: input.fullName,
+      });
+    }
+  }
+  if (input.email !== undefined && input.email !== null && input.email !== "") {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)) {
+      throw new DomainError("VALIDATION_FAILED", "correo inválido", { email: input.email });
+    }
+  }
+  if (input.phone !== undefined && input.phone !== null && input.phone !== "") {
+    const digitos = input.phone.replace(/\D/g, "");
+    if (digitos.length < 6 || digitos.length > 15) {
+      throw new DomainError("VALIDATION_FAILED", "teléfono inválido", { phone: input.phone });
+    }
+  }
+  if (
+    input.fullName === undefined &&
+    input.email === undefined &&
+    input.phone === undefined &&
+    input.address === undefined
+  ) {
+    throw new DomainError("VALIDATION_FAILED", "no hay nada para actualizar");
+  }
+}
