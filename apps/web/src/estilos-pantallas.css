@@ -1,196 +1,136 @@
-/* Estilos de las pantallas de trabajo: agenda, caja y navegación. */
+/* Pantallas de trabajo: tabla de agenda y ajustes propios. */
+@layer pantallas {
+  .tabla-envoltura {
+    background: var(--superficie);
+    overflow: auto;
+    max-inline-size: 100%;
+    max-block-size: min(34rem, 72vh);
+    container-type: inline-size;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-lg);
+    box-shadow: var(--sombra-1);
+  }
 
-.enlace-nav {
-  background: transparent;
-  color: inherit;
-  border: 1px solid transparent;
-  min-block-size: 44px;
-  padding-inline: 0.75rem;
-  font-weight: 500;
-}
+  .tabla-envoltura table {
+    border-collapse: separate;
+    border-spacing: 0;
+    inline-size: 100%;
+    font-size: var(--t-sm);
+  }
 
-.enlace-nav[aria-current="page"] {
-  background: color-mix(in oklab, var(--acento) 18%, transparent);
-  font-weight: 600;
-}
-
-.barra {
-  display: flex;
-  align-items: end;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  margin-block-end: 1rem;
-}
-
-.campo-inline {
-  margin-block-end: 0;
-  min-inline-size: 12rem;
-}
-
-.accesos {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.pie {
-  max-inline-size: 42rem;
-  margin: 2rem auto;
-  padding-inline: 1.5rem;
-}
-
-.exito {
-  color: #15803d;
-  font-size: 0.9375rem;
-}
-
-/* Tabla: contenedor con desplazamiento y encabezados fijos. */
-.tabla-envoltura {
-  overflow: auto;
-  max-inline-size: 100%;
-  max-block-size: min(32rem, 70vh);
-  container-type: inline-size;
-  border: 1px solid var(--borde);
-  border-radius: var(--radio);
-}
-
-.tabla-envoltura table {
-  border-collapse: separate;
-  border-spacing: 0;
-  inline-size: 100%;
-  font-size: 0.9375rem;
-}
-
-.tabla-envoltura caption {
-  text-align: start;
-  padding: 0.75rem 1rem;
-  font-weight: 600;
-  border-block-end: 1px solid var(--borde);
-}
-
-.tabla-envoltura thead {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 1;
-  background: color-mix(in oklab, var(--fondo) 88%, var(--texto));
-}
-
-.tabla-envoltura th,
-.tabla-envoltura td {
-  text-align: start;
-  padding: 0.5rem 1rem;
-  border-block-end: 1px solid var(--borde);
-  vertical-align: top;
-}
-
-.tabla-envoltura tbody th {
-  position: sticky;
-  inset-inline-start: 0;
-  background: var(--fondo);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.etiqueta {
-  display: inline-block;
-  padding: 0.125rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.8125rem;
-  border: 1px solid var(--borde);
-}
-
-.estado-attended {
-  border-color: #15803d;
-}
-
-.estado-cancelled,
-.estado-no_show {
-  border-color: var(--error);
-  color: var(--error);
-}
-
-.acciones {
-  display: flex;
-  gap: 0.25rem;
-  flex-wrap: wrap;
-}
-
-button.chico {
-  min-block-size: 36px;
-  font-size: 0.8125rem;
-  padding-inline: 0.5rem;
-}
-
-.datos {
-  display: grid;
-  gap: 0.25rem;
-  margin: 0 0 1rem;
-}
-
-.datos div {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-block: 0.25rem;
-  border-block-end: 1px dashed var(--borde);
-}
-
-.datos dt {
-  color: var(--tenue);
-}
-
-.datos dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.datos .destacado dd {
-  font-size: 1.125rem;
-}
-
-textarea {
-  font: inherit;
-  font-size: max(1rem, 1em);
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--borde);
-  border-radius: var(--radio);
-  background: transparent;
-  color: inherit;
-  inline-size: 100%;
-}
-
-/* Angosto: la tabla se convierte en tarjetas con la etiqueta inyectada. */
-@container (width < 600px) {
-  .tabla-envoltura table,
-  .tabla-envoltura thead,
-  .tabla-envoltura tbody,
-  .tabla-envoltura tr,
-  .tabla-envoltura th,
-  .tabla-envoltura td {
-    display: block;
+  .tabla-envoltura caption {
+    text-align: start;
+    padding: var(--e-3) var(--e-4);
+    font-weight: 600;
+    font-size: var(--t-sm);
+    color: var(--texto-tenue);
+    border-block-end: 1px solid var(--borde);
+    background: var(--superficie);
   }
 
   .tabla-envoltura thead {
-    display: none;
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background: var(--superficie-2);
   }
 
-  .tabla-envoltura tr {
-    margin-block-end: 1rem;
-    border: 1px solid var(--borde);
-    border-radius: var(--radio);
-    padding: 0.5rem;
+  .tabla-envoltura thead th {
+    font-size: var(--t-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--texto-tenue);
+    border-block-end: 1px solid var(--borde);
+  }
+
+  .tabla-envoltura th,
+  .tabla-envoltura td {
+    text-align: start;
+    padding: var(--e-3) var(--e-4);
+    border-block-end: 1px solid var(--borde);
+    vertical-align: middle;
+  }
+
+  .tabla-envoltura tbody tr:hover {
+    background: color-mix(in oklab, var(--marca-suave) 45%, transparent);
   }
 
   .tabla-envoltura tbody th {
-    position: static;
-    background: transparent;
-    font-size: 1rem;
+    position: sticky;
+    inset-inline-start: 0;
+    background: inherit;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    font-weight: 600;
   }
 
-  .tabla-envoltura td::before {
-    content: attr(data-etiqueta) ": ";
-    color: var(--tenue);
-    font-weight: 500;
+  .tabla-envoltura tbody tr:last-child th,
+  .tabla-envoltura tbody tr:last-child td {
+    border-block-end: none;
+  }
+
+  .acciones {
+    display: flex;
+    gap: var(--e-1);
+    flex-wrap: wrap;
+  }
+
+  /* En pantallas angostas la tabla se convierte en tarjetas apiladas. */
+  @container (width < 640px) {
+    .tabla-envoltura {
+      border: none;
+      box-shadow: none;
+      background: transparent;
+      max-block-size: none;
+    }
+
+    .tabla-envoltura table,
+    .tabla-envoltura tbody,
+    .tabla-envoltura tr,
+    .tabla-envoltura th,
+    .tabla-envoltura td {
+      display: block;
+      inline-size: auto;
+    }
+
+    .tabla-envoltura caption {
+      border: none;
+      padding-inline: 0;
+    }
+
+    .tabla-envoltura thead {
+      display: none;
+    }
+
+    .tabla-envoltura tr {
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: var(--radio);
+      padding: var(--e-3);
+      margin-block-end: var(--e-3);
+      box-shadow: var(--sombra-1);
+    }
+
+    .tabla-envoltura tbody th {
+      position: static;
+      background: transparent;
+      font-size: var(--t-base);
+      padding-inline: 0;
+    }
+
+    .tabla-envoltura td {
+      padding: 0.15rem 0;
+      border-block-end: none;
+    }
+
+    .tabla-envoltura td::before {
+      content: attr(data-etiqueta) ": ";
+      color: var(--texto-tenue);
+      font-weight: 500;
+      font-size: var(--t-xs);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
   }
 }

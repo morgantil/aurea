@@ -143,15 +143,15 @@ export function Agenda({ sesion, branchId }: { sesion: Sesion; branchId: string 
                   <th scope="row">
                     {hora(turno.starts_at)}–{hora(turno.ends_at)}
                   </th>
-                  <td>{turno.patient_name}</td>
-                  <td>{turno.service_name}</td>
-                  <td>{turno.professional_name}</td>
-                  <td>
+                  <td data-etiqueta="Paciente">{turno.patient_name}</td>
+                  <td data-etiqueta="Tratamiento">{turno.service_name}</td>
+                  <td data-etiqueta="Profesional">{turno.professional_name}</td>
+                  <td data-etiqueta="Estado">
                     <span className={`etiqueta estado-${turno.status}`}>
                       {textoEstado(turno.status)}
                     </span>
                   </td>
-                  <td>
+                  <td data-etiqueta="Cambiar a">
                     <select
                       aria-label={`Cambiar estado del turno de ${turno.patient_name}`}
                       value={turno.status}
