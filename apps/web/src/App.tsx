@@ -138,7 +138,7 @@ export function App() {
       {vista === "fichas" ? <Fichas sesion={sesion} branchId={branchId} /> : null}
       {vista === "reportes" ? <Reportes sesion={sesion} /> : null}
       {vista === "inventario" ? <Inventario sesion={sesion} branchId={branchId} /> : null}
-      {vista === "comisiones" ? <Comisiones sesion={sesion} /> : null}
+      {vista === "comisiones" ? <Comisiones sesion={sesion} branchId={branchId} /> : null}
       {vista === "comunicacion" ? <Comunicacion sesion={sesion} /> : null}
       {vista === "plan" ? <Suscripcion sesion={sesion} /> : null}
       {vista === "auditoria" ? <Auditoria sesion={sesion} /> : null}

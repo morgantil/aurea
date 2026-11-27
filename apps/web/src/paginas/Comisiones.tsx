@@ -14,6 +14,7 @@ import {
   reglas,
 } from "../api-comisiones.ts";
 import { mesActual, nombreMes } from "../api-reportes.ts";
+import { servicios } from "../api-ventas.ts";
 import type { Sesion } from "../sesion.ts";
 
 /**
@@ -22,13 +23,16 @@ import type { Sesion } from "../sesion.ts";
  * El profesional ve lo devengado y lo liquidado sin planilla aparte. La liquidación es quincenal,
  * que es como se paga en la mayoría de los consultorios.
  */
-export function Comisiones({ sesion }: { sesion: Sesion }) {
+export function Comisiones({ sesion, branchId }: { sesion: Sesion; branchId: string }) {
   const [lista, setLista] = useState<Profesional[]>([]);
   const [elegido, setElegido] = useState("");
   const [reglasDel, setReglasDel] = useState<Regla[]>([]);
   const [pendientes, setPendientes] = useState<ComisionPendiente[]>([]);
   const [historial, setHistorial] = useState<Liquidacion[]>([]);
   const [porcentajeNuevo, setPorcentajeNuevo] = useState("30");
+  const [alcance, setAlcance] = useState<"all" | "service">("all");
+  const [servicioElegido, setServicioElegido] = useState("");
+  const [catalogo, setCatalogo] = useState<{ id: string; name: string }[]>([]);
   const [mes, setMes] = useState(mesActual());
   const [quincena, setQuincena] = useState<1 | 2>(1);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +50,17 @@ export function Comisiones({ sesion }: { sesion: Sesion }) {
         setError(fallo instanceof Error ? fallo.message : "No pudimos leer los profesionales.");
       });
   }, [sesion]);
+
+  useEffect(() => {
+    if (!branchId) return;
+    servicios(sesion, branchId)
+      .then((datos) => {
+        setCatalogo(datos.services);
+        const primero = datos.services[0];
+        if (primero) setServicioElegido((valor) => valor || primero.id);
+      })
+      .catch(() => setCatalogo([]));
+  }, [sesion, branchId]);
 
   useEffect(() => {
     if (!elegido) return;
@@ -79,8 +94,18 @@ export function Comisiones({ sesion }: { sesion: Sesion }) {
     setAviso(null);
     try {
       const puntos = Math.round(Number(porcentajeNuevo) * 100);
-      await crearRegla(sesion, { professionalId: elegido, kind: "percent", value: puntos });
-      setAviso(`Regla del ${porcentajeNuevo} % agregada.`);
+      await crearRegla(sesion, {
+        professionalId: elegido,
+        kind: "percent",
+        value: puntos,
+        ...(alcance === "service" ? { serviceId: servicioElegido } : {}),
+      });
+      const nombreServicio = catalogo.find((item) => item.id === servicioElegido)?.name;
+      setAviso(
+        alcance === "service"
+          ? `Regla del ${porcentajeNuevo} % para ${nombreServicio ?? "el tratamiento"} agregada.`
+          : `Regla del ${porcentajeNuevo} % agregada.`,
+      );
       setRefresco((valor) => valor + 1);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos crear la regla.");
@@ -189,8 +214,37 @@ export function Comisiones({ sesion }: { sesion: Sesion }) {
                   onChange={(evento) => setPorcentajeNuevo(evento.target.value)}
                 />
               </div>
+              <div className="campo campo-inline">
+                <label htmlFor="alcance-regla">Alcance</label>
+                <select
+                  id="alcance-regla"
+                  value={alcance}
+                  onChange={(evento) =>
+                    setAlcance(evento.target.value === "service" ? "service" : "all")
+                  }
+                >
+                  <option value="all">Todos los servicios</option>
+                  <option value="service">Un tratamiento</option>
+                </select>
+              </div>
+              {alcance === "service" ? (
+                <div className="campo campo-inline" style={{ flex: "1 1 12rem" }}>
+                  <label htmlFor="servicio-regla">Tratamiento</label>
+                  <select
+                    id="servicio-regla"
+                    value={servicioElegido}
+                    onChange={(evento) => setServicioElegido(evento.target.value)}
+                  >
+                    {catalogo.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
               <button type="button" className="secundario" onClick={() => void agregarRegla()}>
-                Agregar regla general
+                {alcance === "service" ? "Agregar regla del tratamiento" : "Agregar regla general"}
               </button>
             </div>
           </section>

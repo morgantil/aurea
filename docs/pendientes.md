@@ -134,6 +134,14 @@ Las reglas por servicio existen en la API (serviceId), pero la pantalla solo cre
 
 ---
 
+**2026-11-27 · \pnpm verify\ falló una vez sin poder identificar la prueba**
+Las 458 pruebas pasaron en la misma corrida y las seis puertas dieron verde por separado. Al
+repetir \erify\ terminó en verde. Hay que averiguar si es una prueba con estado compartido o
+contención de base; mientras tanto, una falla de verify no se puede tomar como definitiva sin
+mirar cuál paso falló.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**

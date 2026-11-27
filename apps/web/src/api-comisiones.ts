@@ -47,11 +47,17 @@ export function reglas(sesion: Sesion, professionalId: string) {
 
 export function crearRegla(
   sesion: Sesion,
-  input: { professionalId: string; kind: "percent" | "fixed"; value: number },
+  input: {
+    professionalId: string;
+    kind: "percent" | "fixed";
+    value: number;
+    scope?: "all" | "service" | "category";
+    serviceId?: string;
+  },
 ) {
   return pedir<{ ruleId: string }>(sesion, "/v1/staff/rules", {
     method: "POST",
-    body: JSON.stringify({ ...input, scope: "all" }),
+    body: JSON.stringify({ ...input, scope: input.serviceId ? "service" : "all" }),
   });
 }
 
