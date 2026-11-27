@@ -218,6 +218,9 @@
   }
 
   .enlace-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
     background: transparent;
     border: 1px solid transparent;
     color: var(--texto-tenue);

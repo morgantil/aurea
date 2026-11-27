@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Sesion } from "../sesion.ts";
+import { Icono } from "./Icono.tsx";
 
 export type Vista =
   | "panel"
@@ -72,6 +73,7 @@ export function Marco({
                     onClick={() => onVista(enlace.id)}
                     aria-current={vista === enlace.id ? "page" : undefined}
                   >
+                    <Icono nombre={enlace.id} />
                     {enlace.texto}
                   </button>
                 </li>
