@@ -235,3 +235,36 @@
     opacity: 1;
   }
 }
+
+@layer pantallas {
+  .consumos {
+    display: grid;
+    gap: var(--e-3);
+  }
+
+  .consumo-fila {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--e-3);
+    font-size: var(--t-sm);
+    margin-block-end: var(--e-1);
+  }
+
+  .barra-consumo {
+    block-size: 6px;
+    border-radius: 999px;
+    background: var(--superficie-2);
+    overflow: hidden;
+  }
+
+  .barra-uso {
+    display: block;
+    block-size: 100%;
+    background: var(--marca);
+    border-radius: inherit;
+  }
+
+  .barra-uso.al-limite {
+    background: var(--peligro);
+  }
+}

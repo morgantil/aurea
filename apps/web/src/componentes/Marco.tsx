@@ -41,6 +41,7 @@ export function Marco({
     { id: "inventario", texto: "Inventario" },
     { id: "comisiones", texto: "Comisiones" },
     { id: "comunicacion", texto: "Mensajes" },
+    { id: "plan", texto: "Plan" },
     { id: "ajustes", texto: "Ajustes" },
     { id: "caja", texto: "Caja" },
   ];

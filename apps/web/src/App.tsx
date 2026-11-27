@@ -15,6 +15,7 @@ import { Pacientes } from "./paginas/Pacientes.tsx";
 import { Panel } from "./paginas/Panel.tsx";
 import { Portal } from "./paginas/Portal.tsx";
 import { Reportes } from "./paginas/Reportes.tsx";
+import { Suscripcion } from "./paginas/Suscripcion.tsx";
 import { Venta } from "./paginas/Venta.tsx";
 import { borrarSesion, guardarSesion, leerSesion, type Sesion } from "./sesion.ts";
 
@@ -95,6 +96,7 @@ export function App() {
       {vista === "inventario" ? <Inventario sesion={sesion} branchId={branchId} /> : null}
       {vista === "comisiones" ? <Comisiones sesion={sesion} /> : null}
       {vista === "comunicacion" ? <Comunicacion sesion={sesion} /> : null}
+      {vista === "plan" ? <Suscripcion sesion={sesion} /> : null}
       {vista === "ajustes" ? <Ajustes sesion={sesion} branchId={branchId} /> : null}
       {vista === "caja" ? <Caja sesion={sesion} branchId={branchId} /> : null}
     </Marco>

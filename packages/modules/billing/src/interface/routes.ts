@@ -33,6 +33,28 @@ function fallo(reply: FastifyReply, error: unknown): void {
 }
 
 export async function billingRoutes(app: FastifyInstance): Promise<void> {
+  /** Catálogo de planes disponibles, para poder elegir uno. */
+  app.get("/v1/billing/plans", async (request, reply) => {
+    try {
+      const { withPlatformTx } = await import("@aurea/db");
+      const filas = await withPlatformTx(async (tx) => {
+        const { rows } = await tx.query(
+          "SELECT code, name, price_minor, currency FROM platform.plan WHERE active ORDER BY price_minor",
+        );
+        return rows;
+      });
+      reply.send({
+        plans: filas.map((fila) => ({
+          code: fila.code,
+          name: fila.name,
+          priceMinor: String(fila.price_minor),
+          currency: fila.currency,
+        })),
+      });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
   app.get("/v1/billing/subscription", async (request, reply) => {
     try {
       const suscripcion = await currentSubscription(contexto(request));
