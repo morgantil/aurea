@@ -117,6 +117,13 @@ export function Agenda({ sesion, branchId }: { sesion: Sesion; branchId: string 
         </p>
       ) : null}
 
+      <NuevoTurno
+        sesion={sesion}
+        branchId={branchId}
+        dia={dia}
+        onCreado={() => setRefresco((valor) => valor + 1)}
+      />
+
       {!cargando && turnos.length === 0 && !error ? (
         <p className="ayuda">No hay turnos para ese día.</p>
       ) : null}
