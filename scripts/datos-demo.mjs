@@ -59,15 +59,28 @@ const servicio = await json("/v1/catalog/services", {
   }),
 });
 
+// el profesional no tiene endpoint propio: se inserta con el rol de migración, que saltea RLS
 const profesional = crypto.randomUUID();
-const { withTenantTx } = await import("@aurea/db");
-await withTenantTx({ tenantId: tenant }, async (tx) => {
-  await tx.query(
+{
+  const fs = await import("node:fs");
+  const entorno = fs.readFileSync(".env", "utf8");
+  const password = entorno.match(/POSTGRES_PASSWORD=(.*)/)?.[1]?.trim();
+  const pg = await import("pg");
+  const cliente = new pg.Client({
+    host: "127.0.0.1",
+    port: 5432,
+    database: "aurea",
+    user: "aurea_migrator",
+    password,
+  });
+  await cliente.connect();
+  await cliente.query(
     `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
      VALUES ($1,$2,$3,'Dra. Sofía Ruiz') ON CONFLICT DO NOTHING`,
     [tenant, profesional, branch.id],
   );
-});
+  await cliente.end();
+}
 
 const pacientes = ["Ana Gómez", "Bruno Pérez", "Carla Ruiz", "Diego Sosa"];
 const hoy = new Date().toISOString().slice(0, 10);
@@ -132,17 +145,25 @@ if (primero) {
   await json("/v1/finance/payments", {
     method: "POST",
     headers: auth,
-    body: JSON.stringify({ patientId: primero.id, branchId: branch.id, method: "cash", amount: "450.00" }),
+    body: JSON.stringify({
+      patientId: primero.id,
+      branchId: branch.id,
+      method: "cash",
+      amount: "450.00",
+    }),
   });
   await json("/v1/finance/payments", {
     method: "POST",
     headers: auth,
-    body: JSON.stringify({ patientId: primero.id, branchId: branch.id, method: "card", amount: "300.00" }),
+    body: JSON.stringify({
+      patientId: primero.id,
+      branchId: branch.id,
+      method: "card",
+      amount: "300.00",
+    }),
   });
 }
 
 console.log(JSON.stringify({ sucursal: branch.name, turnos: creados, caja: Boolean(cajaId) }));
 
-const { closePools } = await import("@aurea/db");
-await closePools();
 process.exit(0);

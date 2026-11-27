@@ -2,13 +2,19 @@ import { useEffect, useState } from "react";
 import { agenda, cambiarEstadoTurno, hora, hoy, type Turno } from "../api.ts";
 import type { Sesion } from "../sesion.ts";
 
+/** Estados con su nombre en castellano: el valor técnico no se muestra al usuario. */
 const ESTADOS: { valor: string; texto: string }[] = [
-  { valor: "confirmed", texto: "Confirmar" },
+  { valor: "scheduled", texto: "Agendado" },
+  { valor: "confirmed", texto: "Confirmado" },
   { valor: "in_room", texto: "En sala" },
   { valor: "attended", texto: "Atendido" },
   { valor: "no_show", texto: "No vino" },
-  { valor: "cancelled", texto: "Cancelar" },
+  { valor: "cancelled", texto: "Cancelado" },
 ];
+
+function textoEstado(valor: string): string {
+  return ESTADOS.find((estado) => estado.valor === valor)?.texto ?? valor;
+}
 
 /**
  * Agenda del día.
@@ -128,7 +134,7 @@ export function Agenda({ sesion, branchId }: { sesion: Sesion; branchId: string 
                 <th scope="col">Tratamiento</th>
                 <th scope="col">Profesional</th>
                 <th scope="col">Estado</th>
-                <th scope="col">Acciones</th>
+                <th scope="col">Estado del turno</th>
               </tr>
             </thead>
             <tbody>
@@ -141,22 +147,23 @@ export function Agenda({ sesion, branchId }: { sesion: Sesion; branchId: string 
                   <td>{turno.service_name}</td>
                   <td>{turno.professional_name}</td>
                   <td>
-                    <span className={`etiqueta estado-${turno.status}`}>{turno.status}</span>
+                    <span className={`etiqueta estado-${turno.status}`}>
+                      {textoEstado(turno.status)}
+                    </span>
                   </td>
                   <td>
-                    <div className="acciones">
-                      {ESTADOS.filter((estado) => estado.valor !== turno.status).map((estado) => (
-                        <button
-                          key={estado.valor}
-                          type="button"
-                          className="chico secundario"
-                          disabled={ocupado === turno.id}
-                          onClick={() => void cambiar(turno.id, estado.valor)}
-                        >
+                    <select
+                      aria-label={`Cambiar estado del turno de ${turno.patient_name}`}
+                      value={turno.status}
+                      disabled={ocupado === turno.id}
+                      onChange={(evento) => void cambiar(turno.id, evento.target.value)}
+                    >
+                      {ESTADOS.map((estado) => (
+                        <option key={estado.valor} value={estado.valor}>
                           {estado.texto}
-                        </button>
+                        </option>
                       ))}
-                    </div>
+                    </select>
                   </td>
                 </tr>
               ))}
