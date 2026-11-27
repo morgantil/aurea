@@ -153,9 +153,10 @@ export async function receivablesAging(context: FinanceContext, today?: string) 
 
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT s.patient_id, s.converted_at, s.total_minor,
+      `SELECT s.patient_id, p.full_name AS patient_name, s.converted_at, s.total_minor,
               COALESCE((SELECT sum(a.amount_minor) FROM finance.payment_allocation a WHERE a.sale_id = s.id), 0) AS paid
          FROM sales.sale s
+         JOIN crm.patient p ON p.tenant_id = s.tenant_id AND p.id = s.patient_id
         WHERE s.status = 'open'`,
     );
 
@@ -163,6 +164,7 @@ export async function receivablesAging(context: FinanceContext, today?: string) 
       string,
       { patientId: string; convertedAt: string; outstandingMinor: bigint }[]
     >();
+    const nombres = new Map<string, string>();
     for (const row of rows) {
       const pendiente = BigInt(row.total_minor) - BigInt(row.paid);
       if (pendiente <= 0n) continue;
@@ -173,12 +175,14 @@ export async function receivablesAging(context: FinanceContext, today?: string) 
         outstandingMinor: pendiente,
       });
       porCliente.set(row.patient_id, lista);
+      nombres.set(row.patient_id, row.patient_name as string);
     }
 
     const clientes = [...porCliente.entries()].map(([patientId, ventas]) => {
       const resumen = agingReport(ventas, fecha);
       return {
         patientId,
+        patientName: nombres.get(patientId) ?? "",
         current: resumen.current.toString(),
         d0_30: resumen.d0_30.toString(),
         d31_60: resumen.d31_60.toString(),
