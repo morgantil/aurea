@@ -165,7 +165,8 @@
     margin-inline: auto;
     display: flex;
     align-items: center;
-    gap: var(--e-4);
+    flex-wrap: wrap;
+    gap: var(--e-3);
     padding: var(--e-3) var(--e-5);
   }
 
@@ -179,6 +180,7 @@
 
   .site-nav {
     margin-inline-start: auto;
+    min-inline-size: 0;
   }
 
   .site-menu {
@@ -188,6 +190,23 @@
     list-style: none;
     margin: 0;
     padding: 0;
+    /* con muchas secciones el menú se desplaza solo: la página no debe desbordar */
+    max-inline-size: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .site-menu::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* angosto: la navegación pasa a una fila propia, debajo del logotipo */
+  @media (max-width: 52rem) {
+    .site-nav {
+      order: 3;
+      inline-size: 100%;
+      margin-inline-start: 0;
+    }
   }
 
   .enlace-nav {
