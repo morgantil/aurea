@@ -19,11 +19,43 @@ export type Vista =
   | "ajustes"
   | "caja";
 
+const ETIQUETAS: Record<Vista, string> = {
+  panel: "Panel",
+  agenda: "Agenda",
+  pacientes: "Pacientes",
+  venta: "Venta",
+  cobros: "Cobros",
+  fichas: "Fichas",
+  reportes: "Reportes",
+  inventario: "Inventario",
+  comisiones: "Comisiones",
+  comunicacion: "Mensajes",
+  plan: "Plan",
+  auditoria: "Auditoría",
+  copiloto: "Copiloto",
+  ajustes: "Ajustes",
+  caja: "Caja",
+};
+
+/** Lo que se usa todo el día va siempre visible; el resto, agrupado. */
+const PRINCIPALES: Vista[] = ["panel", "agenda", "pacientes", "venta", "cobros", "fichas"];
+const SECUNDARIAS: Vista[] = [
+  "reportes",
+  "inventario",
+  "comisiones",
+  "comunicacion",
+  "plan",
+  "auditoria",
+  "copiloto",
+  "ajustes",
+  "caja",
+];
+
 /**
  * Marco de la aplicación: cabecera, navegación y botón de salir.
  *
- * La navegación es la misma lista semántica en todos los anchos y marca la vista actual con
- * `aria-current="page"`. En pantallas chicas se envuelve debajo del logotipo.
+ * Con quince secciones una sola fila no alcanza: seis quedaban fuera de vista. Las de uso diario
+ * están siempre visibles y el resto se agrupa en «Más», sin JavaScript.
  */
 export function Marco({
   sesion,
@@ -38,23 +70,7 @@ export function Marco({
   onSalir: () => void;
   children: ReactNode;
 }) {
-  const enlaces: { id: Vista; texto: string }[] = [
-    { id: "panel", texto: "Panel" },
-    { id: "agenda", texto: "Agenda" },
-    { id: "pacientes", texto: "Pacientes" },
-    { id: "venta", texto: "Venta" },
-    { id: "cobros", texto: "Cobros" },
-    { id: "fichas", texto: "Fichas" },
-    { id: "reportes", texto: "Reportes" },
-    { id: "inventario", texto: "Inventario" },
-    { id: "comisiones", texto: "Comisiones" },
-    { id: "comunicacion", texto: "Mensajes" },
-    { id: "plan", texto: "Plan" },
-    { id: "auditoria", texto: "Auditoría" },
-    { id: "copiloto", texto: "Copiloto" },
-    { id: "ajustes", texto: "Ajustes" },
-    { id: "caja", texto: "Caja" },
-  ];
+  const enSecundarias = SECUNDARIAS.includes(vista);
 
   return (
     <>
@@ -65,19 +81,46 @@ export function Marco({
           </a>
           <nav className="site-nav" aria-label="Principal">
             <ul className="site-menu">
-              {enlaces.map((enlace) => (
-                <li key={enlace.id}>
+              {PRINCIPALES.map((id) => (
+                <li key={id}>
                   <button
                     type="button"
                     className="enlace-nav"
-                    onClick={() => onVista(enlace.id)}
-                    aria-current={vista === enlace.id ? "page" : undefined}
+                    onClick={() => onVista(id)}
+                    aria-current={vista === id ? "page" : undefined}
                   >
-                    <Icono nombre={enlace.id} />
-                    {enlace.texto}
+                    <Icono nombre={id} />
+                    {ETIQUETAS[id]}
                   </button>
                 </li>
               ))}
+              <li>
+                <details className="mas">
+                  <summary className={`enlace-nav ${enSecundarias ? "activo" : ""}`}>
+                    <Icono nombre="ajustes" />
+                    {enSecundarias ? ETIQUETAS[vista] : "Más"}
+                  </summary>
+                  <ul className="menu-mas">
+                    {SECUNDARIAS.map((id) => (
+                      <li key={id}>
+                        <button
+                          type="button"
+                          className="enlace-nav"
+                          onClick={(evento) => {
+                            onVista(id);
+                            const detalle = evento.currentTarget.closest("details");
+                            detalle?.removeAttribute("open");
+                          }}
+                          aria-current={vista === id ? "page" : undefined}
+                        >
+                          <Icono nombre={id} />
+                          {ETIQUETAS[id]}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </li>
             </ul>
           </nav>
           <button type="button" className="secundario" onClick={onSalir}>

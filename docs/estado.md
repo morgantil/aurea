@@ -103,6 +103,9 @@ Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/
 
 El portal vive fuera de la navegación interna: se abre con un enlace (`/?portal=<token>`).
 
+Navegación: seis secciones de uso diario y el resto agrupado en «Más» (con quince, seis quedaban
+fuera de vista). Íconos propios en SVG, sin dependencias.
+
 Diseño: tokens en `apps/web/src/estilos.css` (capas `tokens`, `base`, `componentes`), modo oscuro por
 `prefers-color-scheme`, tabla que se convierte en tarjetas por consulta de contenedor.
 

@@ -189,7 +189,7 @@
   .site-menu {
     display: flex;
     align-items: center;
-    gap: var(--e-1);
+    gap: 0;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -201,6 +201,45 @@
 
   .site-menu::-webkit-scrollbar {
     display: none;
+  }
+
+  /* menú «Más»: agrupa las secciones secundarias sin JavaScript */
+  .mas {
+    position: relative;
+  }
+
+  .mas > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .mas > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .mas > summary.activo {
+    background: var(--marca);
+    color: var(--texto-inverso);
+  }
+
+  .menu-mas {
+    position: absolute;
+    inset-block-start: calc(100% + 0.35rem);
+    inset-inline-end: 0;
+    z-index: 20;
+    min-inline-size: 13rem;
+    margin: 0;
+    padding: var(--e-1);
+    list-style: none;
+    background: var(--superficie);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    box-shadow: var(--sombra-2);
+  }
+
+  .menu-mas .enlace-nav {
+    inline-size: 100%;
+    justify-content: flex-start;
   }
 
   /* angosto: la navegación pasa a una fila propia, debajo del logotipo */
@@ -220,15 +259,16 @@
   .enlace-nav {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
     background: transparent;
     border: 1px solid transparent;
     color: var(--texto-tenue);
     font: inherit;
-    font-size: var(--t-sm);
+    font-size: 0.8125rem;
     font-weight: 500;
     min-block-size: 40px;
-    padding-inline: var(--e-3);
+    padding-inline: 0.5rem;
+    white-space: nowrap;
     border-radius: var(--radio-sm);
     cursor: pointer;
     box-shadow: none;
