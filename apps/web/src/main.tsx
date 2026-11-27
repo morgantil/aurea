@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App.tsx";
+import { Raiz } from "./App.tsx";
 import "./estilos.css";
 import "./estilos-pantallas.css";
 
@@ -8,7 +8,7 @@ const raiz = document.getElementById("raiz");
 if (raiz) {
   createRoot(raiz).render(
     <StrictMode>
-      <App />
+      <Raiz />
     </StrictMode>,
   );
 }

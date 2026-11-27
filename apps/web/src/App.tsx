@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Branch, sucursales } from "./api.ts";
+import { guardarToken, leerToken } from "./api-portal.ts";
 import { Marco, type Vista } from "./componentes/Marco.tsx";
 import { Agenda } from "./paginas/Agenda.tsx";
 import { Ajustes } from "./paginas/Ajustes.tsx";
@@ -9,6 +10,7 @@ import { Fichas } from "./paginas/Fichas.tsx";
 import { Login } from "./paginas/Login.tsx";
 import { Pacientes } from "./paginas/Pacientes.tsx";
 import { Panel } from "./paginas/Panel.tsx";
+import { Portal } from "./paginas/Portal.tsx";
 import { Reportes } from "./paginas/Reportes.tsx";
 import { Venta } from "./paginas/Venta.tsx";
 import { borrarSesion, guardarSesion, leerSesion, type Sesion } from "./sesion.ts";
@@ -85,4 +87,19 @@ export function App() {
       {vista === "caja" ? <Caja sesion={sesion} branchId={branchId} /> : null}
     </Marco>
   );
+}
+
+/**
+ * Raíz de la aplicación.
+ *
+ * Decide entre el portal público y la aplicación interna **antes** de montar cualquiera de las dos:
+ * así cada componente mantiene sus hooks en orden propio.
+ */
+export function Raiz() {
+  const parametro = new URLSearchParams(window.location.search).get("portal");
+  if (parametro) guardarToken(parametro);
+  const token = parametro ?? leerToken();
+
+  if (token) return <Portal token={token} />;
+  return <App />;
 }

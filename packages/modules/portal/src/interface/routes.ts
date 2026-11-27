@@ -18,6 +18,7 @@ import {
   profile,
   revokeToken,
 } from "../application/portal.ts";
+import { setup } from "../application/setup.ts";
 
 function fallo(reply: FastifyReply, error: unknown): void {
   const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
@@ -71,6 +72,15 @@ export async function portalRoutes(app: FastifyInstance): Promise<void> {
       }
       const { id } = request.params as { id: string };
       reply.send(await revokeToken({ tenantId: tenantId as never }, id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Todo lo necesario para reservar, en una sola llamada. */
+  app.get("/v1/portal/setup", async (request, reply) => {
+    try {
+      reply.send(await setup(await sesion(request)));
     } catch (error) {
       fallo(reply, error);
     }

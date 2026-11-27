@@ -461,6 +461,10 @@
     flex-wrap: wrap;
   }
 
+  .portal {
+    max-inline-size: 34rem;
+  }
+
   .pie {
     max-inline-size: 62rem;
     margin: 0 auto var(--e-6);

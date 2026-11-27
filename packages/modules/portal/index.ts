@@ -13,6 +13,7 @@ export {
   profile,
   revokeToken,
 } from "./src/application/portal.ts";
+export { setup } from "./src/application/setup.ts";
 export {
   assertActiveLimit,
   assertBookable,

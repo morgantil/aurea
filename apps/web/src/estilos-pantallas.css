@@ -231,7 +231,7 @@
   /* un día sin ventas no dibuja barra: solo una marca en la línea de base */
   .barra-dia.vacia {
     background: var(--borde);
-    block-size: 2px !important;
+    block-size: 2px;
     opacity: 1;
   }
 }
