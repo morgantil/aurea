@@ -14,6 +14,7 @@ export {
   toggleModule,
 } from "./src/application/modules.ts";
 export { authenticateOperator, hashToken, type Operador } from "./src/application/operator-auth.ts";
+export { asignarPlan, listarPlanes, type PlanPlataforma } from "./src/application/plans.ts";
 export {
   type ProvisionTenantInput,
   type ProvisionTenantResult,

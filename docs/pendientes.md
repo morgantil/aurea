@@ -208,6 +208,17 @@ pagos. Un centro que no pagó sigue sumando.
 
 ---
 
+**2026-11-28 · La consola no permite asignar plan desde la pantalla**
+La API ya expone GET /v1/platform/plans y POST /v1/platform/tenants/:id/plan, y el cliente web
+tiene las funciones, pero el detalle del centro todavía no muestra el selector: el parche de la
+interfaz no se aplicó. Por eso la facturación mensual sigue en cero.
+
+**2026-11-28 · No hay pantalla de planes**
+El catálogo se puede leer por API (3 planes con 5 límites cada uno) pero no crear ni desactivar
+desde la consola, que es lo que pide HU-005.5.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**

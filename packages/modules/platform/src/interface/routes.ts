@@ -10,6 +10,7 @@ import { DomainError, toProblem } from "@aurea/kernel";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { enabledModules, setFlag, toggleModule } from "../application/modules.ts";
 import { authenticateOperator, type Operador } from "../application/operator-auth.ts";
+import { asignarPlan, listarPlanes } from "../application/plans.ts";
 import { provisionTenantComplete } from "../application/provision-complete.ts";
 import { changeTenantStatus, resolveTenantByHost } from "../application/resolve-tenant.ts";
 import { resumenNegocio } from "../application/summary.ts";
@@ -65,6 +66,29 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
         status: result.status,
         admin: result.admin,
       });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Catálogo completo de planes, con precio y cuántos centros usa cada uno. */
+  app.get("/v1/platform/plans", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      reply.send(await listarPlanes());
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Asigna un plan a un centro. */
+  app.post("/v1/platform/tenants/:id/plan", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      const { id } = request.params as { id: string };
+      const body = request.body as { planId?: string };
+      if (!body?.planId) throw new DomainError("VALIDATION_FAILED", "planId es obligatorio");
+      reply.send(await asignarPlan(id, body.planId));
     } catch (error) {
       fail(reply, error);
     }
