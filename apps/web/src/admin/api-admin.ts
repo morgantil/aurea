@@ -14,6 +14,14 @@ export interface Centro {
   created_at: string | null;
 }
 
+export interface DetalleCentro {
+  id: string;
+  name: string;
+  status: string;
+  host: string | null;
+  plan_id: string | null;
+}
+
 export interface ResumenCentro {
   tenants: number;
   activos: number;
@@ -99,12 +107,31 @@ export function altaCentro(
   });
 }
 
+export async function detalleCentro(token: string, id: string): Promise<DetalleCentro> {
+  // la API envuelve el detalle: `{ tenant, modules }`
+  const datos = await pedir<{ tenant: DetalleCentro }>(token, `/v1/platform/tenants/${id}`);
+  return datos.tenant;
+}
+
+export function cambiarEstado(
+  token: string,
+  id: string,
+  status: "active" | "suspended",
+  reason: string,
+): Promise<{ id: string; status: string }> {
+  return pedir<{ id: string; status: string }>(token, `/v1/platform/tenants/${id}/status`, {
+    method: "POST",
+    body: JSON.stringify({ status, ...(reason ? { reason } : {}) }),
+  });
+}
+
 export function textoEstado(status: string): string {
   const mapa: Record<string, string> = {
     active: "Activo",
     suspended: "Suspendido",
     trial: "En prueba",
     cancelled: "Cancelado",
+    failed: "Falló",
     provisioning: "Creando",
   };
   return mapa[status] ?? status;

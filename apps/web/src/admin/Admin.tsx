@@ -9,6 +9,7 @@ import {
   olvidarToken,
   textoEstado,
 } from "./api-admin.ts";
+import { DetalleCentro } from "./DetalleCentro.tsx";
 
 /**
  * Consola de AUREA (superadmin).
@@ -23,6 +24,7 @@ export function Admin() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [altaAbierta, setAltaAbierta] = useState(false);
+  const [elegido, setElegido] = useState<Centro | null>(null);
 
   const cargar = useCallback(async (clave: string) => {
     setCargando(true);
@@ -127,6 +129,7 @@ export function Admin() {
                   <th scope="col">Dirección</th>
                   <th scope="col">Alta</th>
                   <th scope="col">Estado</th>
+                  <th scope="col">Ver</th>
                 </tr>
               </thead>
               <tbody>
@@ -140,11 +143,24 @@ export function Admin() {
                         : "sin dato"}
                     </td>
                     <td data-etiqueta="Estado">{textoEstado(centro.status)}</td>
+                    <td data-etiqueta="Ver">
+                      <button
+                        type="button"
+                        className="chico secundario"
+                        onClick={() => setElegido(centro)}
+                      >
+                        Abrir
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </section>
+        ) : null}
+
+        {elegido ? (
+          <DetalleCentro token={token} centro={elegido} onCambio={() => void cargar(token)} />
         ) : null}
 
         <section className="tarjeta" aria-labelledby="alta-centro">

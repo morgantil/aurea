@@ -1,0 +1,157 @@
+import { useEffect, useState } from "react";
+import {
+  type Centro,
+  cambiarEstado,
+  type DetalleCentro as Detalle,
+  detalleCentro,
+  textoEstado,
+} from "./api-admin.ts";
+
+/**
+ * Detalle de un centro con la acción de suspender o reactivar.
+ *
+ * Suspender pide motivo porque es una decisión con consecuencias: deja al cliente sin sistema. El
+ * motivo se guarda en la auditoría del negocio, no solo en la cabeza de quien apretó el botón.
+ *
+ * El operador ve **solo metadatos**: nunca pacientes, turnos ni fichas.
+ */
+export function DetalleCentro({
+  token,
+  centro,
+  onCambio,
+}: {
+  token: string;
+  centro: Centro;
+  onCambio: () => void;
+}) {
+  const [detalle, setDetalle] = useState<Detalle | null>(null);
+  // el estado manda localmente: la recarga del padre no debe revertir lo que la API confirmó
+  const [estado, setEstado] = useState(centro.status);
+  const [motivo, setMotivo] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  useEffect(() => {
+    let cancelado = false;
+    setDetalle(null);
+    setMotivo("");
+    setError(null);
+    setAviso(null);
+    detalleCentro(token, centro.id)
+      .then((datos) => {
+        if (!cancelado) {
+          setDetalle(datos);
+          setEstado(datos.status);
+        }
+      })
+      .catch((fallo: unknown) => {
+        if (!cancelado)
+          setError(fallo instanceof Error ? fallo.message : "No pudimos leer el centro.");
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [token, centro.id]);
+
+  const actual = estado;
+  const suspendido = actual === "suspended";
+
+  async function cambiar(siguiente: "active" | "suspended") {
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      await cambiarEstado(token, centro.id, siguiente, motivo.trim());
+      // manda lo que la API confirmó; la recarga del padre no debe pisarlo
+      setEstado(siguiente);
+      setAviso(
+        siguiente === "suspended"
+          ? "Centro suspendido. Sus usuarios ya no pueden entrar."
+          : "Centro reactivado. Sus usuarios pueden volver a entrar.",
+      );
+      setMotivo("");
+      onCambio();
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos cambiar el estado.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <section className="tarjeta" aria-labelledby="detalle-centro">
+      <h2 id="detalle-centro" className="titulo-seccion">
+        {centro.name}
+      </h2>
+
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {aviso ? (
+        <p className="exito" role="status">
+          {aviso}
+        </p>
+      ) : null}
+
+      <dl className="datos">
+        <div>
+          <dt>Dirección</dt>
+          <dd>{detalle?.host ?? centro.host ?? "sin dirección"}</dd>
+        </div>
+        <div>
+          <dt>Estado</dt>
+          <dd>{textoEstado(actual)}</dd>
+        </div>
+        <div>
+          <dt>Plan</dt>
+          <dd>{detalle?.plan_id ?? "sin plan asignado"}</dd>
+        </div>
+      </dl>
+
+      <div className="campo">
+        <label htmlFor="motivo-suspension">Motivo</label>
+        <input
+          id="motivo-suspension"
+          type="text"
+          value={motivo}
+          onChange={(evento) => setMotivo(evento.target.value)}
+          placeholder="dejó de pagar la cuota de noviembre"
+          aria-describedby="motivo-suspension-ayuda"
+        />
+        <p id="motivo-suspension-ayuda" className="ayuda">
+          Obligatorio para suspender. Queda registrado junto al cambio de estado.
+        </p>
+      </div>
+
+      <div className="accesos">
+        {suspendido ? (
+          <button type="button" onClick={() => void cambiar("active")} disabled={ocupado}>
+            Reactivar centro
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void cambiar("suspended")}
+            disabled={ocupado || !motivo.trim()}
+          >
+            Suspender centro
+          </button>
+        )}
+      </div>
+
+      {suspendido ? (
+        <p className="ayuda">
+          Suspendido: los datos siguen completos y no se borra nada. Al reactivar, el cliente entra
+          como antes.
+        </p>
+      ) : (
+        <p className="ayuda">
+          Suspender no borra datos: el cliente deja de poder entrar hasta que se reactive.
+        </p>
+      )}
+    </section>
+  );
+}

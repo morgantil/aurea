@@ -88,7 +88,7 @@ aparecen, se sepa que fueron una elección y no un olvido.
 ## Consola de AUREA (superadmin)
 
 Vive en `/admin`, separada de la aplicación del cliente, con su propio token. Hoy permite ingresar,
-ver los centros con su dirección, estado y fecha de alta, y crear un centro nuevo.
+ver los centros con su dirección, estado y fecha de alta, crear un centro completo (negocio, sucursal y administrador con clave temporal) y abrir su detalle para suspenderlo o reactivarlo con motivo.
 
 El token es por superadmin y se guarda como `sha256`; el secreto global de desarrollo se retiró.
 
