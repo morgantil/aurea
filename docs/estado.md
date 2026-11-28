@@ -85,6 +85,13 @@ aparecen, se sepa que fueron una elección y no un olvido.
 | Trabajo directo sobre `main`                               | se saltea la regla 1 de `AGENTS.md` por pedido explícito (velocidad); queda anotado en `pendientes.md`     | antes de sumar colaboradores            |
 | Interfaz muy por detrás del backend                        | solo hay login y panel: los módulos de negocio no tienen pantalla todavía                                  | antes de la primera demo a un cliente   |
 
+## Consola de AUREA (superadmin)
+
+Vive en `/admin`, separada de la aplicación del cliente, con su propio token. Hoy permite ingresar,
+ver los centros con su dirección, estado y fecha de alta, y crear un centro nuevo.
+
+El token es por superadmin y se guarda como `sha256`; el secreto global de desarrollo se retiró.
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

@@ -1,0 +1,286 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  altaCentro,
+  type Centro,
+  centros,
+  ErrorAdmin,
+  guardarToken,
+  leerToken,
+  olvidarToken,
+  textoEstado,
+} from "./api-admin.ts";
+
+/**
+ * Consola de AUREA (superadmin).
+ *
+ * Es la herramienta de quien vende el sistema, no la del centro de estética. Vive en `/admin` con su
+ * propio token y **no** muestra datos clínicos: solo metadatos de cada negocio.
+ */
+export function Admin() {
+  const [token, setToken] = useState<string | null>(() => leerToken());
+  const [lista, setLista] = useState<Centro[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [altaAbierta, setAltaAbierta] = useState(false);
+
+  const cargar = useCallback(async (clave: string) => {
+    setCargando(true);
+    setError(null);
+    try {
+      setLista(await centros(clave));
+    } catch (fallo) {
+      if (fallo instanceof ErrorAdmin && fallo.status === 401) {
+        olvidarToken();
+        setToken(null);
+        setError("Ese token no sirve. Volvé a ingresar.");
+      } else {
+        setError(fallo instanceof Error ? fallo.message : "No pudimos leer los centros.");
+      }
+    } finally {
+      setCargando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (token) void cargar(token);
+  }, [token, cargar]);
+
+  function ingresar(clave: string) {
+    guardarToken(clave);
+    setToken(clave);
+  }
+
+  function salir() {
+    olvidarToken();
+    setToken(null);
+    setLista([]);
+  }
+
+  if (!token) return <Ingreso onIngresar={ingresar} />;
+
+  const activos = lista.filter((centro) => centro.status === "active").length;
+
+  return (
+    <div className="admin">
+      <header className="admin-cabecera">
+        <p className="admin-marca">AUREA · consola</p>
+        <button type="button" className="secundario chico" onClick={salir}>
+          Salir
+        </button>
+      </header>
+
+      <main className="admin-cuerpo">
+        <h1>Centros</h1>
+
+        {error ? (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {aviso ? (
+          <p className="exito" role="status">
+            {aviso}
+          </p>
+        ) : null}
+
+        <div className="kpis">
+          <div className="kpi">
+            <p className="kpi-etiqueta">Centros</p>
+            <p className="kpi-valor">{lista.length}</p>
+            <p className="kpi-detalle">negocios dados de alta</p>
+          </div>
+          <div className="kpi">
+            <p className="kpi-etiqueta">Activos</p>
+            <p className="kpi-valor">{activos}</p>
+            <p className="kpi-detalle">pueden usar el sistema</p>
+          </div>
+          <div className="kpi">
+            <p className="kpi-etiqueta">Suspendidos</p>
+            <p className="kpi-valor">{lista.length - activos}</p>
+            <p className="kpi-detalle">sin acceso hasta regularizar</p>
+          </div>
+        </div>
+
+        {cargando ? <p className="ayuda">Cargando centros…</p> : null}
+
+        {!cargando && lista.length === 0 ? (
+          <div className="vacio">
+            <p className="titulo-vacio">Todavía no hay centros</p>
+            <p className="ayuda">El primero que des de alta va a poder ingresar con su correo.</p>
+          </div>
+        ) : null}
+
+        {lista.length > 0 ? (
+          <section className="tabla-envoltura" aria-labelledby="tabla-centros">
+            <table>
+              <caption id="tabla-centros">Centros con acceso al sistema</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Centro</th>
+                  <th scope="col">Dirección</th>
+                  <th scope="col">Alta</th>
+                  <th scope="col">Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lista.map((centro) => (
+                  <tr key={centro.id}>
+                    <th scope="row">{centro.name}</th>
+                    <td data-etiqueta="Dirección">{centro.host ?? "sin dirección"}</td>
+                    <td data-etiqueta="Alta">
+                      {centro.created_at
+                        ? new Date(centro.created_at).toLocaleDateString("es-AR")
+                        : "sin dato"}
+                    </td>
+                    <td data-etiqueta="Estado">{textoEstado(centro.status)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        ) : null}
+
+        <section className="tarjeta" aria-labelledby="alta-centro">
+          <h2 id="alta-centro" className="titulo-seccion">
+            Dar de alta un centro
+          </h2>
+          {altaAbierta ? (
+            <FormaAlta
+              token={token}
+              onCreado={(mensaje) => {
+                setAviso(mensaje);
+                setAltaAbierta(false);
+                void cargar(token);
+              }}
+              onCancelar={() => setAltaAbierta(false)}
+              onError={setError}
+            />
+          ) : (
+            <>
+              <button type="button" onClick={() => setAltaAbierta(true)}>
+                Nuevo centro
+              </button>
+              <p className="ayuda">
+                Crea el negocio, su sucursal principal y el usuario administrador de ese centro.
+              </p>
+            </>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function Ingreso({ onIngresar }: { onIngresar: (token: string) => void }) {
+  const [valor, setValor] = useState("");
+
+  return (
+    <div className="admin">
+      <main className="admin-cuerpo admin-angosto">
+        <h1>AUREA · consola</h1>
+        <p className="ayuda">Acceso de superadmin. No es el ingreso de un centro de estética.</p>
+        <form
+          onSubmit={(evento) => {
+            evento.preventDefault();
+            if (valor.trim().length >= 20) onIngresar(valor.trim());
+          }}
+        >
+          <div className="campo">
+            <label htmlFor="admin-token">Token de superadmin</label>
+            <input
+              id="admin-token"
+              type="password"
+              value={valor}
+              onChange={(evento) => setValor(evento.target.value)}
+              autoComplete="off"
+              aria-describedby="admin-token-ayuda"
+              required
+              minLength={20}
+            />
+            <p id="admin-token-ayuda" className="ayuda">
+              Lo genera el responsable del sistema con <code>tools/db/operator-add.mjs</code>.
+            </p>
+            <p className="error-msg">Ingresá el token completo, tiene al menos 20 caracteres.</p>
+          </div>
+          <button type="submit" disabled={valor.trim().length < 20}>
+            Ingresar
+          </button>
+        </form>
+      </main>
+    </div>
+  );
+}
+
+function FormaAlta({
+  token,
+  onCreado,
+  onCancelar,
+  onError,
+}: {
+  token: string;
+  onCreado: (mensaje: string) => void;
+  onCancelar: () => void;
+  onError: (mensaje: string | null) => void;
+}) {
+  const [nombre, setNombre] = useState("");
+  const [subdominio, setSubdominio] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+
+  async function enviar(evento: React.FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    setOcupado(true);
+    onError(null);
+    try {
+      const datos = await altaCentro(token, { name: nombre.trim(), subdomain: subdominio.trim() });
+      onCreado(
+        datos.adminEmail
+          ? `Centro creado. El administrador puede ingresar con ${datos.adminEmail}.`
+          : "Centro creado.",
+      );
+    } catch (fallo) {
+      onError(fallo instanceof Error ? fallo.message : "No pudimos crear el centro.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <form onSubmit={enviar}>
+      <div className="campo">
+        <label htmlFor="centro-nombre">Nombre del centro</label>
+        <input
+          id="centro-nombre"
+          value={nombre}
+          onChange={(evento) => setNombre(evento.target.value)}
+          placeholder="Estética Pepito"
+          required
+        />
+      </div>
+      <div className="campo">
+        <label htmlFor="centro-subdominio">Dirección</label>
+        <input
+          id="centro-subdominio"
+          value={subdominio}
+          onChange={(evento) => setSubdominio(evento.target.value.toLowerCase())}
+          placeholder="estetica-pepito"
+          pattern="[a-z0-9-]{3,40}"
+          aria-describedby="centro-subdominio-ayuda"
+          required
+        />
+        <p id="centro-subdominio-ayuda" className="ayuda">
+          Minúsculas, números y guiones. Es la dirección con la que entra el centro.
+        </p>
+        <p className="error-msg">Usá entre 3 y 40 caracteres: minúsculas, números o guiones.</p>
+      </div>
+      <div className="accesos">
+        <button type="submit" disabled={ocupado || !nombre.trim() || subdominio.trim().length < 3}>
+          {ocupado ? "Creando…" : "Crear centro"}
+        </button>
+        <button type="button" className="secundario" onClick={onCancelar}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Admin } from "./admin/Admin.tsx";
 import { type Branch, sucursales } from "./api.ts";
 import { guardarToken, leerToken } from "./api-portal.ts";
 import { Marco, type Vista } from "./componentes/Marco.tsx";
@@ -156,6 +157,9 @@ export function App() {
  * así cada componente mantiene sus hooks en orden propio.
  */
 export function Raiz() {
+  // la consola del superadmin es otra herramienta: se entra por /admin, no por la app del cliente
+  if (window.location.pathname.replace(/\/+$/, "") === "/admin") return <Admin />;
+
   const parametro = new URLSearchParams(window.location.search).get("portal");
   if (parametro) guardarToken(parametro);
   const token = parametro ?? leerToken();

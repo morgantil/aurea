@@ -1,0 +1,98 @@
+/**
+ * Cliente de la Consola de AUREA (superadmin).
+ *
+ * Vive separado del cliente de la aplicación del cliente a propósito: la consola usa un token de
+ * superadmin, no una sesión de negocio, y no debe poder confundirse con ella.
+ */
+const CLAVE = "aurea.superadmin";
+
+export interface Centro {
+  id: string;
+  name: string;
+  status: string;
+  host: string | null;
+  created_at: string | null;
+}
+
+export interface ResumenCentro {
+  tenants: number;
+  activos: number;
+  suspendidos: number;
+}
+
+export function guardarToken(token: string): void {
+  sessionStorage.setItem(CLAVE, token);
+}
+
+export function leerToken(): string | null {
+  return sessionStorage.getItem(CLAVE);
+}
+
+export function olvidarToken(): void {
+  sessionStorage.removeItem(CLAVE);
+}
+
+export class ErrorAdmin extends Error {
+  readonly status: number;
+
+  constructor(mensaje: string, status: number) {
+    super(mensaje);
+    this.status = status;
+  }
+}
+
+async function pedir<T>(token: string, ruta: string, init: RequestInit = {}): Promise<T> {
+  const respuesta = await fetch(`/api${ruta}`, {
+    ...init,
+    headers: {
+      ...(init.body ? { "content-type": "application/json" } : {}),
+      authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (respuesta.status === 401) {
+    throw new ErrorAdmin("El token no es válido o el superadmin está inactivo.", 401);
+  }
+  if (!respuesta.ok) {
+    const problema = (await respuesta.json().catch(() => null)) as { detail?: string } | null;
+    throw new ErrorAdmin(
+      problema?.detail ?? "No pudimos completar la operación.",
+      respuesta.status,
+    );
+  }
+  return (await respuesta.json()) as T;
+}
+
+/** La API puede devolver un arreglo o un objeto con `tenants`: se aceptan las dos formas. */
+function aLista<T>(datos: unknown, campo: string): T[] {
+  if (Array.isArray(datos)) return datos as T[];
+  const objeto = datos as Record<string, unknown> | null;
+  const valor = objeto?.[campo];
+  return Array.isArray(valor) ? (valor as T[]) : [];
+}
+
+export async function centros(token: string): Promise<Centro[]> {
+  const datos = await pedir<unknown>(token, "/v1/platform/tenants");
+  return aLista<Centro>(datos, "tenants");
+}
+
+export async function altaCentro(
+  token: string,
+  input: { name: string; subdomain: string; planId?: string },
+): Promise<{ tenantId: string; adminEmail?: string }> {
+  return pedir<{ tenantId: string; adminEmail?: string }>(token, "/v1/platform/tenants", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function textoEstado(status: string): string {
+  const mapa: Record<string, string> = {
+    active: "Activo",
+    suspended: "Suspendido",
+    trial: "En prueba",
+    cancelled: "Cancelado",
+    provisioning: "Creando",
+  };
+  return mapa[status] ?? status;
+}

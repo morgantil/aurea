@@ -154,6 +154,17 @@ otro sin acceso a la base.
 
 ---
 
+**2026-11-28 · Las pruebas de plataforma dejan negocios creados en la base**
+Cada corrida de platform.test.ts crea un negocio y no lo borra: la consola del superadmin muestra
+en este momento **100 «Clínica Demo»**. Falta limpieza al final de la prueba o un tenant de prueba
+reutilizado.
+
+**2026-11-28 · GET /v1/platform/tenants no devuelve plan ni último acceso**
+La consola solo puede mostrar nombre, dirección, alta y estado. Para ver plan y consumo hace falta
+ampliar la consulta, y de paso paginar: hoy devuelve todos los negocios de una vez.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**

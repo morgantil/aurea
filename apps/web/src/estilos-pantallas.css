@@ -268,3 +268,39 @@
     background: var(--peligro);
   }
 }
+
+@layer pantallas {
+  .admin {
+    min-block-size: 100dvh;
+    background: var(--fondo);
+  }
+
+  .admin-cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-3);
+    padding: var(--e-3) var(--e-4);
+    border-block-end: 1px solid var(--borde);
+    background: var(--superficie);
+  }
+
+  .admin-marca {
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-size: var(--t-xs);
+    color: var(--texto-tenue);
+  }
+
+  .admin-cuerpo {
+    max-inline-size: 62rem;
+    margin-inline: auto;
+    padding: var(--e-6) var(--e-5);
+  }
+
+  .admin-angosto {
+    max-inline-size: 26rem;
+  }
+}
