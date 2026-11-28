@@ -144,6 +144,41 @@ export function asignarPlan(token: string, tenantId: string, planId: string) {
   });
 }
 
+export interface SesionSoporte {
+  sessionId: string;
+  expiresAt: string;
+  tenantId: string;
+  userId: string;
+  userEmail: string;
+}
+
+/**
+ * Abre una sesión de soporte sobre un centro.
+ *
+ * No se envía ningún identificador de usuario: el servidor resuelve al administrador del centro.
+ */
+export function abrirSoporte(
+  token: string,
+  tenantId: string,
+  reason: string,
+  minutes: number,
+): Promise<SesionSoporte> {
+  return pedir<SesionSoporte>(token, `/v1/platform/tenants/${tenantId}/support-sessions`, {
+    method: "POST",
+    body: JSON.stringify({ reason, minutes }),
+  });
+}
+
+export function cerrarSoporte(token: string, tenantId: string, sessionId: string) {
+  return pedir<{ ok: true }>(
+    token,
+    `/v1/platform/tenants/${tenantId}/support-sessions/${sessionId}`,
+    {
+      method: "DELETE",
+    },
+  );
+}
+
 export async function detalleCentro(token: string, id: string): Promise<DetalleCentro> {
   // la API envuelve el detalle: `{ tenant, modules }`
   const datos = await pedir<{ tenant: DetalleCentro }>(token, `/v1/platform/tenants/${id}`);

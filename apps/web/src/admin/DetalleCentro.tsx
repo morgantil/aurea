@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import { pesos } from "../api.ts";
 import {
+  abrirSoporte,
   asignarPlan,
   type Centro,
   cambiarEstado,
+  cerrarSoporte,
   type DetalleCentro as Detalle,
   detalleCentro,
   type PlanPlataforma,
   planes,
+  type SesionSoporte,
   textoEstado,
 } from "./api-admin.ts";
 
@@ -37,6 +40,9 @@ export function DetalleCentro({
   const [ocupado, setOcupado] = useState(false);
   const [catalogo, setCatalogo] = useState<PlanPlataforma[]>([]);
   const [planElegido, setPlanElegido] = useState("");
+  const [motivoSoporte, setMotivoSoporte] = useState("");
+  const [minutos, setMinutos] = useState(30);
+  const [sesion, setSesion] = useState<SesionSoporte | null>(null);
 
   useEffect(() => {
     let cancelado = false;
@@ -97,6 +103,38 @@ export function DetalleCentro({
       onCambio();
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos cambiar el estado.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function abrir() {
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      const datos = await abrirSoporte(token, centro.id, motivoSoporte.trim(), minutos);
+      setSesion(datos);
+      setAviso(`Sesión de soporte abierta como ${datos.userEmail}.`);
+      setMotivoSoporte("");
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos abrir la sesión de soporte.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function cerrar() {
+    if (!sesion) return;
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      await cerrarSoporte(token, centro.id, sesion.sessionId);
+      setSesion(null);
+      setAviso("Sesión de soporte cerrada.");
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos cerrar la sesión.");
     } finally {
       setOcupado(false);
     }
@@ -183,6 +221,69 @@ export function DetalleCentro({
           Asignar plan
         </button>
       </div>
+
+      <h3 className="titulo-seccion">Soporte</h3>
+      {sesion ? (
+        <>
+          <p className="ayuda">
+            Sesión abierta como <strong>{sesion.userEmail}</strong>. Vence el{" "}
+            {new Date(sesion.expiresAt).toLocaleString("es-AR", {
+              dateStyle: "short",
+              timeStyle: "short",
+            })}
+            . Todo lo que hagas queda en la auditoría del centro.
+          </p>
+          <div className="accesos">
+            <button
+              type="button"
+              className="secundario"
+              onClick={() => void cerrar()}
+              disabled={ocupado}
+            >
+              Cerrar sesión de soporte
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="campo">
+            <label htmlFor="motivo-soporte">Motivo del soporte</label>
+            <input
+              id="motivo-soporte"
+              type="text"
+              value={motivoSoporte}
+              onChange={(evento) => setMotivoSoporte(evento.target.value)}
+              placeholder="no puede cargar un turno"
+              aria-describedby="motivo-soporte-ayuda"
+            />
+            <p id="motivo-soporte-ayuda" className="ayuda">
+              Mínimo 10 letras. Queda registrado junto con la sesión.
+            </p>
+          </div>
+          <div className="campo campo-inline">
+            <label htmlFor="minutos-soporte">Duración</label>
+            <select
+              id="minutos-soporte"
+              value={minutos}
+              onChange={(evento) => setMinutos(Number(evento.target.value))}
+            >
+              <option value={15}>15 minutos</option>
+              <option value={30}>30 minutos</option>
+              <option value={60}>60 minutos</option>
+            </select>
+          </div>
+          <div className="accesos">
+            <button
+              type="button"
+              className="secundario"
+              onClick={() => void abrir()}
+              disabled={ocupado || motivoSoporte.trim().length < 10}
+            >
+              Abrir sesión de soporte
+            </button>
+          </div>
+        </>
+      )}
 
       <div className="campo">
         <label htmlFor="motivo-suspension">Motivo</label>
