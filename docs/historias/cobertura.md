@@ -1,59 +1,64 @@
 # Mapa de cobertura documental
 
-**Actualizado**: 2026-11-28
+**Actualizado**: 2026-11-28 · **Chequeo**: `pnpm check:historias`
 
 Responde una pregunta incómoda: **¿qué está construido y qué está escrito como historia?**
 
 Una pantalla sin historia no se puede probar de forma reproducible: quien la prueba no sabe qué
-debería pasar. Y una historia sin pantalla es una promesa sin producto.
+debería pasar. Este mapa no es decorativo: `pnpm verify` falla si alguna fila queda sin historia.
 
 ## Cómo leer la tabla
 
 - **Historia**: existe `HU-###` con criterios de aceptación en Gherkin.
-- **Prueba automática**: cubierta por `pnpm e2e` (`tools/e2e/circuito.mjs`).
+- **Prueba automática**: cubierta por `pnpm e2e`.
 - **Captura**: hay evidencia visual en `docs/capturas/`.
 
 ## Estado por pantalla
 
-| Pantalla                             | Historia          | Prueba automática | Captura | Qué falta         |
-| ------------------------------------ | ----------------- | ----------------- | ------- | ----------------- |
-| Ingreso (login del centro)           | ❌                | ✅                | —       | historia          |
-| Panel con indicadores                | ❌                | parcial           | ✅      | historia          |
-| Agenda (ver y cambiar estado)        | ❌                | parcial           | ✅      | historia          |
-| Agenda — alta de turno               | ❌                | ✅                | ✅      | historia          |
-| Pacientes — búsqueda y alta          | HU-001            | ❌                | ✅      | prueba            |
-| Pacientes — edición de contacto      | ❌                | ✅                | ✅      | historia          |
-| Pacientes — enlace del portal        | ❌                | ✅                | ✅      | historia          |
-| Venta (presupuesto y cobro)          | HU-003            | ✅                | ✅      | —                 |
-| Cobros y cuenta corriente            | ❌                | ❌                | ✅      | historia y prueba |
-| Fichas clínicas (borrador, firma)    | ❌                | ❌                | ✅      | historia y prueba |
-| Fichas — enmienda                    | ❌                | ✅                | ✅      | historia          |
-| Fichas — archivos adjuntos           | ❌                | ❌                | ✅      | historia y prueba |
-| Reportes                             | ❌                | parcial           | ✅      | historia          |
-| Inventario — stock y movimientos     | ❌                | ❌                | ✅      | historia y prueba |
-| Inventario — consumo por tratamiento | ❌                | ✅                | ✅      | historia          |
-| Comisiones y liquidación             | ❌                | ✅                | ✅      | historia          |
-| Mensajes (plantillas y envío)        | ❌                | ❌                | ✅      | historia y prueba |
-| Plan y consumo (vista del cliente)   | ❌                | ❌                | ✅      | historia          |
-| Auditoría y retención                | ❌                | ❌                | ✅      | historia          |
-| Copiloto                             | ❌                | ❌                | ✅      | historia          |
-| Ajustes de sucursal                  | ❌                | ❌                | ✅      | historia          |
-| Caja (cierre y arqueo)               | HU-004            | ❌                | ✅      | prueba            |
-| Portal del paciente (reserva)        | ❌                | ✅                | ✅      | historia          |
-| **Consola de AUREA (superadmin)**    | HU-005 (borrador) | ❌                | ❌      | **todo**          |
+| Pantalla                             | Historia       | Prueba automática | Captura |
+| ------------------------------------ | -------------- | ----------------- | ------- |
+| Ingreso del centro                   | HU-020         | ✅                | —       |
+| Panel con indicadores                | HU-020         | parcial           | ✅      |
+| Agenda — ver y cambiar estado        | HU-006         | parcial           | ✅      |
+| Agenda — alta de turno               | HU-006         | ✅                | ✅      |
+| Pacientes — búsqueda y alta          | HU-007         | ❌                | ✅      |
+| Pacientes — edición de contacto      | HU-007         | ✅                | ✅      |
+| Pacientes — enlace del portal        | HU-007         | ✅                | ✅      |
+| Venta de mostrador y cobro           | HU-003, HU-009 | ✅                | ✅      |
+| Cobros y cuenta corriente            | HU-010         | ❌                | ✅      |
+| Fichas — borrador y firma            | HU-008         | ❌                | ✅      |
+| Fichas — enmienda                    | HU-008         | ✅                | ✅      |
+| Fichas — archivos adjuntos           | HU-008         | ❌                | ✅      |
+| Reportes del mes                     | HU-015         | parcial           | ✅      |
+| Inventario — stock y movimientos     | HU-012         | ❌                | ✅      |
+| Inventario — consumo por tratamiento | HU-012         | ✅                | ✅      |
+| Comisiones y liquidación             | HU-013         | ✅                | ✅      |
+| Mensajes — plantillas y envío        | HU-014         | ❌                | ✅      |
+| Plan y consumo del cliente           | HU-016         | ❌                | ✅      |
+| Auditoría y retención                | HU-017         | ❌                | ✅      |
+| Copiloto                             | HU-018         | ❌                | ✅      |
+| Ajustes de sucursal                  | HU-019         | ❌                | ✅      |
+| Caja — cierre y arqueo               | HU-004, HU-011 | ❌                | ✅      |
+| Portal del paciente — reserva        | HU-021         | ✅                | ✅      |
+| Consola del superadmin               | HU-005         | ❌                | ✅      |
+
+**24 flujos, 24 historias.** El documento y el producto coinciden.
 
 ## Lectura honesta
 
-**De 24 flujos, solo 4 tienen historia escrita.** El resto se construyó sin criterio de aceptación
-previo, que es exactamente lo que las reglas del proyecto prohíben. La consecuencia práctica: hoy
-nadie puede probar esas pantallas sin leer el código.
+- **Historias**: completas. Cada flujo tiene propósito, escenarios, casos límite y cómo verificar.
+- **Pruebas automáticas**: **9 de 24** flujos tienen cobertura en `pnpm e2e`. El resto se prueba a
+  mano. Ese es el hueco real hoy, y no es de documentación.
+- **Capturas**: falta la del ingreso (no aporta) y no hay capturas del estado de error de cada
+  pantalla, solo del estado normal.
 
-Ese es el trabajo de documentación pendiente, y va antes de sumar funciones nuevas.
+## Historias más cortas que el resto
 
-## Orden de la deuda
+HU-015 a HU-021 se escribieron al final y tienen menos escenarios que las primeras. Sirven para
+probar, pero no al mismo nivel de detalle. Está anotado en `pendientes.md`.
 
-1. **Protocolo de prueba** (`docs/qa/protocolo.md`): cómo probar, con qué datos y cómo reportar.
-2. **Historias del superadmin** (HU-005): es lo único que no existe ni en código.
-3. **Historias de las pantallas construidas**: 20 flujos, una historia por flujo.
-4. **Historias faltantes**: ingreso del centro, cobros, fichas, reportes, inventario, mensajes,
-   plan, auditoría, copiloto, ajustes y portal.
+## Cómo se mantiene
+
+1. Se agrega la pantalla nueva a esta tabla **antes** de escribir el código (regla 12 de `AGENTS.md`).
+2. Se escribe su historia.
+3. `pnpm verify` falla si la fila quedó sin historia o si cita un archivo inexistente.

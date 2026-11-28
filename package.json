@@ -15,7 +15,7 @@
     "check:boundaries": "depcruise --config .dependency-cruiser.cjs packages apps",
     "check:rls": "node tools/ci/check-rls.mjs",
     "check:authz": "node tools/check-authz.mjs",
-    "verify": "pnpm lint && pnpm typecheck && pnpm check:boundaries && pnpm test && pnpm check:rls && pnpm check:authz",
+    "verify": "pnpm lint && pnpm typecheck && pnpm check:boundaries && pnpm test && pnpm check:rls && pnpm check:authz && pnpm check:historias",
     "infra:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose --env-file .env -f infra/docker-compose.yml down",
     "infra:reset": "docker compose --env-file .env -f infra/docker-compose.yml down -v",
@@ -29,7 +29,8 @@
     "db:reset": "node tools/db/migrate.mjs --fresh",
     "test:isolation": "node tools/db/isolation.mjs",
     "e2e": "node tools/e2e/circuito.mjs",
-    "datos:frescos": "node tools/db/datos-frescos.mjs"
+    "datos:frescos": "node tools/db/datos-frescos.mjs",
+    "check:historias": "node tools/ci/check-historias.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
