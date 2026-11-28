@@ -197,6 +197,17 @@ como estaban; falta que el escenario de caja quede siempre en el mismo estado.
 
 ---
 
+**2026-11-28 · El alta de un centro no permite elegir plan**
+La consola muestra «Facturación mensual» pero todos los centros quedan sin plan, así que el número
+siempre da 0. El formulario de alta no pide plan y la API lo acepta opcional. Mientras tanto la
+facturación estimada no sirve como indicador.
+
+**2026-11-28 · La facturación del resumen es estimada, no cobrada**
+Suma el precio de lista de los planes de los centros activos. No lee las facturas emitidas ni los
+pagos. Un centro que no pagó sigue sumando.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**

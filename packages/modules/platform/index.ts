@@ -25,6 +25,7 @@ export {
   type ResolvedTenant,
   resolveTenantByHost,
 } from "./src/application/resolve-tenant.ts";
+export { type ResumenNegocio, resumenNegocio } from "./src/application/summary.ts";
 export {
   acceptsRequests,
   assertCanEnable,

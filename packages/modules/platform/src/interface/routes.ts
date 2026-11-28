@@ -12,6 +12,7 @@ import { enabledModules, setFlag, toggleModule } from "../application/modules.ts
 import { authenticateOperator, type Operador } from "../application/operator-auth.ts";
 import { provisionTenantComplete } from "../application/provision-complete.ts";
 import { changeTenantStatus, resolveTenantByHost } from "../application/resolve-tenant.ts";
+import { resumenNegocio } from "../application/summary.ts";
 import type { TenantStatus } from "../domain/tenant.ts";
 
 /**
@@ -64,6 +65,16 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
         status: result.status,
         admin: result.admin,
       });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Números del negocio: centros, estados y facturación mensual estimada. */
+  app.get("/v1/platform/summary", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      reply.send(await resumenNegocio());
     } catch (error) {
       fail(reply, error);
     }

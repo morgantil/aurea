@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { pesos } from "../api.ts";
 import {
   altaCentro,
   type Centro,
@@ -7,6 +8,8 @@ import {
   guardarToken,
   leerToken,
   olvidarToken,
+  type ResumenNegocio,
+  resumenNegocio,
   textoEstado,
 } from "./api-admin.ts";
 import { DetalleCentro } from "./DetalleCentro.tsx";
@@ -20,6 +23,7 @@ import { DetalleCentro } from "./DetalleCentro.tsx";
 export function Admin() {
   const [token, setToken] = useState<string | null>(() => leerToken());
   const [lista, setLista] = useState<Centro[]>([]);
+  const [resumen, setResumen] = useState<ResumenNegocio | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -30,7 +34,9 @@ export function Admin() {
     setCargando(true);
     setError(null);
     try {
-      setLista(await centros(clave));
+      const [datos, numeros] = await Promise.all([centros(clave), resumenNegocio(clave)]);
+      setLista(datos);
+      setResumen(numeros);
     } catch (fallo) {
       if (fallo instanceof ErrorAdmin && fallo.status === 401) {
         olvidarToken();
@@ -90,22 +96,29 @@ export function Admin() {
 
         <div className="kpis">
           <div className="kpi">
+            <p className="kpi-etiqueta">Facturación mensual</p>
+            <p className="kpi-valor">{pesos(resumen?.mrrMinor ?? "0")}</p>
+            <p className="kpi-detalle">precio de lista de los centros activos</p>
+          </div>
+          <div className="kpi">
             <p className="kpi-etiqueta">Centros</p>
-            <p className="kpi-valor">{lista.length}</p>
-            <p className="kpi-detalle">negocios dados de alta</p>
+            <p className="kpi-valor">{resumen?.tenants ?? lista.length}</p>
+            <p className="kpi-detalle">{resumen?.altasDelMes ?? 0} altas este mes</p>
           </div>
           <div className="kpi">
             <p className="kpi-etiqueta">Activos</p>
-            <p className="kpi-valor">{activos}</p>
+            <p className="kpi-valor">{resumen?.activos ?? activos}</p>
             <p className="kpi-detalle">pueden usar el sistema</p>
           </div>
           <div className="kpi">
-            <p className="kpi-etiqueta">Suspendidos</p>
-            <p className="kpi-valor">{suspendidos}</p>
+            <p className="kpi-etiqueta">Sin acceso</p>
+            <p className="kpi-valor">
+              {(resumen?.suspendidos ?? suspendidos) + (resumen?.fallidos ?? 0)}
+            </p>
             <p className="kpi-detalle">
               {preparando > 0
-                ? `sin acceso hasta regularizar · ${preparando} en preparación`
-                : "sin acceso hasta regularizar"}
+                ? `suspendidos o fallidos · ${preparando} en preparación`
+                : "suspendidos o fallidos"}
             </p>
           </div>
         </div>

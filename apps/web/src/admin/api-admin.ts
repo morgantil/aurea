@@ -107,6 +107,21 @@ export function altaCentro(
   });
 }
 
+export interface ResumenNegocio {
+  tenants: number;
+  activos: number;
+  suspendidos: number;
+  enPreparacion: number;
+  fallidos: number;
+  altasDelMes: number;
+  mrrMinor: string;
+  moneda: string;
+}
+
+export function resumenNegocio(token: string): Promise<ResumenNegocio> {
+  return pedir<ResumenNegocio>(token, "/v1/platform/summary");
+}
+
 export async function detalleCentro(token: string, id: string): Promise<DetalleCentro> {
   // la API envuelve el detalle: `{ tenant, modules }`
   const datos = await pedir<{ tenant: DetalleCentro }>(token, `/v1/platform/tenants/${id}`);
