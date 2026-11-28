@@ -49,7 +49,8 @@ export function registrarObservabilidad(app: FastifyInstance): void {
     metricas.porRuta.set(ruta, acumulado);
 
     if (process.env.LOG_REQUESTS !== "0") {
-      // se registra el método, la ruta y el estado; nunca cabeceras ni cuerpo
+      // Un 500 sin causa obliga a adivinar: se registra el mensaje y la traza, nunca el cuerpo.
+      const fallo = (reply as { error?: Error }).error;
       console.log(
         JSON.stringify({
           nivel: estado >= 500 ? "error" : "info",
@@ -58,6 +59,12 @@ export function registrarObservabilidad(app: FastifyInstance): void {
           ruta,
           estado,
           ms: Math.round(duracion),
+          ...(estado >= 500 && fallo
+            ? {
+                causa: fallo.message,
+                traza: (fallo.stack ?? "").split("\n").slice(0, 6).join(" | "),
+              }
+            : {}),
         }),
       );
     }

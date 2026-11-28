@@ -84,6 +84,13 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
           operatorId: operador.id,
           reason: body?.reason ?? "",
           ...(body?.minutes ? { minutes: body.minutes } : {}),
+        }).catch((error: unknown) => {
+          // sin esto el 500 no dice nada y diagnosticar es adivinar
+          console.error(
+            "soporte:",
+            error instanceof Error ? `${error.message}\n${error.stack}` : error,
+          );
+          throw error;
         }),
       );
     } catch (error) {
