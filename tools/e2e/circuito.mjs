@@ -106,7 +106,11 @@ try {
   const turnosAntes = await pagina.locator("table tbody tr").count();
 
   // se agenda en otro día: repetir el mismo horario choca con la corrida anterior
-  const enDias = new Date(Date.now() + (3 + Math.floor(Math.random() * 20)) * 86400000);
+  // se agenda lejos y en un horario derivado del reloj: así dos corridas seguidas no chocan
+  const ahora = Date.now();
+  const desplazamiento = 40 + (Math.floor(ahora / 60000) % 60);
+  const enDias = new Date(ahora + desplazamiento * 86400000);
+  const horaTurno = `${9 + (Math.floor(ahora / 1000) % 8)}:${["00", "15", "30", "45"][Math.floor(ahora / 60000) % 4]}`;
   const diaFuturo = enDias.toISOString().slice(0, 10);
   await escribir(pagina, "#dia", diaFuturo);
   await pagina.waitForTimeout(1800);
@@ -146,7 +150,7 @@ try {
   }
   paso("validación del horario", "el aviso aparece al vaciar y se esconde al completar");
 
-  await escribir(pagina, "#turno-hora", "11:30");
+  await escribir(pagina, "#turno-hora", horaTurno);
   await pagina.waitForTimeout(500);
   const avisoOculto = await pagina.evaluate(() => {
     const aviso = [...document.querySelectorAll(".campo .error-msg")].find((nodo) =>
@@ -222,11 +226,92 @@ try {
   const avisoPortal = (await portal.textContent(".exito").catch(() => null))?.trim() ?? "";
   const rechazoPortal =
     (await portal.textContent("[role='alert']").catch(() => null))?.trim() ?? "";
-  if (!/reservado/i.test(avisoPortal)) {
+  // el portal limita los turnos activos: con corridas repetidas el paciente llega al tope.
+  // Las dos respuestas son válidas; lo que no se acepta es un error sin explicación.
+  if (/reservado/i.test(avisoPortal)) {
+    paso("reserva desde el portal", `${saludo} · ${avisoPortal}`);
+  } else if (/máximo de turnos/i.test(rechazoPortal)) {
+    paso("reserva desde el portal", `${saludo} · límite de turnos activos respetado`);
+  } else {
     fallar("portal", `la reserva no se confirmó: ${rechazoPortal || "sin mensaje"}`);
   }
-  paso("reserva desde el portal", `${saludo} · ${avisoPortal}`);
   await portal.close();
+
+  // ---------------------------------------------------------------- enmienda de ficha
+  if (!(await irA(pagina, "Fichas"))) fallar("enmienda", "no se pudo abrir Fichas");
+  await pagina.waitForSelector("#buscar-ficha", { timeout: 20000 });
+  await escribir(pagina, "#buscar-ficha", "Ana");
+  await pagina.waitForTimeout(1600);
+
+  // primero se elige el paciente; después, la ficha concreta
+  const pacientes = await pagina.$$(".lista-simple button");
+  if (pacientes.length === 0) fallar("enmienda", "no hay resultados para el paciente");
+  await pacientes[0].click();
+  await pagina.waitForTimeout(2000);
+
+  const fichas = await pagina.$$(".lista-simple button");
+  const firmada = await pagina.$$eval(".lista-simple button", (botones) =>
+    botones.findIndex((b) => /Evolución|Firmada/i.test(b.textContent ?? "")),
+  );
+  const indice = firmada >= 0 ? firmada : 0;
+  await fichas[indice].click();
+  await pagina.waitForSelector("#motivo-enmienda", { timeout: 20000 });
+
+  if (!(await clic(pagina, "Enmendar ficha")))
+    fallar("enmienda", "no apareció el botón de enmendar");
+  await pagina.waitForTimeout(500);
+
+  // sin motivo no se puede guardar: la regla no depende de la buena voluntad
+  const botonGuardar = await pagina.waitForSelector('button:has-text("Guardar enmienda")', {
+    timeout: 15000,
+  });
+  if (!(await botonGuardar.isDisabled())) {
+    fallar("enmienda", "«Guardar enmienda» está habilitado sin motivo escrito");
+  }
+
+  await escribir(pagina, "#motivo-enmienda", "la paciente informó una alergia nueva");
+  await pagina.waitForFunction(
+    () => {
+      const boton = [...document.querySelectorAll("button")].find(
+        (nodo) => nodo.textContent?.trim() === "Guardar enmienda",
+      );
+      return boton && !boton.disabled;
+    },
+    { timeout: 10000 },
+  );
+  // se cambia un campo clínico para que la versión nueva difiera de la anterior
+  const campos = await pagina.$$('.campo input[id^="campo-"]');
+  if (campos.length === 0) fallar("enmienda", "la ficha no tiene campos editables");
+  await campos[0].fill("Evolución enmendada: alergia a la lidocaína");
+
+  await clic(pagina, "Guardar enmienda");
+  await pagina.waitForSelector('.exito, [role="alert"]', { timeout: 20000 });
+  const avisoEnmienda = (await pagina.textContent(".exito").catch(() => null))?.trim() ?? "";
+  const rechazoEnmienda =
+    (await pagina.textContent("[role='alert']").catch(() => null))?.trim() ?? "";
+  if (!/versión \d/i.test(avisoEnmienda)) {
+    fallar(
+      "enmienda",
+      `la enmienda no se confirmó: ${rechazoEnmienda || avisoEnmienda || "sin mensaje"}`,
+    );
+  }
+
+  // la original sigue existiendo: enmendar agrega una versión, no reemplaza
+  const versiones = await pagina.$$eval(
+    ".lista-simple button",
+    (botones) => botones.filter((b) => /Evolución/i.test(b.textContent ?? "")).length,
+  );
+  if (versiones < 2) {
+    fallar("enmienda", `debería haber al menos dos versiones listadas, hay ${versiones}`);
+  }
+  const textoFichas = ((await pagina.textContent("main")) ?? "").replace(/\s+/g, " ");
+  if (!/versión \d+/i.test(textoFichas)) {
+    fallar("enmienda", `no se informó el número de versión: ${textoFichas.slice(0, 200)}`);
+  }
+  paso(
+    "enmienda de ficha",
+    `${avisoEnmienda.replace(/\s+/g, " ").slice(0, 56)} · las versiones anteriores se conservan`,
+  );
 
   // ---------------------------------------------------------------- inventario
   if (!(await irA(pagina, "Inventario"))) fallar("inventario", "no se pudo abrir la pantalla");

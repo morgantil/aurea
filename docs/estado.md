@@ -107,7 +107,7 @@ Acciones de gestión que ya no necesitan la API: agendar un turno, editar los da
 generar el enlace del portal, configurar el consumo de insumos por tratamiento y crear reglas de
 comisión generales o por tratamiento.
 
-Prueba de extremo a extremo: `pnpm e2e` recorre **19 verificaciones** —ingreso, ruta en la URL,
+Prueba de extremo a extremo: `pnpm e2e` recorre **20 verificaciones** —ingreso, ruta en la URL,
 alta de turno, edición de paciente, enlace del portal, consumo, comisión, cobro con recibo, ocho
 pantallas sin errores y móvil sin desborde— contra los servidores locales.
 

@@ -194,7 +194,9 @@ export function Fichas({ sesion, branchId }: { sesion: Sesion; branchId: string 
     }
   }
 
-  const editable = ficha?.status === "draft" || enmendando;
+  // son dos permisos distintos: editar los campos y ofrecer acciones de borrador
+  const borrador = ficha?.status === "draft";
+  const puedeEditarCampos = borrador || enmendando;
 
   return (
     <>
@@ -311,7 +313,7 @@ export function Fichas({ sesion, branchId }: { sesion: Sesion; branchId: string 
                 onChange={(evento) =>
                   setValores((previo) => ({ ...previo, [campo.key]: evento.target.value }))
                 }
-                readOnly={Boolean(ficha) && !editable}
+                readOnly={Boolean(ficha) && !puedeEditarCampos}
                 required={campo.required}
               />
             </div>
@@ -320,7 +322,7 @@ export function Fichas({ sesion, branchId }: { sesion: Sesion; branchId: string 
           <div className="accesos">
             {ficha ? (
               <>
-                {editable ? (
+                {borrador ? (
                   <>
                     <button
                       type="button"
