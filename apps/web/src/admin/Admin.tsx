@@ -168,8 +168,8 @@ export function Admin() {
                 Nuevo centro
               </button>
               <p className="ayuda">
-                Crea el negocio y su dirección. La sucursal inicial la prepara el proceso en segundo
-                plano; el usuario administrador del centro todavía se crea aparte.
+                Crea el negocio, su sucursal inicial y el administrador, y lo deja activo. La clave
+                temporal se muestra una sola vez.
               </p>
             </>
           )}
@@ -232,6 +232,8 @@ function FormaAlta({
 }) {
   const [nombre, setNombre] = useState("");
   const [subdominio, setSubdominio] = useState("");
+  const [correo, setCorreo] = useState("");
+  const [nombreAdmin, setNombreAdmin] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
   async function enviar(evento: React.FormEvent<HTMLFormElement>) {
@@ -239,9 +241,14 @@ function FormaAlta({
     setOcupado(true);
     onError(null);
     try {
-      const datos = await altaCentro(token, { name: nombre.trim(), subdomain: subdominio.trim() });
+      const datos = await altaCentro(token, {
+        name: nombre.trim(),
+        subdomain: subdominio.trim(),
+        adminEmail: correo.trim(),
+        adminName: nombreAdmin.trim(),
+      });
       onCreado(
-        "Centro creado. Va a pasar a «Activo» cuando el proceso en segundo plano prepare su sucursal.",
+        `Centro creado y activo. Entregá estas credenciales una sola vez: ${datos.admin.email} / ${datos.admin.temporaryPassword}`,
       );
     } catch (fallo) {
       onError(fallo instanceof Error ? fallo.message : "No pudimos crear el centro.");
@@ -278,8 +285,42 @@ function FormaAlta({
         </p>
         <p className="error-msg">Usá entre 3 y 40 caracteres: minúsculas, números o guiones.</p>
       </div>
+      <div className="campo">
+        <label htmlFor="centro-correo">Correo del administrador</label>
+        <input
+          id="centro-correo"
+          type="email"
+          value={correo}
+          onChange={(evento) => setCorreo(evento.target.value)}
+          placeholder="duenio@estetica.com"
+          autoComplete="off"
+          required
+        />
+        <p className="ayuda">
+          Con ese correo entra el dueño del centro. Se le entrega una clave temporal.
+        </p>
+      </div>
+      <div className="campo">
+        <label htmlFor="centro-admin">Nombre del administrador</label>
+        <input
+          id="centro-admin"
+          value={nombreAdmin}
+          onChange={(evento) => setNombreAdmin(evento.target.value)}
+          placeholder="Pepito Pérez"
+          required
+        />
+      </div>
       <div className="accesos">
-        <button type="submit" disabled={ocupado || !nombre.trim() || subdominio.trim().length < 3}>
+        <button
+          type="submit"
+          disabled={
+            ocupado ||
+            !nombre.trim() ||
+            subdominio.trim().length < 3 ||
+            !correo.trim() ||
+            !nombreAdmin.trim()
+          }
+        >
           {ocupado ? "Creando…" : "Crear centro"}
         </button>
         <button type="button" className="secundario" onClick={onCancelar}>

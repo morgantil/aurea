@@ -76,11 +76,24 @@ export async function centros(token: string): Promise<Centro[]> {
   return aLista<Centro>(datos, "tenants");
 }
 
-export async function altaCentro(
+export interface AltaCentroResponse {
+  tenantId: string;
+  host: string;
+  status: string;
+  admin: { email: string; temporaryPassword: string };
+}
+
+export function altaCentro(
   token: string,
-  input: { name: string; subdomain: string; planId?: string },
-): Promise<{ tenantId: string; adminEmail?: string }> {
-  return pedir<{ tenantId: string; adminEmail?: string }>(token, "/v1/platform/tenants", {
+  input: {
+    name: string;
+    subdomain: string;
+    adminEmail: string;
+    adminName: string;
+    planId?: string;
+  },
+): Promise<AltaCentroResponse> {
+  return pedir<AltaCentroResponse>(token, "/v1/platform/tenants", {
     method: "POST",
     body: JSON.stringify(input),
   });

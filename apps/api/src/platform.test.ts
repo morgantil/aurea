@@ -64,15 +64,21 @@ describe("plataforma", () => {
       method: "POST",
       url: "/v1/platform/tenants",
       headers: auth,
-      payload: { name: "Clínica Demo", subdomain },
+      payload: {
+        name: "Clínica Demo",
+        subdomain,
+        adminEmail: `admin-${subdomain}@aurea.local`,
+        adminName: "Administrador de prueba",
+      },
     });
     const elapsed = Date.now() - started;
 
     expect(response.statusCode).toBe(201);
     const body = response.json();
     expect(body.host).toBe(`${subdomain}.aurea.app`);
-    expect(body.status).toBe("provisioning");
-    expect(body.event).toBe("platform.tenant.provisioned");
+    expect(body.status).toBe("active");
+    expect(body.admin.email).toContain("@aurea.local");
+    expect(body.admin.temporaryPassword.length).toBeGreaterThan(10);
     expect(elapsed).toBeLessThan(10_000);
 
     tenantId = body.tenantId;
@@ -83,7 +89,12 @@ describe("plataforma", () => {
       method: "POST",
       url: "/v1/platform/tenants",
       headers: auth,
-      payload: { name: "Otra", subdomain },
+      payload: {
+        name: "Otra",
+        subdomain,
+        adminEmail: `otro-${subdomain}@aurea.local`,
+        adminName: "Otro administrador",
+      },
     });
     expect(response.statusCode).toBe(409);
     expect(response.json().code).toBe("CONFLICT");
@@ -94,7 +105,12 @@ describe("plataforma", () => {
       method: "POST",
       url: "/v1/platform/tenants",
       headers: auth,
-      payload: { name: "Api", subdomain: "api" },
+      payload: {
+        name: "Api",
+        subdomain: "api",
+        adminEmail: "admin-api@aurea.local",
+        adminName: "Administrador de Api",
+      },
     });
     expect(response.statusCode).toBe(409);
     expect(response.json().detail).toContain("reservado");
@@ -165,14 +181,6 @@ describe("plataforma", () => {
   });
 
   it("un negocio suspendido rechaza solicitudes", async () => {
-    const activar = await app.inject({
-      method: "POST",
-      url: `/v1/platform/tenants/${tenantId}/status`,
-      headers: auth,
-      payload: { status: "active" },
-    });
-    expect(activar.statusCode).toBe(200);
-
     const suspendido = await app.inject({
       method: "POST",
       url: `/v1/platform/tenants/${tenantId}/status`,

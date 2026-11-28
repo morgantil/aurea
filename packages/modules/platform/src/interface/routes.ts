@@ -10,7 +10,7 @@ import { DomainError, toProblem } from "@aurea/kernel";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { enabledModules, setFlag, toggleModule } from "../application/modules.ts";
 import { authenticateOperator, type Operador } from "../application/operator-auth.ts";
-import { provisionTenant } from "../application/provision-tenant.ts";
+import { provisionTenantComplete } from "../application/provision-complete.ts";
 import { changeTenantStatus, resolveTenantByHost } from "../application/resolve-tenant.ts";
 import type { TenantStatus } from "../domain/tenant.ts";
 
@@ -33,21 +33,36 @@ function fail(reply: FastifyReply, error: unknown): void {
 export async function platformRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/platform/tenants", async (request, reply) => {
     try {
-      await requireOperator(request);
-      const body = request.body as { name?: string; subdomain?: string; planId?: string };
+      const operador = await requireOperator(request);
+      const body = request.body as {
+        name?: string;
+        subdomain?: string;
+        planId?: string;
+        adminEmail?: string;
+        adminName?: string;
+      };
       if (!body?.name || !body?.subdomain) {
         throw new DomainError("VALIDATION_FAILED", "nombre y subdominio son obligatorios");
       }
-      const result = await provisionTenant({
+      if (!body.adminEmail || !body.adminName) {
+        throw new DomainError(
+          "VALIDATION_FAILED",
+          "el administrador del centro es obligatorio: correo y nombre",
+        );
+      }
+      const result = await provisionTenantComplete({
         name: body.name,
         subdomain: body.subdomain,
+        adminEmail: body.adminEmail,
+        adminName: body.adminName,
+        actorId: operador.id,
         ...(body.planId ? { planId: body.planId } : {}),
       });
       reply.code(201).send({
         tenantId: result.tenantId,
         host: result.host,
         status: result.status,
-        event: result.event.type,
+        admin: result.admin,
       });
     } catch (error) {
       fail(reply, error);
@@ -56,7 +71,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/platform/tenants", async (request, reply) => {
     try {
-      await requireOperator(request);
+      const operador = await requireOperator(request);
       const rows = await withPlatformTx(async (tx) => {
         const { rows: tenants } = await tx.query(
           `SELECT t.id, t.name, t.status, r.host, t.created_at
@@ -75,7 +90,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/platform/tenants/:id", async (request, reply) => {
     try {
-      await requireOperator(request);
+      const operador = await requireOperator(request);
       const { id } = request.params as { id: string };
       const tenant = await withPlatformTx(async (tx) => {
         const { rows } = await tx.query(
@@ -96,7 +111,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/platform/tenants/:id/status", async (request, reply) => {
     try {
-      await requireOperator(request);
+      const operador = await requireOperator(request);
       const { id } = request.params as { id: string };
       const { status } = request.body as { status?: TenantStatus };
       if (!status) throw new DomainError("VALIDATION_FAILED", "status es obligatorio");
@@ -109,7 +124,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/platform/tenants/:id/modules", async (request, reply) => {
     try {
-      await requireOperator(request);
+      const operador = await requireOperator(request);
       const { id } = request.params as { id: string };
       const body = request.body as { module?: string; enabled?: boolean; branchId?: string };
       if (!body?.module || typeof body.enabled !== "boolean") {
@@ -129,7 +144,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/platform/flags", async (request, reply) => {
     try {
-      await requireOperator(request);
+      const operador = await requireOperator(request);
       const body = request.body as { key?: string; enabled?: boolean; tenantId?: string };
       if (!body?.key || typeof body.enabled !== "boolean") {
         throw new DomainError("VALIDATION_FAILED", "key y enabled son obligatorios");
