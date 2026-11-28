@@ -30,6 +30,15 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // el negocio que creó esta corrida no debe quedar en la base
+  if (tenantId) {
+    const { withPlatformTx } = await import("@aurea/db");
+    await withPlatformTx(async (tx) => {
+      await tx.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantId]);
+      await tx.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [tenantId]);
+      await tx.query("DELETE FROM platform.tenant WHERE id = $1", [tenantId]);
+    }).catch(() => undefined);
+  }
   await app.close();
   const { closePools } = await import("@aurea/db");
   await closePools();

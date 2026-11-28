@@ -165,6 +165,22 @@ ampliar la consulta, y de paso paginar: hoy devuelve todos los negocios de una v
 
 ---
 
+**2026-11-28 · El alta de un centro no crea al administrador del centro**
+provisionTenant inserta el negocio y su dirección y emite platform.tenant.provisioned. El
+consumidor del módulo de organización crea la entidad legal y la sucursal **si el worker está
+corriendo**; **nadie crea el usuario administrador**. Consecuencia: un centro recién dado de alta
+queda en «Creando» y nadie puede entrar, ni siquiera después de correr el worker.
+
+**2026-11-28 · El alta queda en «Creando» sin worker**
+El estado pasa a «Activo» cuando se consume el evento. Si el worker no corre, la consola muestra
+«Creando» para siempre y no hay forma de saber si el alta se completó o se perdió.
+
+**2026-11-28 · La consola no permite reintentar ni cancelar un alta**
+Si la preparación falla, el negocio queda a medias y no hay botón para volver a intentar ni para
+borrarlo desde la interfaz.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**

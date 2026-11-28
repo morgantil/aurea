@@ -60,6 +60,8 @@ export function Admin() {
   if (!token) return <Ingreso onIngresar={ingresar} />;
 
   const activos = lista.filter((centro) => centro.status === "active").length;
+  const suspendidos = lista.filter((centro) => centro.status === "suspended").length;
+  const preparando = lista.length - activos - suspendidos;
 
   return (
     <div className="admin">
@@ -97,8 +99,12 @@ export function Admin() {
           </div>
           <div className="kpi">
             <p className="kpi-etiqueta">Suspendidos</p>
-            <p className="kpi-valor">{lista.length - activos}</p>
-            <p className="kpi-detalle">sin acceso hasta regularizar</p>
+            <p className="kpi-valor">{suspendidos}</p>
+            <p className="kpi-detalle">
+              {preparando > 0
+                ? `sin acceso hasta regularizar · ${preparando} en preparación`
+                : "sin acceso hasta regularizar"}
+            </p>
           </div>
         </div>
 
@@ -162,7 +168,8 @@ export function Admin() {
                 Nuevo centro
               </button>
               <p className="ayuda">
-                Crea el negocio, su sucursal principal y el usuario administrador de ese centro.
+                Crea el negocio y su dirección. La sucursal inicial la prepara el proceso en segundo
+                plano; el usuario administrador del centro todavía se crea aparte.
               </p>
             </>
           )}
@@ -234,9 +241,7 @@ function FormaAlta({
     try {
       const datos = await altaCentro(token, { name: nombre.trim(), subdomain: subdominio.trim() });
       onCreado(
-        datos.adminEmail
-          ? `Centro creado. El administrador puede ingresar con ${datos.adminEmail}.`
-          : "Centro creado.",
+        "Centro creado. Va a pasar a «Activo» cuando el proceso en segundo plano prepare su sucursal.",
       );
     } catch (fallo) {
       onError(fallo instanceof Error ? fallo.message : "No pudimos crear el centro.");
