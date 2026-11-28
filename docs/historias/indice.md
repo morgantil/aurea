@@ -18,6 +18,8 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-010 | Cobros y cuenta corriente              | FIN    | Must      | lista    |
 | HU-011 | Caja: turno, arqueo y cierre           | FIN    | Must      | lista    |
 | HU-012 | Inventario: stock y consumo            | INV    | Must      | lista    |
+| HU-013 | Comisiones y liquidación               | STAFF  | Must      | lista    |
+| HU-014 | Mensajes: plantillas y supresiones     | COM    | Must      | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 
