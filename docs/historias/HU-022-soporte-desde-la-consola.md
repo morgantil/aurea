@@ -1,6 +1,6 @@
 # HU-022 — Soporte desde la consola del superadmin
 
-**Módulo**: SUP · **Prioridad**: Should · **Estado**: borrador (bloqueada por contrato) · **Pantalla**: `/admin` → detalle del centro
+**Módulo**: SUP · **Prioridad**: Should · **Estado**: lista (decisión tomada 2026-11-28) · **Pantalla**: `/admin` → detalle del centro
 
 ## Propósito
 
@@ -95,7 +95,18 @@ Escenario: no se puede abrir soporte a un centro suspendido
 - Grabar la sesión.
 - Notificar al cliente por correo (depende del adaptador real).
 
+## Decisiones tomadas
+
+**Se impersona al administrador del centro.** Definido por el responsable del producto el
+2026-11-28. Motivos:
+
+- Siempre existe: lo crea el alta del centro.
+- Es quien puede ver todo lo que hace falta para ayudar.
+- No requiere que alguien del centro esté disponible para autorizar en el momento.
+
+Consecuencia: el servidor lo resuelve solo (`platform` busca el primer usuario activo con rol de
+administrador del negocio) y el operador no envía identificadores de usuario.
+
 ## Qué falta antes de implementar
 
-1. Definir y construir los dos endpoints del contrato (hoy no existen).
-2. Decidir qué usuario del centro se impersona: el administrador, o el que el cliente elija.
+Construir los dos endpoints del contrato (hoy no existen). La pantalla depende de ellos.
