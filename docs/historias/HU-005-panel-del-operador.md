@@ -1,7 +1,7 @@
-# HU-005 — Panel del operador (épica)
+# HU-005 — Consola de AUREA (superadmin) — épica
 
 **Módulo**: PLT (plataforma) · **Prioridad**: Must · **Estado**: borrador
-**Depende de**: HU-005.0 (ingreso del operador) · **Pantallas**: 5
+**Depende de**: HU-005.0 (ingreso del superadmin) · **Pantallas**: 5
 
 ## Contexto
 
@@ -13,19 +13,19 @@ Hoy eso se hace con `curl`. El backend lo soporta (`/v1/platform/*`), pero **no 
 pantalla**, y el dueño del negocio no puede responder preguntas elementales: cuántos centros tiene,
 cuánto factura por mes, quién dejó de entrar.
 
-**Decisión de arquitectura**: el panel vive en **`/operador`, con su propio inicio de sesión**, no
+**Decisión de arquitectura**: la consola vive en **`/admin`, con su propio inicio de sesión**, no
 dentro de la aplicación del cliente. Un centro no debe ver nunca el menú del dueño, ni por error. Se
 registra como ADR-010.
 
-## HU-005.0 — Ingreso del operador
+## HU-005.0 — Ingreso del superadmin
 
 **Bloqueante del resto.** Hoy la autenticación de plataforma es `PLATFORM_DEV_TOKEN`: un texto plano
 en una variable de entorno. No sirve para producción.
 
 ```gherkin
-Escenario: el operador entra con sus credenciales
+Escenario: el superadmin entra con sus credenciales
   Dado un operador activo con usuario y clave
-  Cuando ingresa en /operador
+  Cuando ingresa en /admin
   Entonces ve el resumen del negocio
   Y la sesión queda registrada con su identificador
 
@@ -34,14 +34,14 @@ Escenario: una credencial inválida no dice qué falló
   Entonces el error es el mismo que con un usuario inexistente
   Y no se revela si el usuario existe
 
-Escenario: el operador no ve datos de un centro sin declararlo
-  Dado que el operador entra al panel
+Escenario: el superadmin no ve datos de un centro sin declararlo
+  Dado que el superadmin entra al panel
   Cuando abre el detalle de un centro
   Entonces ve solo metadatos: plan, consumo, facturas y estado
   Y no ve pacientes, turnos ni fichas clínicas
 ```
 
-**Regla**: el operador **no** tiene acceso a historia clínica. Para eso existe la sesión de soporte
+**Regla**: el superadmin **no** tiene acceso a historia clínica. Para eso existe la sesión de soporte
 (HU-005.4), que queda registrada con motivo.
 
 ## HU-005.1 — Centros
@@ -49,12 +49,12 @@ Escenario: el operador no ve datos de un centro sin declararlo
 ```gherkin
 Escenario: listado de centros
   Dado que hay centros cargados
-  Cuando el operador abre «Centros»
+  Cuando el superadmin abre «Centros»
   Entonces ve nombre, plan, estado, último acceso y consumo del mes
   Y puede ordenar por facturación o por último acceso
 
 Escenario: alta de un centro
-  Cuando el operador da de alta un centro
+  Cuando el superadmin da de alta un centro
   Entonces pide nombre, subdominio, plan y un administrador con correo
   Y el sistema crea el negocio, su sucursal principal y el usuario administrador
   Y devuelve el enlace de ingreso para ese administrador
@@ -68,7 +68,7 @@ Escenario: subdominio tomado
 
 ```gherkin
 Escenario: números del mes
-  Cuando el operador abre el resumen
+  Cuando el superadmin abre el resumen
   Entonces ve facturación recurrente del mes, altas, bajas y centros en riesgo
   Y «en riesgo» significa: sin ingreso en los últimos 14 días o con factura vencida
 
@@ -81,15 +81,15 @@ Escenario: no hay datos suficientes
 
 ```gherkin
 Escenario: ver y cambiar el plan
-  Cuando el operador abre un centro
+  Cuando el superadmin abre un centro
   Entonces ve plan actual, límites con su consumo, módulos habilitados y facturas
   Y puede cambiarlo de plan, viendo el prorrateo antes de confirmar
 
 Escenario: suspender un centro
-  Cuando el operador suspende un centro
+  Cuando el superadmin suspende un centro
   Entonces pide un motivo
   Y sus usuarios ven una pantalla de cuenta suspendida, no un error
-  Y el operador puede reactivarlo
+  Y el superadmin puede reactivarlo
 
 Escenario: la suspensión no borra datos
   Dado un centro suspendido
@@ -101,22 +101,22 @@ Escenario: la suspensión no borra datos
 
 ```gherkin
 Escenario: entrar como el cliente
-  Cuando el operador abre una sesión de soporte
+  Cuando el superadmin abre una sesión de soporte
   Entonces pide un motivo y un tiempo máximo
   Y el cliente ve un aviso de que hay una sesión abierta
-  Y todo lo que haga el operador queda en la auditoría del centro
+  Y todo lo que haga el superadmin queda en la auditoría del centro
 
 Escenario: la sesión vence sola
   Dado un tiempo máximo de 30 minutos
   Cuando pasa ese tiempo
-  Entonces la sesión se cierra y el operador no puede seguir operando
+  Entonces la sesión se cierra y el superadmin no puede seguir operando
 ```
 
 ## HU-005.5 — Planes
 
 ```gherkin
 Escenario: catálogo de planes
-  Cuando el operador abre «Planes»
+  Cuando el superadmin abre «Planes»
   Entonces ve nombre, precio, límites y módulos de cada uno
   Y puede crear un plan nuevo o desactivar uno existente
 
@@ -129,10 +129,10 @@ Escenario: no se puede desactivar un plan en uso
 ## Fuera de alcance
 
 - Facturación automática con medio de pago del centro (depende de los adaptadores reales).
-- Reportería fiscal del operador.
+- Reportería fiscal del superadmin.
 - Multi-operador con permisos distintos: en esta épica hay un rol único de operador.
 
 ## Criterio de terminado de la épica
 
 Las cinco pantallas funcionando contra la API, con el ingreso propio y sin exponer datos clínicos.
-Cada una con su prueba de extremo a extremo en el circuito del operador.
+Cada una con su prueba de extremo a extremo en el circuito del superadmin.

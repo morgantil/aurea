@@ -4,20 +4,20 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 
 ## Estado
 
-| ID     | Título                                 | Módulo | Prioridad | Estado   |
-| ------ | -------------------------------------- | ------ | --------- | -------- |
-| HU-001 | Alta rápida de paciente                | CLI    | Must      | borrador |
-| HU-002 | Turno con varios recursos              | AGE    | Must      | borrador |
-| HU-003 | Presupuesto con descuento y conversión | VTA    | Must      | borrador |
-| HU-004 | Cierre de caja con arqueo              | FIN    | Must      | borrador |
-| HU-005 | Panel del operador (épica, 6 partes)   | PLT    | Must      | borrador |
+| ID     | Título                                  | Módulo | Prioridad | Estado   |
+| ------ | --------------------------------------- | ------ | --------- | -------- |
+| HU-001 | Alta rápida de paciente                 | CLI    | Must      | borrador |
+| HU-002 | Turno con varios recursos               | AGE    | Must      | borrador |
+| HU-003 | Presupuesto con descuento y conversión  | VTA    | Must      | borrador |
+| HU-004 | Cierre de caja con arqueo               | FIN    | Must      | borrador |
+| HU-005 | Consola de AUREA (superadmin), 6 partes | PLT    | Must      | borrador |
 
 ## Épicas identificadas (sin desglosar todavía)
 
 | Épica                     | Historias estimadas | Fase   |
 | ------------------------- | ------------------- | ------ |
 | Fundación de plataforma   | 6                   | F0     |
-| **Panel del operador**    | **6 (HU-005)**      | **F0** |
+| **Consola de AUREA**      | **6 (HU-005)**      | **F0** |
 | Identidad y permisos      | 5                   | F0     |
 | Organización y sucursales | 4                   | F0     |
 | Clientes                  | 6                   | F1     |

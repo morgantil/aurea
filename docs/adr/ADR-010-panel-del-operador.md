@@ -1,4 +1,4 @@
-# ADR-010 — El panel del operador vive separado y con su propio ingreso
+# ADR-010 — La consola del superadmin vive separada y con su propio ingreso
 
 **Fecha**: 2026-11-27 · **Estado**: propuesto
 
@@ -12,7 +12,7 @@ Hay que decidir dónde vive esa interfaz y cómo se autentica.
 
 ## Decisión
 
-1. **Ruta separada**: `/operador`, con su propio inicio de sesión y su propio menú. No es una
+1. **Ruta separada**: `/admin`, con su propio inicio de sesión y su propio menú. No es una
    sección más del panel del cliente.
 2. **Autenticación propia**: usuario y clave de operador con rol, sesión registrada. Se retira el
    token de desarrollo antes de exponer el panel en cualquier entorno accesible.
@@ -31,7 +31,7 @@ Hay que decidir dónde vive esa interfaz y cómo se autentica.
 ## Consecuencias
 
 - Hay que extraer el inicio de sesión a un componente común y resolver el rol del token.
-- El guardia de rutas del cliente no debe dejar pasar a `/operador` y viceversa.
+- El guardia de rutas del cliente no debe dejar pasar a `/admin` y viceversa.
 - La prueba de extremo a extremo suma un circuito: el del operador.
 
 ## Alternativas descartadas
