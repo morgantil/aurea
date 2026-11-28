@@ -9,20 +9,20 @@ import { withPlatformTx } from "@aurea/db";
 import { DomainError, toProblem } from "@aurea/kernel";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { enabledModules, setFlag, toggleModule } from "../application/modules.ts";
+import { authenticateOperator, type Operador } from "../application/operator-auth.ts";
 import { provisionTenant } from "../application/provision-tenant.ts";
 import { changeTenantStatus, resolveTenantByHost } from "../application/resolve-tenant.ts";
 import type { TenantStatus } from "../domain/tenant.ts";
 
-function requireOperator(request: FastifyRequest): void {
-  const expected = process.env.PLATFORM_DEV_TOKEN;
-  if (!expected) {
-    throw new DomainError("INTERNAL", "PLATFORM_DEV_TOKEN no está configurado");
-  }
+/**
+ * Resuelve el token a un superadmin concreto.
+ *
+ * Ya no hay un secreto compartido: cada operador tiene su token y la auditoría sabe quién entró.
+ */
+async function requireOperator(request: FastifyRequest): Promise<Operador> {
   const header = request.headers.authorization ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-  if (token !== expected) {
-    throw new DomainError("UNAUTHENTICATED", "token de operador inválido");
-  }
+  return authenticateOperator(token);
 }
 
 function fail(reply: FastifyReply, error: unknown): void {
@@ -33,7 +33,7 @@ function fail(reply: FastifyReply, error: unknown): void {
 export async function platformRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/platform/tenants", async (request, reply) => {
     try {
-      requireOperator(request);
+      await requireOperator(request);
       const body = request.body as { name?: string; subdomain?: string; planId?: string };
       if (!body?.name || !body?.subdomain) {
         throw new DomainError("VALIDATION_FAILED", "nombre y subdominio son obligatorios");
@@ -56,7 +56,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/platform/tenants", async (request, reply) => {
     try {
-      requireOperator(request);
+      await requireOperator(request);
       const rows = await withPlatformTx(async (tx) => {
         const { rows: tenants } = await tx.query(
           `SELECT t.id, t.name, t.status, r.host, t.created_at
@@ -75,7 +75,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/platform/tenants/:id", async (request, reply) => {
     try {
-      requireOperator(request);
+      await requireOperator(request);
       const { id } = request.params as { id: string };
       const tenant = await withPlatformTx(async (tx) => {
         const { rows } = await tx.query(
@@ -96,7 +96,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/platform/tenants/:id/status", async (request, reply) => {
     try {
-      requireOperator(request);
+      await requireOperator(request);
       const { id } = request.params as { id: string };
       const { status } = request.body as { status?: TenantStatus };
       if (!status) throw new DomainError("VALIDATION_FAILED", "status es obligatorio");
@@ -109,7 +109,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/platform/tenants/:id/modules", async (request, reply) => {
     try {
-      requireOperator(request);
+      await requireOperator(request);
       const { id } = request.params as { id: string };
       const body = request.body as { module?: string; enabled?: boolean; branchId?: string };
       if (!body?.module || typeof body.enabled !== "boolean") {
@@ -129,7 +129,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/platform/flags", async (request, reply) => {
     try {
-      requireOperator(request);
+      await requireOperator(request);
       const body = request.body as { key?: string; enabled?: boolean; tenantId?: string };
       if (!body?.key || typeof body.enabled !== "boolean") {
         throw new DomainError("VALIDATION_FAILED", "key y enabled son obligatorios");

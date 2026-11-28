@@ -7,15 +7,25 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
 
-process.env.PLATFORM_DEV_TOKEN = "token-de-prueba-1234";
-
+// el superadmin se crea en la base de prueba antes de ejercitar las rutas: ya no hay token global
+const tokenOperador = `prueba-${Date.now().toString(36)}-${"x".repeat(24)}`;
 const app = buildServer();
-const auth = { authorization: "Bearer token-de-prueba-1234" };
+const auth = { authorization: `Bearer ${tokenOperador}` };
 const subdomain = `test-${Date.now().toString(36)}`;
 
 let tenantId = "";
 
 beforeAll(async () => {
+  const { withPlatformTx } = await import("@aurea/db");
+  const { hashToken } = await import("@aurea/module-platform");
+  await withPlatformTx(async (tx) => {
+    await tx.query(
+      `INSERT INTO platform.operator (id, email, name, token_hash, active)
+       VALUES (gen_random_uuid(), $1, 'Operador de prueba', $2, true)
+       ON CONFLICT (email) DO UPDATE SET token_hash = EXCLUDED.token_hash, active = true`,
+      [`prueba-${Date.now()}@aurea.local`, hashToken(tokenOperador)],
+    );
+  });
   await app.ready();
 });
 

@@ -142,6 +142,18 @@ mirar cuál paso falló.
 
 ---
 
+**2026-11-28 · El token del superadmin no vence y no se rota solo**
+platform.operator guarda el sha256 de un token por operador: hay identidad y se puede revocar,
+pero no hay vencimiento, ni rotación, ni segundo factor. Para producción hace falta sesión con
+caducidad y registro de revocación.
+
+**2026-11-28 · Falta el alta de superadmin desde la propia consola**
+El único camino para crear uno es
+ode tools/db/operator-add.mjs. Un operador no puede invitar a
+otro sin acceso a la base.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**

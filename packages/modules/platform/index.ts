@@ -13,6 +13,7 @@ export {
   setFlag,
   toggleModule,
 } from "./src/application/modules.ts";
+export { authenticateOperator, hashToken, type Operador } from "./src/application/operator-auth.ts";
 export {
   type ProvisionTenantInput,
   type ProvisionTenantResult,
