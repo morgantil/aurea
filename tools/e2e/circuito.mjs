@@ -119,7 +119,43 @@ try {
   await pagina.waitForSelector(".lista-simple button", { timeout: 10000 });
   await (await pagina.$$(".lista-simple button"))[0].click();
   await pagina.waitForTimeout(600);
+
+  // el estado inválido también se prueba: vaciar el campo tiene que mostrar el aviso,
+  // y volver a completarlo tiene que esconderlo
+  // `fill` no marca el campo como tocado por la persona: hay que borrar con teclado
+  await pagina.click("#turno-hora");
+  await pagina.keyboard.press("Control+a");
+  await pagina.keyboard.press("Backspace");
+  await pagina.keyboard.press("Tab");
+  await pagina.waitForTimeout(500);
+  const estadoInvalido = await pagina.evaluate(() => {
+    const campo = document.querySelector("#turno-hora");
+    const aviso = [...document.querySelectorAll(".campo .error-msg")].find((nodo) =>
+      (nodo.textContent ?? "").toLowerCase().includes("hora"),
+    );
+    return {
+      invalido: campo?.matches(":user-invalid") ?? false,
+      avisoVisible: aviso ? getComputedStyle(aviso).display !== "none" : false,
+    };
+  });
+  if (!estadoInvalido.invalido || !estadoInvalido.avisoVisible) {
+    fallar(
+      "validación del horario",
+      `vaciar la hora no mostró el aviso (inválido: ${estadoInvalido.invalido}, visible: ${estadoInvalido.avisoVisible})`,
+    );
+  }
+  paso("validación del horario", "el aviso aparece al vaciar y se esconde al completar");
+
   await escribir(pagina, "#turno-hora", "11:30");
+  await pagina.waitForTimeout(500);
+  const avisoOculto = await pagina.evaluate(() => {
+    const aviso = [...document.querySelectorAll(".campo .error-msg")].find((nodo) =>
+      (nodo.textContent ?? "").toLowerCase().includes("hora"),
+    );
+    return aviso ? getComputedStyle(aviso).display === "none" : true;
+  });
+  if (!avisoOculto) fallar("validación del horario", "el aviso siguió visible con una hora válida");
+
   await clic(pagina, "Agendar", { exacto: true });
   // el aviso es la confirmación de la API; la tabla se refresca después
   // puede salir bien o rechazar el horario: las dos cosas son respuestas de la API
