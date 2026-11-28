@@ -206,6 +206,28 @@ try {
   if (!enlace.includes("?portal=")) fallar("enlace del portal", `enlace inesperado: ${enlace}`);
   paso("enlace del portal", `${enlace.slice(0, 44)}…`);
 
+  // ---------------------------------------------------------------- reserva desde el portal
+  // el paciente abre el enlace en su propio navegador: acá se simula con otra pestaña
+  const portal = await contexto.newPage();
+  await portal.goto(enlace, { waitUntil: "networkidle" });
+  await portal.waitForSelector("#portal-fecha", { timeout: 20000 });
+  const saludo = (await portal.textContent(".portal .ayuda"))?.trim() ?? "";
+  if (!saludo.startsWith("Hola,")) fallar("portal", `no saludó al paciente: ${saludo}`);
+
+  const maniana = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  await escribir(portal, "#portal-fecha", maniana);
+  await escribir(portal, "#portal-hora", "10:00");
+  await clic(portal, "Reservar");
+  await portal.waitForSelector(".exito, [role='alert']", { timeout: 20000 });
+  const avisoPortal = (await portal.textContent(".exito").catch(() => null))?.trim() ?? "";
+  const rechazoPortal =
+    (await portal.textContent("[role='alert']").catch(() => null))?.trim() ?? "";
+  if (!/reservado/i.test(avisoPortal)) {
+    fallar("portal", `la reserva no se confirmó: ${rechazoPortal || "sin mensaje"}`);
+  }
+  paso("reserva desde el portal", `${saludo} · ${avisoPortal}`);
+  await portal.close();
+
   // ---------------------------------------------------------------- inventario
   if (!(await irA(pagina, "Inventario"))) fallar("inventario", "no se pudo abrir la pantalla");
   await pagina.waitForSelector("#servicio-consumo", { timeout: 20000 });
