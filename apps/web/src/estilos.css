@@ -399,6 +399,21 @@
     border-color: var(--peligro);
   }
 
+  /* El aviso de error no ocupa lugar hasta que el campo quedó inválido tras interactuar.
+     Sin esto el texto aparece siempre, aunque el valor sea correcto. */
+  .error-msg {
+    display: none;
+    color: var(--peligro);
+    font-size: var(--t-sm);
+    margin-block-start: var(--e-1);
+  }
+
+  .campo input:user-invalid ~ .error-msg,
+  .campo select:user-invalid ~ .error-msg,
+  .campo textarea:user-invalid ~ .error-msg {
+    display: block;
+  }
+
   textarea {
     font: inherit;
     font-size: max(0.95rem, 1em);
