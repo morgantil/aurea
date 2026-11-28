@@ -9,10 +9,10 @@ responde la pregunta que todo dueño hace los lunes.
 
 ## Actores
 
-| Actor | Qué puede hacer |
-| ----- | --------------- |
+| Actor         | Qué puede hacer                  |
+| ------------- | -------------------------------- |
 | Recepcionista | ver la deuda, registrar un cobro |
-| Dueño | lo mismo, más exportar |
+| Dueño         | lo mismo, más exportar           |
 
 ## Datos previos
 
@@ -71,14 +71,14 @@ Escenario: saldo a favor se explica como tal
 
 ## Casos límite que hay que probar
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Pago con dos medios | se registra cada parte con su medio |
-| Pago con fecha anterior a la venta | se acepta o se advierte, nunca se corrompe el saldo |
-| Paciente con deuda y saldo a favor a la vez | se muestra el neto y el detalle |
-| Anular una venta impaga | desaparece de la deuda |
-| Ordenar por monto o antigüedad | el orden cambia y el total no |
-| Monto con centavos | el saldo cierra exacto, sin diferencias de un centavo |
+| Caso                                        | Qué debería pasar                                     |
+| ------------------------------------------- | ----------------------------------------------------- |
+| Pago con dos medios                         | se registra cada parte con su medio                   |
+| Pago con fecha anterior a la venta          | se acepta o se advierte, nunca se corrompe el saldo   |
+| Paciente con deuda y saldo a favor a la vez | se muestra el neto y el detalle                       |
+| Anular una venta impaga                     | desaparece de la deuda                                |
+| Ordenar por monto o antigüedad              | el orden cambia y el total no                         |
+| Monto con centavos                          | el saldo cierra exacto, sin diferencias de un centavo |
 
 ## Cómo verificar
 

@@ -9,10 +9,10 @@ tratamientos, ver el total y cobrar con recibo. Si este flujo falla, el negocio 
 
 ## Actores
 
-| Actor | Qué puede hacer |
-| ----- | --------------- |
+| Actor         | Qué puede hacer                           |
+| ------------- | ----------------------------------------- |
 | Recepcionista | armar la venta, aplicar descuento, cobrar |
-| Dueño | lo mismo, más anular |
+| Dueño         | lo mismo, más anular                      |
 
 ## Datos previos
 
@@ -70,14 +70,14 @@ Escenario: el importe del botón coincide con el total
 
 ## Casos límite que hay que probar
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Cobrar con caja cerrada | se rechaza y se explica que hay que abrir caja |
-| Doble clic en «Cobrar» | se genera **un** recibo, no dos |
-| Importe con centavos | se muestra y se guarda sin redondeos |
-| Venta con total 0 | el botón de cobrar está deshabilitado |
-| Recarga después de cobrar | la venta no vuelve a aparecer como pendiente |
-| Monto grande (más de un millón) | se muestra completo, sin notación científica |
+| Caso                            | Qué debería pasar                              |
+| ------------------------------- | ---------------------------------------------- |
+| Cobrar con caja cerrada         | se rechaza y se explica que hay que abrir caja |
+| Doble clic en «Cobrar»          | se genera **un** recibo, no dos                |
+| Importe con centavos            | se muestra y se guarda sin redondeos           |
+| Venta con total 0               | el botón de cobrar está deshabilitado          |
+| Recarga después de cobrar       | la venta no vuelve a aparecer como pendiente   |
+| Monto grande (más de un millón) | se muestra completo, sin notación científica   |
 
 ## Cómo verificar
 

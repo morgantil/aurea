@@ -10,10 +10,10 @@ ficha.
 
 ## Actores
 
-| Actor | Qué puede hacer |
-| ----- | --------------- |
-| Recepcionista | buscar, dar de alta, editar datos de contacto, generar el enlace del portal |
-| Dueño del centro | lo mismo, más ver la cuenta corriente |
+| Actor            | Qué puede hacer                                                             |
+| ---------------- | --------------------------------------------------------------------------- |
+| Recepcionista    | buscar, dar de alta, editar datos de contacto, generar el enlace del portal |
+| Dueño del centro | lo mismo, más ver la cuenta corriente                                       |
 
 ## Datos previos
 
@@ -98,14 +98,14 @@ Escenario: copiar el enlace
 
 ## Casos límite que hay que probar
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Paciente deshabilitado | aparece en la búsqueda con su estado y no se le puede dar turno |
-| Nombre con acentos y ñ | se guarda y se encuentra tal cual |
-| Documento repetido en otro paciente | se avisa, no se bloquea |
-| Edición de un paciente ajeno al negocio | no debe ser posible (aislamiento por negocio) |
-| Enlace del portal de un paciente deshabilitado | no se genera |
-| Copiar en un navegador sin permiso de portapapeles | muestra cómo copiar a mano |
+| Caso                                               | Qué debería pasar                                               |
+| -------------------------------------------------- | --------------------------------------------------------------- |
+| Paciente deshabilitado                             | aparece en la búsqueda con su estado y no se le puede dar turno |
+| Nombre con acentos y ñ                             | se guarda y se encuentra tal cual                               |
+| Documento repetido en otro paciente                | se avisa, no se bloquea                                         |
+| Edición de un paciente ajeno al negocio            | no debe ser posible (aislamiento por negocio)                   |
+| Enlace del portal de un paciente deshabilitado     | no se genera                                                    |
+| Copiar en un navegador sin permiso de portapapeles | muestra cómo copiar a mano                                      |
 
 ## Cómo verificar
 

@@ -11,22 +11,22 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-003 | Presupuesto con descuento y conversión  | VTA    | Must      | borrador |
 | HU-004 | Cierre de caja con arqueo               | FIN    | Must      | borrador |
 | HU-005 | Consola de AUREA (superadmin), 6 partes | PLT    | Must      | borrador |
-| HU-006 | Agenda del día y alta de turno         | AGE    | Must      | lista    |
-| HU-007 | Pacientes: búsqueda, alta, edición     | CLI    | Must      | lista    |
-| HU-008 | Fichas: borrador, firma, enmienda      | HC     | Must      | lista    |
-| HU-009 | Venta de mostrador y cobro             | VTA    | Must      | lista    |
-| HU-010 | Cobros y cuenta corriente              | FIN    | Must      | lista    |
-| HU-011 | Caja: turno, arqueo y cierre           | FIN    | Must      | lista    |
-| HU-012 | Inventario: stock y consumo            | INV    | Must      | lista    |
-| HU-013 | Comisiones y liquidación               | STAFF  | Must      | lista    |
-| HU-014 | Mensajes: plantillas y supresiones     | COM    | Must      | lista    |
-| HU-015 | Reportes del mes                       | RPT    | Must      | lista    |
-| HU-016 | Plan y consumo del negocio             | BILL   | Must      | lista    |
-| HU-017 | Auditoría y retención                  | AUD    | Must      | lista    |
-| HU-018 | Copiloto                               | COP    | Should    | lista    |
-| HU-019 | Ajustes de sucursal                    | ORG    | Must      | lista    |
-| HU-020 | Ingreso y panel                        | IAM    | Must      | lista    |
-| HU-021 | Portal del paciente                    | PRT    | Must      | lista    |
+| HU-006 | Agenda del día y alta de turno          | AGE    | Must      | lista    |
+| HU-007 | Pacientes: búsqueda, alta, edición      | CLI    | Must      | lista    |
+| HU-008 | Fichas: borrador, firma, enmienda       | HC     | Must      | lista    |
+| HU-009 | Venta de mostrador y cobro              | VTA    | Must      | lista    |
+| HU-010 | Cobros y cuenta corriente               | FIN    | Must      | lista    |
+| HU-011 | Caja: turno, arqueo y cierre            | FIN    | Must      | lista    |
+| HU-012 | Inventario: stock y consumo             | INV    | Must      | lista    |
+| HU-013 | Comisiones y liquidación                | STAFF  | Must      | lista    |
+| HU-014 | Mensajes: plantillas y supresiones      | COM    | Must      | lista    |
+| HU-015 | Reportes del mes                        | RPT    | Must      | lista    |
+| HU-016 | Plan y consumo del negocio              | BILL   | Must      | lista    |
+| HU-017 | Auditoría y retención                   | AUD    | Must      | lista    |
+| HU-018 | Copiloto                                | COP    | Should    | lista    |
+| HU-019 | Ajustes de sucursal                     | ORG    | Must      | lista    |
+| HU-020 | Ingreso y panel                         | IAM    | Must      | lista    |
+| HU-021 | Portal del paciente                     | PRT    | Must      | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

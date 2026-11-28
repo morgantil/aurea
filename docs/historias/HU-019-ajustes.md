@@ -26,11 +26,11 @@ Escenario: valor inválido
 
 ## Casos límite
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Valor igual al de fábrica | se distingue «definido igual» de «sin definir» |
-| Sucursal sin ajustes propios | todos dicen «sin definir» |
-| Cambiar dos ajustes a la vez | se guardan los dos o ninguno |
+| Caso                         | Qué debería pasar                              |
+| ---------------------------- | ---------------------------------------------- |
+| Valor igual al de fábrica    | se distingue «definido igual» de «sin definir» |
+| Sucursal sin ajustes propios | todos dicen «sin definir»                      |
+| Cambiar dos ajustes a la vez | se guardan los dos o ninguno                   |
 
 ## Cómo verificar
 

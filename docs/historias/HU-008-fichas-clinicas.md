@@ -10,11 +10,11 @@ enmienda dejando la versión anterior intacta.
 
 ## Actores
 
-| Actor | Qué puede hacer |
-| ----- | --------------- |
-| Profesional | crear, completar y firmar la ficha |
-| Recepcionista | leer, adjuntar archivos; no firma |
-| Auditor | leer versiones y motivos de enmienda |
+| Actor         | Qué puede hacer                      |
+| ------------- | ------------------------------------ |
+| Profesional   | crear, completar y firmar la ficha   |
+| Recepcionista | leer, adjuntar archivos; no firma    |
+| Auditor       | leer versiones y motivos de enmienda |
 
 ## Datos previos
 
@@ -100,14 +100,14 @@ Escenario: un archivo demasiado grande se rechaza
 
 ## Casos límite que hay que probar
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Enmendar dos veces seguidas | la numeración sube (v3, v4) sin repetir |
-| Ficha de otro profesional | se ve como solo lectura (permisos) |
-| Archivo con nombre con acentos | se guarda y se puede abrir |
-| Eliminar un archivo | pide motivo y queda registrado |
-| Ficha firmada de un paciente deshabilitado | se puede leer, no enmendar sin permiso |
-| Recarga a mitad de una enmienda | no se pierde la versión firmada |
+| Caso                                       | Qué debería pasar                       |
+| ------------------------------------------ | --------------------------------------- |
+| Enmendar dos veces seguidas                | la numeración sube (v3, v4) sin repetir |
+| Ficha de otro profesional                  | se ve como solo lectura (permisos)      |
+| Archivo con nombre con acentos             | se guarda y se puede abrir              |
+| Eliminar un archivo                        | pide motivo y queda registrado          |
+| Ficha firmada de un paciente deshabilitado | se puede leer, no enmendar sin permiso  |
+| Recarga a mitad de una enmienda            | no se pierde la versión firmada         |
 
 ## Cómo verificar
 

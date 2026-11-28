@@ -9,10 +9,10 @@ sin planilla paralela ni discusión sobre números.
 
 ## Actores
 
-| Actor | Qué puede hacer |
-| ----- | --------------- |
-| Dueño | definir reglas y liquidar |
-| Profesional | ver su devengado |
+| Actor       | Qué puede hacer           |
+| ----------- | ------------------------- |
+| Dueño       | definir reglas y liquidar |
+| Profesional | ver su devengado          |
 
 ## Datos previos
 
@@ -52,12 +52,12 @@ Escenario: no se liquida sin comisiones
 
 ## Casos límite
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Regla con porcentaje mayor a 100 | se rechaza |
-| Dos reglas del mismo alcance | se aplica la más específica, y la pantalla lo dice |
-| Liquidar dos veces la misma quincena | se rechaza por período ya liquidado |
-| Profesional sin reglas | devengado en cero y aviso de que no comisiona |
+| Caso                                 | Qué debería pasar                                  |
+| ------------------------------------ | -------------------------------------------------- |
+| Regla con porcentaje mayor a 100     | se rechaza                                         |
+| Dos reglas del mismo alcance         | se aplica la más específica, y la pantalla lo dice |
+| Liquidar dos veces la misma quincena | se rechaza por período ya liquidado                |
+| Profesional sin reglas               | devengado en cero y aviso de que no comisiona      |
 
 ## Cómo verificar
 

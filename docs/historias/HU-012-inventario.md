@@ -9,10 +9,10 @@ descubra roto el día que falta el producto con la paciente en la camilla.
 
 ## Actores
 
-| Actor | Qué puede hacer |
-| ----- | --------------- |
-| Recepcionista | ver stock, registrar ingresos y egresos |
-| Dueño | lo mismo, más ajustar por conteo y configurar consumos |
+| Actor         | Qué puede hacer                                        |
+| ------------- | ------------------------------------------------------ |
+| Recepcionista | ver stock, registrar ingresos y egresos                |
+| Dueño         | lo mismo, más ajustar por conteo y configurar consumos |
 
 ## Datos previos
 
@@ -83,14 +83,14 @@ Escenario: el consumo se lista con su unidad
 
 ## Casos límite que hay que probar
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Cantidad negativa o cero | se rechaza antes de enviar |
-| Insumo con stock 0 | aparece en la lista y se puede reponer |
-| Dos ajustes seguidos | el historial conserva los dos |
-| Tratamiento sin consumo configurado | dice que no descuenta insumos todavía |
-| Insumo medido en cajas y en ml | cada uno usa su unidad |
-| Consumo de un insumo dado de baja | se avisa y no rompe la lista |
+| Caso                                | Qué debería pasar                      |
+| ----------------------------------- | -------------------------------------- |
+| Cantidad negativa o cero            | se rechaza antes de enviar             |
+| Insumo con stock 0                  | aparece en la lista y se puede reponer |
+| Dos ajustes seguidos                | el historial conserva los dos          |
+| Tratamiento sin consumo configurado | dice que no descuenta insumos todavía  |
+| Insumo medido en cajas y en ml      | cada uno usa su unidad                 |
+| Consumo de un insumo dado de baja   | se avisa y no rompe la lista           |
 
 ## Cómo verificar
 

@@ -31,11 +31,11 @@ Escenario: mes sin datos
 
 ## Casos límite
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Cambio de mes | los números se recalculan y no queda el anterior |
-| Un solo día con ventas | la barra y el eje se leen igual |
-| Importes grandes | se muestran completos |
+| Caso                   | Qué debería pasar                                |
+| ---------------------- | ------------------------------------------------ |
+| Cambio de mes          | los números se recalculan y no queda el anterior |
+| Un solo día con ventas | la barra y el eje se leen igual                  |
+| Importes grandes       | se muestran completos                            |
 | Mes anterior sin datos | la variación dice «sin comparación», no «+100 %» |
 
 ## Cómo verificar

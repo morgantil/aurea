@@ -44,13 +44,13 @@ Escenario: enlace vencido o inválido
 
 ## Casos límite
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Enlace de otro paciente | no muestra datos ajenos |
-| Reserva en el pasado | se rechaza con mensaje claro |
-| Límite de turnos activos | dice que alcanzó el máximo |
-| Paciente deshabilitado | el enlace no funciona y se explica |
-| Recarga después de reservar | el turno sigue listado |
+| Caso                        | Qué debería pasar                  |
+| --------------------------- | ---------------------------------- |
+| Enlace de otro paciente     | no muestra datos ajenos            |
+| Reserva en el pasado        | se rechaza con mensaje claro       |
+| Límite de turnos activos    | dice que alcanzó el máximo         |
+| Paciente deshabilitado      | el enlace no funciona y se explica |
+| Recarga después de reservar | el turno sigue listado             |
 
 ## Cómo verificar
 

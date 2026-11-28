@@ -25,11 +25,11 @@ Escenario: bitácora de retención
 
 ## Casos límite
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Política global (de fábrica) | se ve aunque pertenezca al negocio cero |
-| Negocio sin políticas propias | ve las globales, no una lista vacía |
-| Acción sin detalle | se muestra «sin detalle», no un hueco |
+| Caso                          | Qué debería pasar                       |
+| ----------------------------- | --------------------------------------- |
+| Política global (de fábrica)  | se ve aunque pertenezca al negocio cero |
+| Negocio sin políticas propias | ve las globales, no una lista vacía     |
+| Acción sin detalle            | se muestra «sin detalle», no un hueco   |
 
 ## Cómo verificar
 

@@ -37,13 +37,13 @@ Escenario: cerrar sesión
 
 ## Casos límite
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Negocio inexistente | error sin revelar si existe |
-| Usuario inactivo | no entra y se explica que está deshabilitado |
-| Sesión vencida | vuelve al ingreso, no una pantalla vacía |
-| Recarga del panel | mantiene la sucursal elegida |
-| Negocio sin sucursales | lo dice y no deja operar |
+| Caso                   | Qué debería pasar                            |
+| ---------------------- | -------------------------------------------- |
+| Negocio inexistente    | error sin revelar si existe                  |
+| Usuario inactivo       | no entra y se explica que está deshabilitado |
+| Sesión vencida         | vuelve al ingreso, no una pantalla vacía     |
+| Recarga del panel      | mantiene la sucursal elegida                 |
+| Negocio sin sucursales | lo dice y no deja operar                     |
 
 ## Cómo verificar
 

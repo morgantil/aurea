@@ -9,10 +9,10 @@ enviar** lo que no corresponde, dejando constancia de por qué.
 
 ## Actores
 
-| Actor | Qué puede hacer |
-| ----- | --------------- |
+| Actor         | Qué puede hacer                           |
+| ------------- | ----------------------------------------- |
 | Recepcionista | elegir plantilla, completar datos, enviar |
-| Dueño | crear plantillas, ver el historial |
+| Dueño         | crear plantillas, ver el historial        |
 
 ## Datos previos
 
@@ -49,13 +49,13 @@ Escenario: crear una plantilla
 
 ## Casos límite
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Marcador sin completar | el envío no se permite |
-| Plantilla de marketing a paciente con consentimiento | se envía y queda el registro |
-| Código de plantilla repetido | se rechaza explicando el conflicto |
-| Envío a paciente deshabilitado | se suprime con motivo |
-| Dos envíos seguidos | cada uno queda en el historial con su estado |
+| Caso                                                 | Qué debería pasar                            |
+| ---------------------------------------------------- | -------------------------------------------- |
+| Marcador sin completar                               | el envío no se permite                       |
+| Plantilla de marketing a paciente con consentimiento | se envía y queda el registro                 |
+| Código de plantilla repetido                         | se rechaza explicando el conflicto           |
+| Envío a paciente deshabilitado                       | se suprime con motivo                        |
+| Dos envíos seguidos                                  | cada uno queda en el historial con su estado |
 
 ## Cómo verificar
 

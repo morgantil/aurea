@@ -32,11 +32,11 @@ Escenario: sin suscripción
 
 ## Casos límite
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
+| Caso                             | Qué debería pasar                         |
+| -------------------------------- | ----------------------------------------- |
 | Cambio a un plan igual al actual | se rechaza o se explica que no hay cambio |
-| Métrica sin tope | dice «sin tope», no una barra al 100 % |
-| Factura emitida | aparece en el listado con número y estado |
+| Métrica sin tope                 | dice «sin tope», no una barra al 100 %    |
+| Factura emitida                  | aparece en el listado con número y estado |
 
 ## Cómo verificar
 

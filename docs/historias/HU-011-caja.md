@@ -10,10 +10,10 @@ faltante no se puede tapar: se justifica.
 
 ## Actores
 
-| Actor | Qué puede hacer |
-| ----- | --------------- |
+| Actor         | Qué puede hacer                                  |
+| ------------- | ------------------------------------------------ |
 | Recepcionista | abrir la caja del turno, ver movimientos, cerrar |
-| Dueño | revisar cierres y diferencias |
+| Dueño         | revisar cierres y diferencias                    |
 
 ## Datos previos
 
@@ -65,14 +65,14 @@ Escenario: no se cierra sin arqueo
 
 ## Casos límite que hay que probar
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Cierre con diferencia y motivo vacío | no se permite cerrar |
-| Conteo con decimales | se acepta y la diferencia se calcula exacta |
-| Cobro después de informar el conteo | el cierre avisa que hay movimientos nuevos |
-| Cerrar dos veces | el segundo intento se rechaza con el estado actual |
-| Doble clic en «Cerrar caja» | se registra **un** cierre |
-| Turno que cruza la medianoche | el cierre no mezcla días sin avisar |
+| Caso                                 | Qué debería pasar                                  |
+| ------------------------------------ | -------------------------------------------------- |
+| Cierre con diferencia y motivo vacío | no se permite cerrar                               |
+| Conteo con decimales                 | se acepta y la diferencia se calcula exacta        |
+| Cobro después de informar el conteo  | el cierre avisa que hay movimientos nuevos         |
+| Cerrar dos veces                     | el segundo intento se rechaza con el estado actual |
+| Doble clic en «Cerrar caja»          | se registra **un** cierre                          |
+| Turno que cruza la medianoche        | el cierre no mezcla días sin avisar                |
 
 ## Cómo verificar
 

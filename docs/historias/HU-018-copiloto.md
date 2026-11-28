@@ -26,11 +26,11 @@ Escenario: la pantalla aclara el alcance
 
 ## Casos límite
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Pregunta vacía | el botón está deshabilitado |
+| Caso                            | Qué debería pasar                    |
+| ------------------------------- | ------------------------------------ |
+| Pregunta vacía                  | el botón está deshabilitado          |
 | Pregunta con nombre de paciente | responde solo si puede, sin inventar |
-| Conversación de varios turnos | mantiene el hilo |
+| Conversación de varios turnos   | mantiene el hilo                     |
 
 ## Cómo verificar
 

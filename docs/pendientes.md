@@ -181,6 +181,22 @@ borrarlo desde la interfaz.
 
 ---
 
+**2026-11-28 · Los negocios de prueba purgados dejan datos huérfanos en las tablas de negocio**
+purgar-pruebas.mjs borra las filas de platform.*, pero no las de pp, crm, sales, etc.
+Resultado: 270 sucursales y 1574 pacientes de negocios que ya no existen. Hay que purgar también por
+enant_id huérfano y, mejor, no crear negocios en las pruebas.
+
+**2026-11-28 · instalar.mjs no instala: solo imprime instrucciones**
+El script que debería dejar un negocio listo imprime los curl para hacerlo a mano. datos:frescos
+tuvo que crear el usuario y las sucursales por su cuenta. Conviene que instalar.mjs haga lo que su
+nombre promete.
+
+**2026-11-28 · pnpm datos:frescos deja los datos limpios, pero no reinicia la caja ni las ventas impagas**
+Repone sucursales, pacientes, agenda, inventario y plantillas. Las ventas y la caja del día quedan
+como estaban; falta que el escenario de caja quede siempre en el mismo estado.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**

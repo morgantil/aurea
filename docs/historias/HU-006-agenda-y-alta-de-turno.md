@@ -10,10 +10,10 @@ de importar.
 
 ## Actores
 
-| Actor | Qué puede hacer |
-| ----- | --------------- |
-| Recepcionista | ver la agenda, agendar, cambiar el estado de un turno |
-| Profesional | lo mismo, limitado a su propia agenda (ver HU de permisos) |
+| Actor         | Qué puede hacer                                            |
+| ------------- | ---------------------------------------------------------- |
+| Recepcionista | ver la agenda, agendar, cambiar el estado de un turno      |
+| Profesional   | lo mismo, limitado a su propia agenda (ver HU de permisos) |
 
 ## Datos previos
 
@@ -96,13 +96,13 @@ Escenario: los estados imposibles se rechazan
 
 ## Casos límite que hay que probar
 
-| Caso | Qué debería pasar |
-| ---- | ----------------- |
-| Paciente deshabilitado | no se ofrece en la búsqueda y el alta falla explicando por qué |
-| Tratamiento sin precio vigente | no aparece en la lista |
-| Duración en 0 o negativa | se rechaza antes de enviar |
-| Doble clic en «Agendar» | se crea **un** turno, no dos |
-| Sucursal sin profesionales | la pantalla avisa que no hay con quién agendar |
+| Caso                               | Qué debería pasar                                                            |
+| ---------------------------------- | ---------------------------------------------------------------------------- |
+| Paciente deshabilitado             | no se ofrece en la búsqueda y el alta falla explicando por qué               |
+| Tratamiento sin precio vigente     | no aparece en la lista                                                       |
+| Duración en 0 o negativa           | se rechaza antes de enviar                                                   |
+| Doble clic en «Agendar»            | se crea **un** turno, no dos                                                 |
+| Sucursal sin profesionales         | la pantalla avisa que no hay con quién agendar                               |
 | Hora en el límite (23:55 + 60 min) | se rechaza o se ajusta, nunca se guarda un turno que cruza el día sin avisar |
 
 ## Cómo verificar
