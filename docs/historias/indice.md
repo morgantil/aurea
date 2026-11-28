@@ -12,6 +12,8 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-004 | Cierre de caja con arqueo               | FIN    | Must      | borrador |
 | HU-005 | Consola de AUREA (superadmin), 6 partes | PLT    | Must      | borrador |
 | HU-006 | Agenda del día y alta de turno         | AGE    | Must      | lista    |
+| HU-007 | Pacientes: búsqueda, alta, edición     | CLI    | Must      | lista    |
+| HU-008 | Fichas: borrador, firma, enmienda      | HC     | Must      | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 
