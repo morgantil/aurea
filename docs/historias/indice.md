@@ -20,6 +20,13 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-012 | Inventario: stock y consumo            | INV    | Must      | lista    |
 | HU-013 | Comisiones y liquidación               | STAFF  | Must      | lista    |
 | HU-014 | Mensajes: plantillas y supresiones     | COM    | Must      | lista    |
+| HU-015 | Reportes del mes                       | RPT    | Must      | lista    |
+| HU-016 | Plan y consumo del negocio             | BILL   | Must      | lista    |
+| HU-017 | Auditoría y retención                  | AUD    | Must      | lista    |
+| HU-018 | Copiloto                               | COP    | Should    | lista    |
+| HU-019 | Ajustes de sucursal                    | ORG    | Must      | lista    |
+| HU-020 | Ingreso y panel                        | IAM    | Must      | lista    |
+| HU-021 | Portal del paciente                    | PRT    | Must      | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 
