@@ -43,7 +43,11 @@ incierto.
     sí, `.env` no.
 11. **Nada destructivo sin leerlo antes.** Migraciones, `reset`, borrados y fuerza de push: se
     leen, se entienden y recién ahí se ejecutan.
-12. **Si una regla te impide avanzar, se discute la regla.** No se la saltea en silencio. Una
+12. **Historia antes que código.** Ninguna funcionalidad se implementa sin su historia escrita y
+    aprobada: propósito, actores, escenarios y criterios de aceptación. Si la historia no existe,
+    lo que se escribe primero es la historia. Vale también para funcionalidad ya construida: la
+    deuda se paga escribiéndola, no declarándola conocida.
+13. **Si una regla te impide avanzar, se discute la regla.** No se la saltea en silencio. Una
     excepción no registrada es deuda.
 
 ## Buenas prácticas que no se negocian
