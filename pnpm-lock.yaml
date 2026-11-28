@@ -505,6 +505,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-audit':
+        specifier: workspace:*
+        version: link:../audit
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam

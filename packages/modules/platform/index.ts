@@ -27,6 +27,7 @@ export {
   resolveTenantByHost,
 } from "./src/application/resolve-tenant.ts";
 export { type ResumenNegocio, resumenNegocio } from "./src/application/summary.ts";
+export { abrirSoporte, cerrarSoporte, type SesionSoporte } from "./src/application/support.ts";
 export {
   acceptsRequests,
   assertCanEnable,

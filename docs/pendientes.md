@@ -219,6 +219,18 @@ desde la consola, que es lo que pide HU-005.5.
 
 ---
 
+**2026-11-28 · La sesión de soporte devuelve 500 y el registro no dice por qué**
+Los dos endpoints de HU-022 están escritos y ypecheck pasa, pero abrir una sesión falla con 500 y
+unos 40 ms. El registro de la API anota el estado y la ruta, **no el mensaje ni la traza**: no se
+pudo diagnosticar desde el log. Hay que registrar error.message y error.stack en los 500 antes de
+seguir con soporte.
+
+**2026-11-28 · La observabilidad no alcanza para depurar**
+Ver arriba: un 500 sin causa obliga a adivinar. Es la segunda vez en la sesión que se pierde tiempo
+por esto.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**

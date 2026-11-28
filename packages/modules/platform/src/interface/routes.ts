@@ -14,6 +14,7 @@ import { asignarPlan, listarPlanes } from "../application/plans.ts";
 import { provisionTenantComplete } from "../application/provision-complete.ts";
 import { changeTenantStatus, resolveTenantByHost } from "../application/resolve-tenant.ts";
 import { resumenNegocio } from "../application/summary.ts";
+import { abrirSoporte, cerrarSoporte } from "../application/support.ts";
 import type { TenantStatus } from "../domain/tenant.ts";
 
 /**
@@ -66,6 +67,35 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
         status: result.status,
         admin: result.admin,
       });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Abre una sesión de soporte sobre un centro; el servidor resuelve el administrador. */
+  app.post("/v1/platform/tenants/:id/support-sessions", async (request, reply) => {
+    try {
+      const operador = await requireOperator(request);
+      const { id } = request.params as { id: string };
+      const body = request.body as { reason?: string; minutes?: number };
+      reply.code(201).send(
+        await abrirSoporte({
+          tenantId: id,
+          operatorId: operador.id,
+          reason: body?.reason ?? "",
+          ...(body?.minutes ? { minutes: body.minutes } : {}),
+        }),
+      );
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.delete("/v1/platform/tenants/:id/support-sessions/:sessionId", async (request, reply) => {
+    try {
+      const operador = await requireOperator(request);
+      const { id, sessionId } = request.params as { id: string; sessionId: string };
+      reply.send(await cerrarSoporte({ tenantId: id, sessionId, operatorId: operador.id }));
     } catch (error) {
       fail(reply, error);
     }
