@@ -208,7 +208,7 @@ pagos. Un centro que no pagó sigue sumando.
 
 ---
 
-**2026-11-28 · La consola no permite asignar plan desde la pantalla**
+**2026-11-28 · [RESUELTO 2026-11-28] La consola no permite asignar plan desde la pantalla**
 La API ya expone GET /v1/platform/plans y POST /v1/platform/tenants/:id/plan, y el cliente web
 tiene las funciones, pero el detalle del centro todavía no muestra el selector: el parche de la
 interfaz no se aplicó. Por eso la facturación mensual sigue en cero.

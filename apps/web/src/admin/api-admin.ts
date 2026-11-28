@@ -122,6 +122,28 @@ export function resumenNegocio(token: string): Promise<ResumenNegocio> {
   return pedir<ResumenNegocio>(token, "/v1/platform/summary");
 }
 
+export interface PlanPlataforma {
+  id: string;
+  code: string;
+  name: string;
+  priceMinor: string;
+  currency: string;
+  active: boolean;
+  centros: number;
+  limites: { metric: string; value: number }[];
+}
+
+export function planes(token: string): Promise<{ planes: PlanPlataforma[] }> {
+  return pedir<{ planes: PlanPlataforma[] }>(token, "/v1/platform/plans");
+}
+
+export function asignarPlan(token: string, tenantId: string, planId: string) {
+  return pedir<{ id: string; planId: string }>(token, `/v1/platform/tenants/${tenantId}/plan`, {
+    method: "POST",
+    body: JSON.stringify({ planId }),
+  });
+}
+
 export async function detalleCentro(token: string, id: string): Promise<DetalleCentro> {
   // la API envuelve el detalle: `{ tenant, modules }`
   const datos = await pedir<{ tenant: DetalleCentro }>(token, `/v1/platform/tenants/${id}`);

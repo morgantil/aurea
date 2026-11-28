@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
+import { pesos } from "../api.ts";
 import {
+  asignarPlan,
   type Centro,
   cambiarEstado,
   type DetalleCentro as Detalle,
   detalleCentro,
+  type PlanPlataforma,
+  planes,
   textoEstado,
 } from "./api-admin.ts";
 
@@ -31,6 +35,25 @@ export function DetalleCentro({
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [catalogo, setCatalogo] = useState<PlanPlataforma[]>([]);
+  const [planElegido, setPlanElegido] = useState("");
+
+  useEffect(() => {
+    let cancelado = false;
+    planes(token)
+      .then((datos) => {
+        if (cancelado) return;
+        setCatalogo(datos.planes);
+        const primero = datos.planes[0];
+        if (primero) setPlanElegido((valor) => valor || primero.id);
+      })
+      .catch(() => {
+        if (!cancelado) setCatalogo([]);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [token]);
 
   useEffect(() => {
     let cancelado = false;
@@ -79,6 +102,23 @@ export function DetalleCentro({
     }
   }
 
+  async function asignar() {
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      await asignarPlan(token, centro.id, planElegido);
+      setAviso("Plan asignado. La facturación mensual ya lo cuenta.");
+      const datos = await detalleCentro(token, centro.id);
+      setDetalle(datos);
+      onCambio();
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos asignar el plan.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   return (
     <section className="tarjeta" aria-labelledby="detalle-centro">
       <h2 id="detalle-centro" className="titulo-seccion">
@@ -107,9 +147,42 @@ export function DetalleCentro({
         </div>
         <div>
           <dt>Plan</dt>
-          <dd>{detalle?.plan_id ?? "sin plan asignado"}</dd>
+          <dd>
+            {detalle?.plan_id
+              ? (catalogo.find((plan) => plan.id === detalle.plan_id)?.name ?? "plan asignado")
+              : "sin plan asignado"}
+          </dd>
         </div>
       </dl>
+
+      <div className="campo">
+        <label htmlFor="plan-centro">Asignar plan</label>
+        <select
+          id="plan-centro"
+          value={planElegido}
+          onChange={(evento) => setPlanElegido(evento.target.value)}
+          aria-describedby="plan-centro-ayuda"
+        >
+          {catalogo.map((plan) => (
+            <option key={plan.id} value={plan.id}>
+              {plan.name} · {pesos(plan.priceMinor)}
+            </option>
+          ))}
+        </select>
+        <p id="plan-centro-ayuda" className="ayuda">
+          El plan define los límites del centro y cuánto suma a la facturación mensual.
+        </p>
+      </div>
+      <div className="accesos">
+        <button
+          type="button"
+          className="secundario"
+          onClick={() => void asignar()}
+          disabled={ocupado || !planElegido}
+        >
+          Asignar plan
+        </button>
+      </div>
 
       <div className="campo">
         <label htmlFor="motivo-suspension">Motivo</label>
