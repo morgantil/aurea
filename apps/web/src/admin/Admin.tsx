@@ -33,6 +33,7 @@ export function Admin() {
   const [resumen, setResumen] = useState<ResumenNegocio | null>(null);
   const [catalogo, setCatalogo] = useState<PlanPlataforma[]>([]);
   const [facturas, setFacturas] = useState<FacturaSaaS[]>([]);
+  const [motivoAnulacion, setMotivoAnulacion] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -95,6 +96,20 @@ export function Admin() {
       await cargar(token);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos marcar la factura.");
+    }
+  }
+
+  async function anularFactura(factura: FacturaSaaS) {
+    if (!token) return;
+    setError(null);
+    setAviso(null);
+    try {
+      await cambiarEstadoFactura(token, factura.id, "anular", motivoAnulacion.trim());
+      setAviso(`Factura ${factura.number} anulada.`);
+      setMotivoAnulacion("");
+      await cargar(token);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos anular la factura.");
     }
   }
 
@@ -245,6 +260,20 @@ export function Admin() {
           <p className="ayuda">
             Emite una factura por centro activo con plan. No duplica las que ya existen.
           </p>
+          <div className="campo">
+            <label htmlFor="motivo-anulacion">Motivo de anulación</label>
+            <input
+              id="motivo-anulacion"
+              type="text"
+              value={motivoAnulacion}
+              onChange={(evento) => setMotivoAnulacion(evento.target.value)}
+              placeholder="se emitió por error"
+              aria-describedby="motivo-anulacion-ayuda"
+            />
+            <p id="motivo-anulacion-ayuda" className="ayuda">
+              Necesario para anular. Una factura emitida no se edita: se anula y se emite otra.
+            </p>
+          </div>
           {facturas.length === 0 ? (
             <p className="ayuda">Todavía no hay facturas emitidas.</p>
           ) : (
@@ -271,13 +300,23 @@ export function Admin() {
                       <td data-etiqueta="Estado">{factura.status}</td>
                       <td data-etiqueta="Acción">
                         {factura.status === "issued" ? (
-                          <button
-                            type="button"
-                            className="chico secundario"
-                            onClick={() => void pagarFactura(factura)}
-                          >
-                            Marcar pagada
-                          </button>
+                          <div className="acciones">
+                            <button
+                              type="button"
+                              className="chico secundario"
+                              onClick={() => void pagarFactura(factura)}
+                            >
+                              Marcar pagada
+                            </button>
+                            <button
+                              type="button"
+                              className="chico secundario"
+                              onClick={() => void anularFactura(factura)}
+                              disabled={motivoAnulacion.trim().length < 5}
+                            >
+                              Anular
+                            </button>
+                          </div>
                         ) : (
                           "—"
                         )}

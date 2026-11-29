@@ -172,13 +172,15 @@ export function emitirFacturas(
   return pedir(token, "/v1/platform/invoices/run", { method: "POST", body: JSON.stringify({}) });
 }
 
-export function cambiarEstadoFactura(token: string, id: string, action: "pagar" | "anular") {
+export function cambiarEstadoFactura(
+  token: string,
+  id: string,
+  action: "pagar" | "anular",
+  reason?: string,
+) {
   return pedir<{ id: string; status: string }>(token, `/v1/platform/invoices/${id}/status`, {
     method: "POST",
-    body: JSON.stringify({
-      action,
-      ...(action === "anular" ? { reason: "anulada por el operador" } : {}),
-    }),
+    body: JSON.stringify({ action, ...(reason ? { reason } : {}) }),
   });
 }
 
