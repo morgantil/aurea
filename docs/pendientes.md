@@ -231,6 +231,19 @@ por esto.
 
 ---
 
+**2026-11-28 · El horario de atención no existe como ajuste ni se valida**
+HU-024 pide que la agenda deje de ofrecer horarios fuera del horario de la sucursal. Hoy no hay
+ajuste de apertura y cierre, y createAppointment no valida franja horaria: solo rechaza el pasado y
+el solapamiento. Implementarlo requiere (1) el ajuste por sucursal en pp.setting y (2) la
+validación en el dominio de agenda, con su prueba. Sin lo segundo, mostrar el ajuste sería mentir en
+la pantalla.
+
+**2026-11-28 · El aviso de "profesional creado" se pierde**
+Al completar el último paso, el bloque de primeros pasos desaparece y se lleva su mensaje de
+confirmación. Hay que mover el aviso al panel o mostrar un "listo, ya podés dar turnos".
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**
