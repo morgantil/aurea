@@ -42,6 +42,7 @@ try {
     semilla("scripts/datos-demo.mjs");
     semilla("scripts/inventario-demo.mjs");
     semilla("scripts/comunicacion-demo.mjs");
+    semilla("scripts/fichas-demo.mjs");
     console.log("\ndatos frescos listos. Credenciales: demo@aurea.local / arbet-clinica-2026-ok");
     process.exit(0);
   }
@@ -196,5 +197,6 @@ await asegurarSucursal();
 semilla("scripts/datos-demo.mjs");
 semilla("scripts/inventario-demo.mjs");
 semilla("scripts/comunicacion-demo.mjs");
+semilla("scripts/fichas-demo.mjs");
 
 console.log("\ndatos frescos listos. Credenciales: demo@aurea.local / arbet-clinica-2026-ok");
