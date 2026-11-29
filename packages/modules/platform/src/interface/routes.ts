@@ -8,6 +8,11 @@
 import { withPlatformTx } from "@aurea/db";
 import { DomainError, toProblem } from "@aurea/kernel";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import {
+  cambiarEstadoFactura,
+  emitirFacturasDelPeriodo,
+  listarFacturas,
+} from "../application/invoices.ts";
 import { enabledModules, setFlag, toggleModule } from "../application/modules.ts";
 import { authenticateOperator, type Operador } from "../application/operator-auth.ts";
 import { asignarPlan, cambiarEstadoPlan, listarPlanes } from "../application/plans.ts";
@@ -113,6 +118,42 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requireOperator(request);
       reply.send(await listarPlanes());
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Facturas que la plataforma le emite a los centros. */
+  app.get("/v1/platform/invoices", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      reply.send(await listarFacturas());
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Emite las facturas del período para los centros activos con plan. */
+  app.post("/v1/platform/invoices/run", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      const body = request.body as { month?: string };
+      reply.code(201).send(await emitirFacturasDelPeriodo(body?.month));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Marca una factura como pagada o la anula con motivo. */
+  app.post("/v1/platform/invoices/:id/status", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      const { id } = request.params as { id: string };
+      const body = request.body as { action?: "pagar" | "anular"; reason?: string };
+      if (body?.action !== "pagar" && body?.action !== "anular") {
+        throw new DomainError("VALIDATION_FAILED", "action debe ser pagar o anular");
+      }
+      reply.send(await cambiarEstadoFactura(id, body.action, body.reason));
     } catch (error) {
       fail(reply, error);
     }

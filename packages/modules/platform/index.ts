@@ -6,6 +6,13 @@
  */
 
 export {
+  cambiarEstadoFactura,
+  emitirFacturasDelPeriodo,
+  type FacturaSaaS,
+  listarFacturas,
+  periodoDe,
+} from "./src/application/invoices.ts";
+export {
   createFeatureFlags,
   enabledModules,
   type FeatureFlagClient,
