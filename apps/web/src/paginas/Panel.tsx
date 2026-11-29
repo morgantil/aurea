@@ -3,6 +3,7 @@ import { agenda, type Branch, hoy, pesos } from "../api.ts";
 import { antiguedad } from "../api-cobros.ts";
 import { mesActual, tablero } from "../api-reportes.ts";
 import type { Vista } from "../componentes/Marco.tsx";
+import { PrimerosPasos } from "../componentes/PrimerosPasos.tsx";
 import type { Sesion } from "../sesion.ts";
 
 interface Resumen {
@@ -74,6 +75,8 @@ export function Panel({
           {error}
         </p>
       ) : null}
+
+      <PrimerosPasos sesion={sesion} branchId={branchId} />
 
       <div className="kpis">
         <div className="kpi">
