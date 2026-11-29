@@ -13,6 +13,7 @@
   "description": "Despachador de eventos y trabajos programados",
   "dependencies": {
     "@aurea/db": "workspace:*",
-    "@aurea/kernel": "workspace:*"
+    "@aurea/kernel": "workspace:*",
+    "@aurea/module-staff": "workspace:*"
   }
 }

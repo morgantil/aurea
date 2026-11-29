@@ -3,7 +3,7 @@
 > Único tablero. Se actualiza en cada commit que avance trabajo.
 > Si algo no está acá, no está pasando.
 
-**Última actualización**: 2026-11-26
+**Última actualización**: 2026-11-29
 
 ## Dónde estamos
 
@@ -58,18 +58,23 @@
 | Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora                 |
 | Reportes (fase 4)               | ✅ tablero, ingresos, turnos, servicios, retención y cobros por medio           |
 | Planes y suscripciones (fase 4) | ✅ catálogo, límites por uso, cambio prorrateado y factura inmutable            |
-| Comisiones y personal (fase 4)  | 🚧 en curso — devengo por turno atendido y liquidación quincenal                |
+| Comisiones y personal (fase 4)  | 🚧 en curso — devengo automático al atender el turno y liquidación quincenal    |
 
 ## En curso
 
-| Quién  | Qué                                                                  | Desde      |
-| ------ | -------------------------------------------------------------------- | ---------- |
-| agente | Comisiones: corregir el cálculo en puntos básicos y cerrar el módulo | 2026-11-26 |
+| Quién  | Qué                                                                        | Desde      |
+| ------ | --------------------------------------------------------------------------- | ---------- |
+| agente | Comisiones: falta la guarda de solapamiento en la liquidación y el asiento contable al pagar | 2026-11-26 |
 
 ## Bloqueos
 
-Ninguno técnico. **Un bloqueo operativo**: cada instalación, migración, prueba y push requiere
-aprobación manual del sandbox, y eso frena el ritmo.
+Ninguno técnico que frene el diseño. **Dos bloqueos operativos**:
+
+1. Cada instalación, migración, prueba y push requiere aprobación manual del sandbox, y eso frena
+   el ritmo.
+2. Esta máquina no tiene Docker ni Node 22+: no se puede levantar Postgres/MinIO/Mailpit local, así
+   que no corren las pruebas que necesitan base viva, `check:boundaries` ni `pnpm e2e`. Detalle en
+   `docs/pendientes.md` (sección «Operación — entorno local»).
 
 ## Riesgos asumidos
 

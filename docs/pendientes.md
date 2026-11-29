@@ -852,6 +852,17 @@ Dos volcados de crash de Node (conexión de PostgreSQL cortada) de una sesión d
 Windows, con ruta local de usuario incluida. No documentaban nada y no debían estar en el repo.
 Se borraron.
 
+**✅ 2026-11-29 · El devengo ya lo dispara el evento de asistencia (entrada 2026-11-26, "Deuda
+técnica de comisiones")**
+`apps/worker/src/index.ts` ahora escucha `scheduling.appointment.status_changed` y llama a
+`accrueForAppointment` cuando el turno queda `attended`. Sigue existiendo el endpoint manual
+`POST /v1/staff/appointments/:id/accrue` (lo usan las pruebas de aceptación); como el devengo es
+idempotente por (turno, profesional), no hay riesgo de pagar dos veces si se dispara por las dos
+vías. No se pudo correr `apps/api/src/staff.test.ts` ni `test:isolation` para confirmarlo contra una
+base viva: esta máquina no tiene Docker instalado, así que no hay Postgres local. Quedan igual sin
+cerrar, y documentadas en su entrada original, las otras dos deudas del módulo: la liquidación no
+valida solapamiento entre quincenas y el pago de una liquidación no genera asiento contable.
+
 ## Operación — entorno local
 
 **2026-11-29 · Node del sistema (20.20.2) con vulnerabilidad alta sin parche (CVE-2026-111497)**
@@ -861,3 +872,11 @@ seguir con Postgres/API locales ya levantados). Subir a 22.23.4, 24.22.1 o 26.12
 dependencias nuevas o exponer el entorno a algo que no sea local.
 → Lo destraba: decisión manual del dueño de la máquina (el agente no tiene permiso para instalar
 software a nivel de sistema ni scripts de terceros sin supervisión directa).
+
+**2026-11-29 · Esta máquina no tiene Docker**
+`pnpm infra:up` no puede levantar Postgres, MinIO ni Mailpit. Sin base viva, no corren
+`apps/api/src/*.test.ts` (los que usan `inject` contra PostgreSQL real), `test:isolation`,
+`check:rls` ni `pnpm e2e`. Sí corren los tests de dominio puro (Vitest sin DB), el lint y el
+typecheck por paquete. `check:boundaries` tampoco corre: `dependency-cruiser` exige Node `^22||^24||>=26`
+y acá hay 20.20.2 (ver la entrada de arriba).
+→ Lo destraba: instalar Docker (o Docker Desktop/Engine) en esta máquina, decisión del dueño.
