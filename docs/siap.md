@@ -2,20 +2,28 @@
 
 **Actualizado**: 2026-11-29 · **Estado del documento**: incompleto por falta de fuente
 
-## Lo primero: falta la fuente
+## La fuente: `docs/source/`
 
-`AGENTS.md` dice que la verdad funcional está en `docs/source/` (análisis funcional, manual de
-arquitectura, modelo UX). **Esa carpeta no existe en el repositorio.** Se perdió, nunca se subió o
-vivió fuera del repo.
+El relevamiento del sistema original está versionado en `docs/source/`. Es la referencia para saber
+qué hace SIAP y qué debe hacer AUREA.
 
-Sin ella, este documento **no puede afirmar qué hace SIAP**: solo puede describir qué hace AUREA y
-marcar qué se sabe que el original tiene y acá falta. Cualquier lista completa sería inventada, y una
-lista inventada es peor que ninguna.
+| Documento                                               | Qué contiene                                         |
+| ------------------------------------------------------- | ---------------------------------------------------- |
+| `01-superficie-publica.md`                              | qué se ve sin sesión y cómo es la entrada al sistema |
+| `02-inventario.md`                                      | inventario de pantallas del original                 |
+| `03-barrido-pantallas.md`                               | recorrido pantalla por pantalla                      |
+| `04-admin.md`                                           | la administración del negocio en el original         |
+| `05-ficha-paciente.md`                                  | la ficha del paciente, campo por campo               |
+| `06-presupuestos.md`                                    | presupuestos y su conversión a venta                 |
+| `07-cadena-comercial.md`                                | de la consulta al cobro                              |
+| `08-roles-permisos.md`                                  | quién puede hacer qué                                |
+| `09-modelo-datos.md`                                    | entidades y relaciones deducidas                     |
+| `AUREA-Analisis-Funcional-v1.0.md`                      | los 185 requisitos numerados                         |
+| `AUREA-Manual-Arquitectura-v1.0.md`                     | cómo está construido AUREA                           |
+| `AUREA_Modelo_UX_Pantallas_Componentes_con_Mockups.pdf` | modelo de pantallas y componentes                    |
 
-**Para completarlo hace falta una de estas dos cosas:**
-
-1. Acceso a SIAP (usuario y clave del negocio de prueba) para relevar pantalla por pantalla, o
-2. Los documentos/screenshots del relevamiento original, subidos a `docs/source/`.
+**Regla**: si algo de SIAP no está en estos documentos, no se implementa «de memoria». Se releva y se
+documenta primero (regla 12 de `AGENTS.md`).
 
 ## Qué hace AUREA hoy (verificable en el código)
 
