@@ -10,7 +10,7 @@ import { DomainError, toProblem } from "@aurea/kernel";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { enabledModules, setFlag, toggleModule } from "../application/modules.ts";
 import { authenticateOperator, type Operador } from "../application/operator-auth.ts";
-import { asignarPlan, listarPlanes } from "../application/plans.ts";
+import { asignarPlan, cambiarEstadoPlan, listarPlanes } from "../application/plans.ts";
 import { provisionTenantComplete } from "../application/provision-complete.ts";
 import { changeTenantStatus, resolveTenantByHost } from "../application/resolve-tenant.ts";
 import { resumenNegocio } from "../application/summary.ts";
@@ -113,6 +113,21 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requireOperator(request);
       reply.send(await listarPlanes());
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Activa o desactiva un plan. Un plan en uso no se puede desactivar. */
+  app.post("/v1/platform/plans/:id/status", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      const { id } = request.params as { id: string };
+      const body = request.body as { active?: boolean };
+      if (typeof body?.active !== "boolean") {
+        throw new DomainError("VALIDATION_FAILED", "active es obligatorio");
+      }
+      reply.send(await cambiarEstadoPlan(id, body.active));
     } catch (error) {
       fail(reply, error);
     }

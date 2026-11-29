@@ -144,6 +144,13 @@ export function asignarPlan(token: string, tenantId: string, planId: string) {
   });
 }
 
+export function cambiarEstadoPlan(token: string, planId: string, active: boolean) {
+  return pedir<{ id: string; active: boolean }>(token, `/v1/platform/plans/${planId}/status`, {
+    method: "POST",
+    body: JSON.stringify({ active }),
+  });
+}
+
 export interface SesionSoporte {
   sessionId: string;
   expiresAt: string;

@@ -78,3 +78,42 @@ export async function asignarPlan(
 
 /** Solo para tipar la tabla de límites sin `any`. */
 export type TenantRef = TenantId;
+
+/**
+ * Activa o desactiva un plan del catálogo.
+ *
+ * Un plan **en uso no se puede desactivar**: dejaría centros con un plan que ya no existe. La regla
+ * vive en el servidor y el mensaje dice cuántos centros hay que mover primero.
+ */
+export async function cambiarEstadoPlan(
+  planId: string,
+  activo: boolean,
+): Promise<{ id: string; active: boolean }> {
+  return withPlatformTx(async (tx) => {
+    const plan = await tx.query("SELECT id FROM platform.plan WHERE id = $1", [planId]);
+    if (plan.rowCount === 0) {
+      throw new DomainError("NOT_FOUND", "el plan no existe", { planId });
+    }
+
+    if (!activo) {
+      const enUso = await tx.query(
+        "SELECT count(*)::int AS n FROM platform.tenant WHERE plan_id = $1",
+        [planId],
+      );
+      const centros = Number(enUso.rows[0]?.n ?? 0);
+      if (centros > 0) {
+        throw new DomainError(
+          "PRECONDITION_FAILED",
+          `no se puede desactivar: ${centros} centro(s) lo están usando. Movelos a otro plan primero.`,
+          { planId, centros },
+        );
+      }
+    }
+
+    const { rows } = await tx.query(
+      "UPDATE platform.plan SET active = $2 WHERE id = $1 RETURNING id, active",
+      [planId, activo],
+    );
+    return { id: rows[0].id, active: rows[0].active };
+  });
+}

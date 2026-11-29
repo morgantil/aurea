@@ -3,11 +3,14 @@ import { pesos } from "../api.ts";
 import {
   altaCentro,
   type Centro,
+  cambiarEstadoPlan,
   centros,
   ErrorAdmin,
   guardarToken,
   leerToken,
   olvidarToken,
+  type PlanPlataforma,
+  planes,
   type ResumenNegocio,
   resumenNegocio,
   textoEstado,
@@ -24,6 +27,7 @@ export function Admin() {
   const [token, setToken] = useState<string | null>(() => leerToken());
   const [lista, setLista] = useState<Centro[]>([]);
   const [resumen, setResumen] = useState<ResumenNegocio | null>(null);
+  const [catalogo, setCatalogo] = useState<PlanPlataforma[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -34,9 +38,14 @@ export function Admin() {
     setCargando(true);
     setError(null);
     try {
-      const [datos, numeros] = await Promise.all([centros(clave), resumenNegocio(clave)]);
+      const [datos, numeros, planesDatos] = await Promise.all([
+        centros(clave),
+        resumenNegocio(clave),
+        planes(clave),
+      ]);
       setLista(datos);
       setResumen(numeros);
+      setCatalogo(planesDatos.planes);
     } catch (fallo) {
       if (fallo instanceof ErrorAdmin && fallo.status === 401) {
         olvidarToken();
@@ -53,6 +62,19 @@ export function Admin() {
   useEffect(() => {
     if (token) void cargar(token);
   }, [token, cargar]);
+
+  async function alternarPlan(plan: PlanPlataforma) {
+    if (!token) return;
+    setError(null);
+    setAviso(null);
+    try {
+      await cambiarEstadoPlan(token, plan.id, !plan.active);
+      setAviso(`Plan ${plan.name} ${plan.active ? "desactivado" : "activado"}.`);
+      await cargar(token);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos cambiar el plan.");
+    }
+  }
 
   function ingresar(clave: string) {
     guardarToken(clave);
@@ -175,6 +197,56 @@ export function Admin() {
         {elegido ? (
           <DetalleCentro token={token} centro={elegido} onCambio={() => void cargar(token)} />
         ) : null}
+
+        <section className="tarjeta" aria-labelledby="planes-titulo">
+          <h2 id="planes-titulo" className="titulo-seccion">
+            Planes
+          </h2>
+          <div className="tabla-envoltura">
+            <table>
+              <caption>Catálogo de planes</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Plan</th>
+                  <th scope="col">Precio</th>
+                  <th scope="col">Centros</th>
+                  <th scope="col">Límites</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                {catalogo.map((plan) => (
+                  <tr key={plan.id}>
+                    <th scope="row">{plan.name}</th>
+                    <td data-etiqueta="Precio">{pesos(plan.priceMinor)}</td>
+                    <td data-etiqueta="Centros">{plan.centros}</td>
+                    <td data-etiqueta="Límites">{plan.limites.length}</td>
+                    <td data-etiqueta="Estado">{plan.active ? "Activo" : "Desactivado"}</td>
+                    <td data-etiqueta="Acción">
+                      <button
+                        type="button"
+                        className="chico secundario"
+                        onClick={() => void alternarPlan(plan)}
+                        disabled={plan.active && plan.centros > 0}
+                        title={
+                          plan.active && plan.centros > 0
+                            ? "No se puede desactivar: hay centros usándolo"
+                            : undefined
+                        }
+                      >
+                        {plan.active ? "Desactivar" : "Activar"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="ayuda">
+            Un plan en uso no se puede desactivar: primero hay que mover esos centros a otro plan.
+          </p>
+        </section>
 
         <section className="tarjeta" aria-labelledby="alta-centro">
           <h2 id="alta-centro" className="titulo-seccion">
