@@ -14,6 +14,7 @@ export {
 export {
   type AccrualRow,
   assertNotSettled,
+  assertPeriodNotSettled,
   assertRule,
   assertSettleable,
   type CommissionRule,
@@ -22,6 +23,7 @@ export {
   type RuleScope,
   resolveRule,
   ruleApplies,
+  type SettlementPeriod,
   type SettlementSummary,
   settlementPeriod,
   summarizeSettlement,

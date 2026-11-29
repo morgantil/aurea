@@ -142,6 +142,40 @@ export function assertNotSettled(status: string): void {
   }
 }
 
+export interface SettlementPeriod {
+  start: string;
+  end: string;
+}
+
+function overlap(a: SettlementPeriod, b: SettlementPeriod): boolean {
+  return a.start <= b.end && b.start <= a.end;
+}
+
+/**
+ * Impide emitir una liquidación que se superponga con una ya existente del mismo profesional.
+ *
+ * Hace falta aunque los devengos ya liquidados no vuelvan a aparecer (quedan en `settled`): si un
+ * turno se corrige después y devenga tarde dentro de un período ya cerrado, ese devengo sí vuelve
+ * a aparecer como pendiente, y liquidarlo crearía una segunda liquidación para el mismo período en
+ * lugar de un error claro.
+ */
+export function assertPeriodNotSettled(
+  existing: SettlementPeriod[],
+  period: SettlementPeriod,
+): void {
+  const previa = existing.find((otro) => overlap(otro, period));
+  if (previa) {
+    throw new DomainError(
+      "CONFLICT",
+      "ya existe una liquidación que se superpone con este período",
+      {
+        period,
+        existente: previa,
+      },
+    );
+  }
+}
+
 /** Período de liquidación quincenal, que es como se paga en la mayoría de los consultorios. */
 export function settlementPeriod(reference: string, half: 1 | 2): { start: string; end: string } {
   const [anio, mes] = reference.split("-").map(Number);

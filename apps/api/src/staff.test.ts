@@ -196,4 +196,38 @@ describe("comisiones", () => {
     });
     expect(response.statusCode).toBe(412);
   });
+
+  it("si un turno se corrige después de liquidar, se rechaza en vez de duplicar la liquidación", async () => {
+    const { settlementPeriod } = await import("@aurea/module-staff");
+    const mes = fecha.slice(0, 7);
+    const quincena = Number(fecha.slice(8, 10)) <= 15 ? 1 : 2;
+    const periodo = settlementPeriod(mes, quincena);
+
+    // un turno se corrige después de la liquidación y vuelve a devengar dentro del mismo período
+    const { withTenantTx } = await import("@aurea/db");
+    const otroTurno = "57aff000-5555-4555-8555-57aff00057af";
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO staff.commission_entry
+           (tenant_id, id, professional_id, appointment_id, base_minor, amount_minor, earned_on)
+         VALUES ($1, gen_random_uuid(), $2, $3, 50000, 15000, $4::date)`,
+        [tenantId, PROFESSIONAL, otroTurno, periodo.start],
+      );
+    });
+
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/staff/professionals/${PROFESSIONAL}/settle`,
+      headers,
+      payload: { month: mes, half: quincena },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(409);
+
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/staff/settlements?professionalId=${PROFESSIONAL}`,
+      headers,
+    });
+    expect(lista.json().settlements.length).toBe(1);
+  });
 });

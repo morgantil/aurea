@@ -7,6 +7,7 @@ import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@a
 import {
   type AccrualRow,
   assertNotSettled,
+  assertPeriodNotSettled,
   assertRule,
   assertSettleable,
   type CommissionRule,
@@ -226,6 +227,14 @@ export async function settle(
   const periodo = settlementPeriod(input.month, input.half);
 
   return withTenantTx(context, async (tx) => {
+    const liquidadas = await tx.query(
+      `SELECT period_start::text AS start, period_end::text AS "end"
+         FROM staff.settlement
+        WHERE professional_id = $1 AND status <> 'void'`,
+      [input.professionalId],
+    );
+    assertPeriodNotSettled(liquidadas.rows as { start: string; end: string }[], periodo);
+
     const { rows } = await tx.query(
       `SELECT id, appointment_id, base_minor, amount_minor, earned_on::text AS earned_on, status
          FROM staff.commission_entry

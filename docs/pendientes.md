@@ -863,6 +863,19 @@ base viva: esta máquina no tiene Docker instalado, así que no hay Postgres loc
 cerrar, y documentadas en su entrada original, las otras dos deudas del módulo: la liquidación no
 valida solapamiento entre quincenas y el pago de una liquidación no genera asiento contable.
 
+**✅ 2026-11-29 · La liquidación ya valida el solapamiento entre quincenas (entrada 2026-11-26,
+"Deuda técnica de comisiones")**
+Nueva guarda de dominio `assertPeriodNotSettled` (con 3 pruebas: período idéntico, período distinto
+que no bloquea, y solapamiento parcial). `settle()` consulta las liquidaciones vigentes del
+profesional antes de insertar y devuelve `409` con un mensaje claro en vez de depender del índice
+único de la base (que igual sigue ahí como última barrera). El caso real que lo justifica: con el
+devengo automático de más arriba, un turno corregido después de liquidar un período puede volver a
+devengar dentro de ese período ya cerrado; antes eso hubiera intentado crear una segunda
+liquidación y roto contra la restricción de Postgres con un error poco claro. Agregada la prueba de
+aceptación correspondiente en `apps/api/src/staff.test.ts`, pero **no se pudo correr** por la misma
+razón de siempre: no hay Postgres en esta máquina. Sigue sin cerrar la última deuda del módulo: el
+pago de una liquidación no genera asiento contable en el libro mayor.
+
 ## Operación — entorno local
 
 **2026-11-29 · Node del sistema (20.20.2) con vulnerabilidad alta sin parche (CVE-2026-111497)**

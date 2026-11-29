@@ -62,9 +62,9 @@
 
 ## En curso
 
-| Quién  | Qué                                                                        | Desde      |
-| ------ | --------------------------------------------------------------------------- | ---------- |
-| agente | Comisiones: falta la guarda de solapamiento en la liquidación y el asiento contable al pagar | 2026-11-26 |
+| Quién  | Qué                                                               | Desde      |
+| ------ | ------------------------------------------------------------------ | ---------- |
+| agente | Comisiones: falta que el pago de una liquidación genere su asiento contable | 2026-11-26 |
 
 ## Bloqueos
 

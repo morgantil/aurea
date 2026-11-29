@@ -2,6 +2,7 @@ import { DomainError } from "@aurea/kernel";
 import { describe, expect, it } from "vitest";
 import {
   assertNotSettled,
+  assertPeriodNotSettled,
   assertRule,
   assertSettleable,
   type CommissionRule,
@@ -139,5 +140,29 @@ describe("liquidación", () => {
     expect(settlementPeriod("2026-06", 1)).toEqual({ start: "2026-06-01", end: "2026-06-15" });
     expect(settlementPeriod("2026-06", 2)).toEqual({ start: "2026-06-16", end: "2026-06-30" });
     expect(settlementPeriod("2026-02", 2)).toEqual({ start: "2026-02-16", end: "2026-02-28" });
+  });
+
+  it("no se liquida un período que ya tiene una liquidación vigente, aunque haya devengos nuevos", () => {
+    const existentes = [{ start: "2026-06-01", end: "2026-06-15" }];
+    expect(() =>
+      assertPeriodNotSettled(existentes, { start: "2026-06-01", end: "2026-06-15" }),
+    ).toThrow(DomainError);
+    expect(() =>
+      assertPeriodNotSettled(existentes, { start: "2026-06-01", end: "2026-06-15" }),
+    ).toThrow(/se superpone/);
+  });
+
+  it("no bloquea un período distinto, aunque sea del mismo profesional", () => {
+    const existentes = [{ start: "2026-06-01", end: "2026-06-15" }];
+    expect(() =>
+      assertPeriodNotSettled(existentes, { start: "2026-06-16", end: "2026-06-30" }),
+    ).not.toThrow();
+  });
+
+  it("detecta un solapamiento parcial, no solo el período idéntico", () => {
+    const existentes = [{ start: "2026-06-01", end: "2026-06-15" }];
+    expect(() =>
+      assertPeriodNotSettled(existentes, { start: "2026-06-10", end: "2026-06-20" }),
+    ).toThrow(/se superpone/);
   });
 });
