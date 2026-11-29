@@ -99,7 +99,16 @@ export function PrimerosPasos({ sesion, branchId }: { sesion: Sesion; branchId: 
   }
 
   if (cargando) return null;
-  if (tratamientos > 0 && cantidadProfesionales > 0) return null;
+
+  // cuando termina la configuración se muestra la confirmación: antes desaparecía con el bloque
+  if (tratamientos > 0 && cantidadProfesionales > 0) {
+    if (!aviso) return null;
+    return (
+      <p className="exito" role="status">
+        {aviso} Ya podés dar turnos.
+      </p>
+    );
+  }
 
   return (
     <section className="tarjeta" aria-labelledby="primeros-pasos">

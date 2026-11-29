@@ -45,6 +45,7 @@ try {
     semilla("scripts/fichas-demo.mjs");
     console.log("\ndatos frescos listos. Credenciales: demo@aurea.local / arbet-clinica-2026-ok");
     process.exit(0);
+    process.exit(0);
   }
 
   const { rows } = await cliente.query(
@@ -200,3 +201,4 @@ semilla("scripts/comunicacion-demo.mjs");
 semilla("scripts/fichas-demo.mjs");
 
 console.log("\ndatos frescos listos. Credenciales: demo@aurea.local / arbet-clinica-2026-ok");
+process.exit(0);
