@@ -1,3 +1,4 @@
+import { changeProfessionalStatus, createProfessional } from "../application/professionals.ts";
 /**
  * Rutas de agenda.
  */
@@ -32,6 +33,39 @@ function fallo(reply: FastifyReply, error: unknown): void {
 }
 
 export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
+  /** Alta de profesional: sin esto un centro nuevo no puede dar turnos. */
+  app.post("/v1/scheduling/professionals", async (request, reply) => {
+    try {
+      const body = request.body as { fullName?: string; branchId?: string; specialty?: string };
+      if (!body?.fullName || !body?.branchId) {
+        throw new DomainError("VALIDATION_FAILED", "nombre y sucursal son obligatorios");
+      }
+      reply.code(201).send(
+        await createProfessional(contexto(request), {
+          fullName: body.fullName,
+          branchId: body.branchId,
+          ...(body.specialty ? { specialty: body.specialty } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Alta o baja: la baja no borra, solo deja de ofrecerlo. */
+  app.patch("/v1/scheduling/professionals/:id", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as { active?: boolean };
+      if (typeof body?.active !== "boolean") {
+        throw new DomainError("VALIDATION_FAILED", "active es obligatorio");
+      }
+      reply.send(await changeProfessionalStatus(contexto(request), id, body.active));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
   app.post("/v1/scheduling/appointments", async (request, reply) => {
     try {
       const body = request.body as {

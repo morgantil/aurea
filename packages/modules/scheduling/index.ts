@@ -12,6 +12,7 @@ export {
   rescheduleAppointment,
   type SchedulingContext,
 } from "./src/application/appointment.ts";
+export { changeProfessionalStatus, createProfessional } from "./src/application/professionals.ts";
 export {
   APPOINTMENT_STATUSES,
   type AppointmentInput,
