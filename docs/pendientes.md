@@ -244,6 +244,22 @@ confirmación. Hay que mover el aviso al panel o mostrar un "listo, ya podés da
 
 ---
 
+**2026-11-28 · datos:frescos no deja la agenda del día armada, y e2e depende de eso**
+Después de limpiar y sembrar, el negocio demo queda con pacientes, tratamientos y una ficha firmada,
+pero **sin los turnos de hoy**: la prueba de extremo a extremo espera encontrar filas en la agenda y
+falla en el primer paso. Las semillas actuales no crean la agenda del día.
+
+Consecuencia: pnpm datos:frescos y pnpm e2e **no se pueden encadenar todavía**. Hay que decidir si
+la agenda de demostración se siembra o si la prueba crea sus propios turnos antes de mirar la tabla.
+Lo segundo es más robusto: la prueba no debería depender de datos que otro comando puede borrar.
+
+**2026-11-28 · datos:frescos devuelve código 1 aunque termine bien**
+El script imprime «datos frescos listos» y sale con código 1: alguna semilla escribe en stderr y el
+proceso termina mal. Un comando que _parece_ fallar cuando funcionó es peor que uno que falla: nadie
+sabe si puede seguir.
+
+---
+
 ## Deuda técnica de la interfaz
 
 **2026-11-27 · Las pantallas no tienen pruebas automatizadas**
