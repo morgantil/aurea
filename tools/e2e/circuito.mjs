@@ -218,9 +218,14 @@ try {
   const saludo = (await portal.textContent(".portal .ayuda"))?.trim() ?? "";
   if (!saludo.startsWith("Hola,")) fallar("portal", `no saludó al paciente: ${saludo}`);
 
-  const maniana = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-  await escribir(portal, "#portal-fecha", maniana);
-  await escribir(portal, "#portal-hora", "10:00");
+  // fecha y hora derivadas del reloj: repetir la corrida no debe chocar con la anterior
+  const ahoraPortal = Date.now();
+  const diaPortal = new Date(ahoraPortal + (30 + (Math.floor(ahoraPortal / 60000) % 60)) * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const horaPortal = `${9 + (Math.floor(ahoraPortal / 1000) % 8)}:${["00", "15", "30", "45"][Math.floor(ahoraPortal / 60000) % 4]}`;
+  await escribir(portal, "#portal-fecha", diaPortal);
+  await escribir(portal, "#portal-hora", horaPortal);
   await clic(portal, "Reservar");
   await portal.waitForSelector(".exito, [role='alert']", { timeout: 20000 });
   const avisoPortal = (await portal.textContent(".exito").catch(() => null))?.trim() ?? "";
