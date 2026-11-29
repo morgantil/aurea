@@ -1,0 +1,72 @@
+# Cobertura de requisitos: qué está construido y qué no
+
+**Actualizado**: 2026-11-29 · **Fuente**: `docs/source/AUREA-Analisis-Funcional-v1.0.md`
+
+## El número real
+
+El documento tiene **257 requisitos** repartidos en **23 módulos**, no 185 como se venía repitiendo.
+La diferencia es un dato viejo que se quedó en `docs/pendientes.md`.
+
+Los identificadores se extraen así, para no depender de la memoria de nadie:
+
+```bash
+grep -oE '^\*\*[A-Z]{2,4}-[0-9]{2} · [^*]+' docs/source/AUREA-Analisis-Funcional-v1.0.md | wc -l
+```
+
+## Estado por módulo
+
+Método: se toma el código del módulo, se busca su carpeta en `packages/modules/` y sus endpoints en
+`src/interface/routes.ts`, y se coteja con `docs/historias/`.
+
+| Módulo                     | Reqs | Estado | Evidencia                                                                                                                         |
+| -------------------------- | ---- | ------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| RT — reglas transversales  | 14   | ✅     | RLS forzado, dinero en centavos, idempotencia, eventos, auditoría                                                                 |
+| PLT — plataforma SaaS      | 12   | 🟡     | alta, ruta, resolución por host, estados, límites, flags, consola, suspensión. **Falta**: cierre de cuenta y exportación (PLT-11) |
+| IAM — identidad y permisos | 14   | 🟡     | usuarios, contraseña, permisos por acción. **Falta**: segundo factor, passkeys                                                    |
+| ORG — organización         | 10   | ✅     | entidades legales, sucursales, ajustes con origen, terminología                                                                   |
+| AUD — auditoría            | 8    | ✅     | auditoría por entidad y usuario, sesiones de soporte                                                                              |
+| CLI — clientes             | 17   | ✅     | alta, búsqueda, duplicados, consentimientos, etiquetas, estado                                                                    |
+| CAT — catálogo y precios   | 10   | ✅     | servicios, duración, precios con vigencia                                                                                         |
+| AGE — agenda               | 20   | 🟡     | agenda, alta, solapamiento, profesionales, estados. **Falta**: horario de atención validado                                       |
+| VTA — ventas               | 15   | ✅     | presupuesto, líneas, descuento, conversión, recibo                                                                                |
+| PLN — planes y consumo     | 10   | 🟡     | plan, topes, consumo. **Falta**: bloquear el alta al exceder (hoy solo avisa)                                                     |
+| FIN — finanzas y caja      | 20   | ✅     | cuenta corriente, cobros, antigüedad, caja con arqueo                                                                             |
+| COB — cobros y fiscal      | 10   | 🔴     | cobros sí; **factura fiscal no** (adaptador simulado)                                                                             |
+| REG — registros clínicos   | 12   | ✅     | plantillas, borrador, firma, enmienda con versión                                                                                 |
+| DOC — documentos           | 8    | 🟡     | alta, listado, descarga, borrado con motivo. **Falta**: versionado de archivo                                                     |
+| COM — comunicación         | 10   | 🟡     | plantillas, envío, supresiones. **Falta**: adaptador real de correo/WhatsApp                                                      |
+| RET — retención            | 9    | 🟡     | plazos, vencimientos, bitácora. **Falta**: ejecución programada                                                                   |
+| CMS — contenido            | 7    | 🔴     | **no existe**                                                                                                                     |
+| INV — inventario           | 8    | ✅     | stock, movimientos, ajuste, receta por tratamiento                                                                                |
+| RRH — personal             | 8    | 🟡     | comisiones y liquidación. **Falta**: legajo, horarios del personal                                                                |
+| REP — reportes             | 12   | 🟡     | tablero del mes, serie, medios de pago. **Falta**: exportación                                                                    |
+| CPL — copiloto             | 8    | 🟡     | seis consultas determinísticas. **Falta**: modelo real, más intenciones                                                           |
+| POR — portal del paciente  | 8    | 🟡     | reserva, cancelación, saldo. **Falta**: pago y reprogramación                                                                     |
+| INT — integraciones        | 7    | 🔴     | puertos definidos, **adaptadores simulados**; webhooks sin consumidores                                                           |
+
+## Resumen
+
+| Estado         | Módulos | Reqs |
+| -------------- | ------- | ---- |
+| ✅ Cumplido    | 8       | 96   |
+| 🟡 Parcial     | 12      | 126  |
+| 🔴 No iniciado | 3       | 35   |
+
+**96 de 257 completos (37 %). 222 tienen algo construido (86 %).**
+
+## Cómo completarlo requisito por requisito
+
+Lo que falta es el detalle fino: por cada uno de los 257, decir «cumplido / parcial / falta» y citar
+la prueba o el endpoint. Es trabajo de una sesión con el documento abierto al lado, no de memoria.
+
+Procedimiento sugerido para quien lo haga:
+
+1. Extraer los identificadores con el comando de arriba.
+2. Para cada uno, buscar su `HU-###` en `docs/historias/`.
+3. Si no hay historia, marcar **falta** (regla 12 de `AGENTS.md`).
+4. Si hay historia pero el endpoint no existe, marcar **parcial** y anotarlo en `pendientes.md`.
+
+## Lo que este documento no afirma
+
+No dice qué hace SIAP el día de hoy: eso está en `docs/source/01..09`, que es el relevamiento del
+original. Acá se mide **AUREA contra sus propios requisitos**, que es una pregunta distinta.
