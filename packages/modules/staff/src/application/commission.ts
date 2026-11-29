@@ -4,12 +4,14 @@
 
 import { publishEvent, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { branchCashCode, ensureAccount, postJournal } from "@aurea/module-finance";
 import {
   type AccrualRow,
   assertNotSettled,
   assertPeriodNotSettled,
   assertRule,
   assertSettleable,
+  assertSettlementPayable,
   type CommissionRule,
   computeCommission,
   type RuleKind,
@@ -18,6 +20,10 @@ import {
   settlementPeriod,
   summarizeSettlement,
 } from "../domain/commission.ts";
+
+// finance.account restringe "kind" a una lista fija que ya incluye 'commission', lista para esto.
+const COMMISSION_EXPENSE_CODE = "commission:expense";
+export type SettlementPaymentMethod = "cash" | "transfer" | "other";
 
 export interface StaffContext {
   tenantId: TenantId;
@@ -321,16 +327,130 @@ export async function settle(
 export async function listSettlements(context: StaffContext, professionalId?: string) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT id, professional_id, period_start::text AS period_start, period_end::text AS period_end,
-              total_minor, currency, status, paid_at
-         FROM staff.settlement
-        WHERE ($1::uuid IS NULL OR professional_id = $1::uuid)
-        ORDER BY period_start DESC LIMIT 50`,
+      `SELECT s.id, s.professional_id, s.period_start::text AS period_start,
+              s.period_end::text AS period_end, s.total_minor, s.currency,
+              CASE WHEN sp.id IS NOT NULL THEN 'paid' ELSE s.status END AS status,
+              sp.method AS payment_method, sp.paid_at::text AS paid_at
+         FROM staff.settlement s
+         LEFT JOIN staff.settlement_payment sp
+           ON sp.tenant_id = s.tenant_id AND sp.settlement_id = s.id
+        WHERE ($1::uuid IS NULL OR s.professional_id = $1::uuid)
+        ORDER BY s.period_start DESC LIMIT 50`,
       [professionalId ?? null],
     );
     return rows.map((row: { total_minor: string }) => ({
       ...row,
       totalMinor: String(row.total_minor),
     }));
+  });
+}
+
+/**
+ * Paga una liquidación emitida: asienta el gasto contra caja o banco y deja el comprobante del
+ * pago. La liquidación en sí no se toca (es inmutable); el pago es un hecho aparte.
+ */
+export async function paySettlement(
+  context: StaffContext,
+  settlementId: string,
+  input: { method: SettlementPaymentMethod },
+): Promise<{ settlementId: string; journalEntryId: string; paidAt: string }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, professional_id, total_minor, currency
+         FROM staff.settlement WHERE id = $1`,
+      [settlementId],
+    );
+    const liquidacion = rows[0];
+    if (!liquidacion) {
+      throw new DomainError("NOT_FOUND", "la liquidación no existe", { settlementId });
+    }
+
+    const pagoPrevio = await tx.query(
+      "SELECT id FROM staff.settlement_payment WHERE settlement_id = $1",
+      [settlementId],
+    );
+    assertSettlementPayable(Boolean(pagoPrevio.rows[0]));
+
+    const profesional = await tx.query(
+      "SELECT branch_id FROM scheduling.professional WHERE id = $1",
+      [liquidacion.professional_id],
+    );
+    const branchId = profesional.rows[0]?.branch_id as string | undefined;
+    if (!branchId) {
+      throw new DomainError("PRECONDITION_FAILED", "el profesional no tiene sucursal asignada", {
+        professionalId: liquidacion.professional_id,
+      });
+    }
+
+    if (input.method === "cash") {
+      const caja = await tx.query(
+        "SELECT id FROM finance.cash_session WHERE branch_id = $1 AND status = 'open'",
+        [branchId],
+      );
+      if (!caja.rows[0]) {
+        throw new DomainError("PRECONDITION_FAILED", "no hay una caja abierta en esta sucursal");
+      }
+    }
+
+    const totalMinor = BigInt(liquidacion.total_minor);
+    const currency = liquidacion.currency as string;
+
+    const gastos = await ensureAccount(tx, context.tenantId, {
+      kind: "commission",
+      code: COMMISSION_EXPENSE_CODE,
+      currency,
+    });
+    const contrapartida = await ensureAccount(tx, context.tenantId, {
+      kind: input.method === "cash" ? "cash" : "bank",
+      code: input.method === "cash" ? branchCashCode(branchId) : `bank:${input.method}`,
+      branchId,
+      currency,
+    });
+
+    const { entryId } = await postJournal(tx, context.tenantId, {
+      kind: "commission_payment",
+      sourceType: "settlement",
+      sourceId: settlementId,
+      currency,
+      memo: "Pago de comisión",
+      idempotencyKey: `settlement-payment:${settlementId}`,
+      lines: [
+        { accountId: gastos, debitMinor: totalMinor, creditMinor: 0n },
+        { accountId: contrapartida, debitMinor: 0n, creditMinor: totalMinor },
+      ],
+    });
+
+    const paymentId = uuidv7();
+    const pago = await tx.query(
+      `INSERT INTO staff.settlement_payment
+         (tenant_id, id, settlement_id, journal_entry_id, method, amount_minor, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       RETURNING paid_at::text AS paid_at`,
+      [
+        context.tenantId,
+        paymentId,
+        settlementId,
+        entryId,
+        input.method,
+        totalMinor,
+        context.userId ?? null,
+      ],
+    );
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "staff.settlement.paid",
+        tenantId: context.tenantId,
+        payload: {
+          settlementId,
+          journalEntryId: entryId,
+          method: input.method,
+          amountMinor: totalMinor.toString(),
+        },
+      }),
+    );
+
+    return { settlementId, journalEntryId: entryId, paidAt: pago.rows[0].paid_at as string };
   });
 }

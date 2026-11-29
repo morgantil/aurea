@@ -75,8 +75,35 @@ dependientes activos es un error de dominio (`PRECONDITION_FAILED`), no un event
 
 ---
 
+## `staff.settlement.paid`
+
+**Cuándo**: se registró el pago de una liquidación de comisión.
+**Productor**: `paySettlement` (módulo `staff`).
+**Consumidores previstos**: ninguno todavía; el asiento contable se escribe en la misma transacción
+que el pago, no depende de que alguien consuma el evento.
+
+```json
+{
+  "settlementId": "uuid",
+  "journalEntryId": "uuid",
+  "method": "cash",
+  "amountMinor": "15000"
+}
+```
+
+**Efecto esperado**: ninguno automático por ahora (por ejemplo, avisar al profesional cuando exista
+ese consumidor).
+
+---
+
 ## Pendiente
 
 Este catálogo se amplía en cada paso que agregue eventos. La regla es que **ningún evento se
 publica sin estar acá**: un evento no documentado es un contrato roto que alguien va a consumir sin
 saber qué recibe.
+
+**Deuda abierta (2026-11-29)**: este catálogo está desactualizado desde antes de esta entrada. Hay
+eventos que ya se publican y no están documentados acá: `staff.commission.accrued`,
+`staff.settlement.issued`, `scheduling.appointment.status_changed`, `finance.payment.registered`,
+`org.branch.created`, `iam.user.created`, entre otros. Se anota en `docs/pendientes.md` para que no
+se asuma completo por estar prolijo.

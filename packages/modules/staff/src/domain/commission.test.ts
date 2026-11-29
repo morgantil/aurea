@@ -5,6 +5,7 @@ import {
   assertPeriodNotSettled,
   assertRule,
   assertSettleable,
+  assertSettlementPayable,
   type CommissionRule,
   computeCommission,
   resolveRule,
@@ -164,5 +165,10 @@ describe("liquidación", () => {
     expect(() =>
       assertPeriodNotSettled(existentes, { start: "2026-06-10", end: "2026-06-20" }),
     ).toThrow(/se superpone/);
+  });
+
+  it("no se paga una liquidación dos veces", () => {
+    expect(() => assertSettlementPayable(true)).toThrow(/ya fue pagada/);
+    expect(() => assertSettlementPayable(false)).not.toThrow();
   });
 });

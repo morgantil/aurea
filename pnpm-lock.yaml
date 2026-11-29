@@ -582,6 +582,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-finance':
+        specifier: workspace:*
+        version: link:../finance
 
   packages/packs/aesthetics: {}
 

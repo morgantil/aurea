@@ -9,7 +9,9 @@ import {
   createRule,
   listRules,
   listSettlements,
+  paySettlement,
   pendingCommissions,
+  type SettlementPaymentMethod,
   type StaffContext,
   settle,
 } from "../application/commission.ts";
@@ -128,6 +130,22 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
     try {
       const query = request.query as { professionalId?: string };
       reply.send({ settlements: await listSettlements(contexto(request), query.professionalId) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/staff/settlements/:id/pay", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as { method?: SettlementPaymentMethod };
+      if (!body?.method || !["cash", "transfer", "other"].includes(body.method)) {
+        throw new DomainError(
+          "VALIDATION_FAILED",
+          "method es obligatorio (cash, transfer u other)",
+        );
+      }
+      reply.code(201).send(await paySettlement(contexto(request), id, { method: body.method }));
     } catch (error) {
       fallo(reply, error);
     }

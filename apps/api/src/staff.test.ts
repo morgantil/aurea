@@ -230,4 +230,48 @@ describe("comisiones", () => {
     });
     expect(lista.json().settlements.length).toBe(1);
   });
+
+  it("paga la liquidación y asienta el gasto contra caja, sin pagarla dos veces", async () => {
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/staff/settlements?professionalId=${PROFESSIONAL}`,
+      headers,
+    });
+    const settlementId = lista.json().settlements[0].id;
+
+    // pagar en efectivo exige una caja abierta en la sucursal del profesional
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO finance.cash_session (tenant_id, id, branch_id, status, created_by)
+         VALUES ($1, gen_random_uuid(), $2, 'open', $3)
+         ON CONFLICT DO NOTHING`,
+        [tenantId, BRANCH, headers["x-user-id"]],
+      );
+    });
+
+    const pago = await app.inject({
+      method: "POST",
+      url: `/v1/staff/settlements/${settlementId}/pay`,
+      headers,
+      payload: { method: "cash" },
+    });
+    expect(pago.statusCode, JSON.stringify(pago.json())).toBe(201);
+    expect(pago.json().journalEntryId).toBeTruthy();
+
+    const segunda = await app.inject({
+      method: "POST",
+      url: `/v1/staff/settlements/${settlementId}/pay`,
+      headers,
+      payload: { method: "cash" },
+    });
+    expect(segunda.statusCode, JSON.stringify(segunda.json())).toBe(409);
+
+    const listaPagada = await app.inject({
+      method: "GET",
+      url: `/v1/staff/settlements?professionalId=${PROFESSIONAL}`,
+      headers,
+    });
+    expect(listaPagada.json().settlements[0].status).toBe("paid");
+  });
 });

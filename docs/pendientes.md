@@ -873,8 +873,31 @@ devengo automático de más arriba, un turno corregido después de liquidar un p
 devengar dentro de ese período ya cerrado; antes eso hubiera intentado crear una segunda
 liquidación y roto contra la restricción de Postgres con un error poco claro. Agregada la prueba de
 aceptación correspondiente en `apps/api/src/staff.test.ts`, pero **no se pudo correr** por la misma
-razón de siempre: no hay Postgres en esta máquina. Sigue sin cerrar la última deuda del módulo: el
-pago de una liquidación no genera asiento contable en el libro mayor.
+razón de siempre: no hay Postgres en esta máquina.
+
+**✅ 2026-11-29 · El pago de la liquidación ya genera asiento (entrada 2026-11-26, "Deuda técnica
+de comisiones") — y no existía ninguna forma de pagarla, ni siquiera sin asiento**
+Al ir a corregir "se marca `paid` y nada más" encontramos que no había ningún código que marcara
+`paid`: ni ruta, ni caso de uso, ni botón. La deuda documentada era más optimista que el código.
+Además `staff.settlement` es inmutable (`forbid_mutation`), así que no se podía resolver con un
+`UPDATE status`. Se agregó:
+
+- Migración `0033-staff-settlement-payment.sql`: tabla `staff.settlement_payment` (insert-only,
+  también inmutable, una por liquidación).
+- `paySettlement` en el módulo `staff`, que ahora depende de `@aurea/module-finance`: valida que no
+  esté pagada, que en efectivo haya caja abierta en la sucursal del profesional, asienta el gasto
+  (`kind: "commission"`, ya estaba reservado en el `CHECK` de `finance.account` sin usar) contra
+  caja o banco, y deja el comprobante.
+- Ruta `POST /v1/staff/settlements/:id/pay` y botón "Pagar" en `#/comisiones` con selector de medio.
+- `listSettlements` corregido: el estado "pagada" se calcula del pago, no de la columna de la
+  liquidación (que nunca cambia).
+- Supuestos de esta decisión, anotados en `docs/historias/HU-013-comisiones.md` por no haber podido
+  preguntar antes (regla 2 de `AGENTS.md`).
+
+3 pruebas nuevas de dominio (en verde) y una prueba de aceptación nueva en
+`apps/api/src/staff.test.ts` que, otra vez, no se pudo correr: no hay Postgres en esta máquina.
+Con esto, comisiones (fase 4) queda funcionalmente completo a falta de esa verificación contra
+base viva.
 
 ## Operación — entorno local
 

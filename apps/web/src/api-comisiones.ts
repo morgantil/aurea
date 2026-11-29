@@ -29,12 +29,16 @@ export interface ComisionPendiente {
   earned_on: string;
 }
 
+export type MetodoPago = "cash" | "transfer" | "other";
+
 export interface Liquidacion {
   id: string;
   period_start: string;
   period_end: string;
   totalMinor: string;
   status: string;
+  payment_method: MetodoPago | null;
+  paid_at: string | null;
 }
 
 export function profesionales(sesion: Sesion) {
@@ -80,6 +84,14 @@ export function liquidaciones(sesion: Sesion, professionalId: string) {
   return pedir<{ settlements: Liquidacion[] }>(
     sesion,
     `/v1/staff/settlements?professionalId=${professionalId}`,
+  );
+}
+
+export function pagarLiquidacion(sesion: Sesion, settlementId: string, method: MetodoPago) {
+  return pedir<{ settlementId: string; journalEntryId: string; paidAt: string }>(
+    sesion,
+    `/v1/staff/settlements/${settlementId}/pay`,
+    { method: "POST", body: JSON.stringify({ method }) },
   );
 }
 

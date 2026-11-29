@@ -58,13 +58,13 @@
 | Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora                 |
 | Reportes (fase 4)               | ✅ tablero, ingresos, turnos, servicios, retención y cobros por medio           |
 | Planes y suscripciones (fase 4) | ✅ catálogo, límites por uso, cambio prorrateado y factura inmutable            |
-| Comisiones y personal (fase 4)  | 🚧 en curso — devengo automático al atender el turno y liquidación quincenal    |
+| Comisiones y personal (fase 4)  | ✅ devengo automático, liquidación quincenal y pago con asiento contable — sin verificar contra base viva (ver Bloqueos) |
 
 ## En curso
 
-| Quién  | Qué                                                               | Desde      |
-| ------ | ------------------------------------------------------------------ | ---------- |
-| agente | Comisiones: falta que el pago de una liquidación genere su asiento contable | 2026-11-26 |
+| Quién  | Qué | Desde |
+| ------ | --- | ----- |
+| —      | nada por el momento | — |
 
 ## Bloqueos
 

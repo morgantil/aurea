@@ -7,7 +7,9 @@ import {
   type Liquidacion,
   liquidaciones,
   liquidar,
+  type MetodoPago,
   type Profesional,
+  pagarLiquidacion,
   porcentaje,
   profesionales,
   type Regla,
@@ -35,6 +37,7 @@ export function Comisiones({ sesion, branchId }: { sesion: Sesion; branchId: str
   const [catalogo, setCatalogo] = useState<{ id: string; name: string }[]>([]);
   const [mes, setMes] = useState(mesActual());
   const [quincena, setQuincena] = useState<1 | 2>(1);
+  const [metodoPago, setMetodoPago] = useState<Record<string, MetodoPago>>({});
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [refresco, setRefresco] = useState(0);
@@ -124,6 +127,18 @@ export function Comisiones({ sesion, branchId }: { sesion: Sesion; branchId: str
       setRefresco((valor) => valor + 1);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos liquidar.");
+    }
+  }
+
+  async function pagar(settlementId: string) {
+    setError(null);
+    setAviso(null);
+    try {
+      await pagarLiquidacion(sesion, settlementId, metodoPago[settlementId] ?? "transfer");
+      setAviso("Liquidación pagada y asentada en el libro mayor.");
+      setRefresco((valor) => valor + 1);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos registrar el pago.");
     }
   }
 
@@ -297,9 +312,36 @@ export function Comisiones({ sesion, branchId }: { sesion: Sesion; branchId: str
             ) : (
               <ul className="lista-simple">
                 {historial.map((fila) => (
-                  <li key={fila.id}>
-                    {fila.period_start} al {fila.period_end} · {pesos(fila.totalMinor)} ·{" "}
-                    {fila.status}
+                  <li key={fila.id} className="barra">
+                    <span>
+                      {fila.period_start} al {fila.period_end} · {pesos(fila.totalMinor)} ·{" "}
+                      {fila.status === "paid" ? `pagada (${fila.payment_method})` : fila.status}
+                    </span>
+                    {fila.status === "issued" ? (
+                      <span className="campo campo-inline">
+                        <select
+                          aria-label={`Medio de pago de la liquidación del ${fila.period_start}`}
+                          value={metodoPago[fila.id] ?? "transfer"}
+                          onChange={(evento) =>
+                            setMetodoPago((actual) => ({
+                              ...actual,
+                              [fila.id]: evento.target.value as MetodoPago,
+                            }))
+                          }
+                        >
+                          <option value="transfer">Transferencia</option>
+                          <option value="cash">Efectivo</option>
+                          <option value="other">Otro</option>
+                        </select>
+                        <button
+                          type="button"
+                          className="secundario"
+                          onClick={() => void pagar(fila.id)}
+                        >
+                          Pagar
+                        </button>
+                      </span>
+                    ) : null}
                   </li>
                 ))}
               </ul>

@@ -176,6 +176,17 @@ export function assertPeriodNotSettled(
   }
 }
 
+/**
+ * Una liquidación pagada no se vuelve a pagar.
+ * El pago es un hecho aparte (la liquidación es inmutable), así que esto no mira una columna de
+ * estado: mira si ya existe el pago.
+ */
+export function assertSettlementPayable(yaPagada: boolean): void {
+  if (yaPagada) {
+    throw new DomainError("CONFLICT", "la liquidación ya fue pagada");
+  }
+}
+
 /** Período de liquidación quincenal, que es como se paga en la mayoría de los consultorios. */
 export function settlementPeriod(reference: string, half: 1 | 2): { start: string; end: string } {
   const [anio, mes] = reference.split("-").map(Number);
