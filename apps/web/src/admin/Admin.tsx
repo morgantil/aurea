@@ -3,9 +3,13 @@ import { pesos } from "../api.ts";
 import {
   altaCentro,
   type Centro,
+  cambiarEstadoFactura,
   cambiarEstadoPlan,
   centros,
   ErrorAdmin,
+  emitirFacturas,
+  type FacturaSaaS,
+  facturasDelSaas,
   guardarToken,
   leerToken,
   olvidarToken,
@@ -28,6 +32,7 @@ export function Admin() {
   const [lista, setLista] = useState<Centro[]>([]);
   const [resumen, setResumen] = useState<ResumenNegocio | null>(null);
   const [catalogo, setCatalogo] = useState<PlanPlataforma[]>([]);
+  const [facturas, setFacturas] = useState<FacturaSaaS[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -46,6 +51,8 @@ export function Admin() {
       setLista(datos);
       setResumen(numeros);
       setCatalogo(planesDatos.planes);
+      const facturasDatos = await facturasDelSaas(clave).catch(() => ({ facturas: [] }));
+      setFacturas(facturasDatos.facturas);
     } catch (fallo) {
       if (fallo instanceof ErrorAdmin && fallo.status === 401) {
         olvidarToken();
@@ -62,6 +69,34 @@ export function Admin() {
   useEffect(() => {
     if (token) void cargar(token);
   }, [token, cargar]);
+
+  async function emitir() {
+    if (!token) return;
+    setError(null);
+    setAviso(null);
+    try {
+      const r = await emitirFacturas(token);
+      setAviso(
+        `Facturas emitidas: ${r.emitidas}. Omitidas por ya existir: ${r.omitidas}. Sin plan: ${r.sinPlan}.`,
+      );
+      await cargar(token);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos emitir las facturas.");
+    }
+  }
+
+  async function pagarFactura(factura: FacturaSaaS) {
+    if (!token) return;
+    setError(null);
+    setAviso(null);
+    try {
+      await cambiarEstadoFactura(token, factura.id, "pagar");
+      setAviso(`Factura ${factura.number} marcada como pagada.`);
+      await cargar(token);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos marcar la factura.");
+    }
+  }
 
   async function alternarPlan(plan: PlanPlataforma) {
     if (!token) return;
@@ -197,6 +232,63 @@ export function Admin() {
         {elegido ? (
           <DetalleCentro token={token} centro={elegido} onCambio={() => void cargar(token)} />
         ) : null}
+
+        <section className="tarjeta" aria-labelledby="facturas-titulo">
+          <h2 id="facturas-titulo" className="titulo-seccion">
+            Facturación
+          </h2>
+          <div className="accesos">
+            <button type="button" onClick={() => void emitir()}>
+              Emitir facturas del mes
+            </button>
+          </div>
+          <p className="ayuda">
+            Emite una factura por centro activo con plan. No duplica las que ya existen.
+          </p>
+          {facturas.length === 0 ? (
+            <p className="ayuda">Todavía no hay facturas emitidas.</p>
+          ) : (
+            <div className="tabla-envoltura">
+              <table>
+                <caption>Facturas a los centros</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Número</th>
+                    <th scope="col">Centro</th>
+                    <th scope="col">Período</th>
+                    <th scope="col">Importe</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col">Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {facturas.map((factura) => (
+                    <tr key={factura.id}>
+                      <th scope="row">{factura.number}</th>
+                      <td data-etiqueta="Centro">{factura.tenantName}</td>
+                      <td data-etiqueta="Período">{factura.periodStart.slice(0, 7)}</td>
+                      <td data-etiqueta="Importe">{pesos(factura.amountMinor)}</td>
+                      <td data-etiqueta="Estado">{factura.status}</td>
+                      <td data-etiqueta="Acción">
+                        {factura.status === "issued" ? (
+                          <button
+                            type="button"
+                            className="chico secundario"
+                            onClick={() => void pagarFactura(factura)}
+                          >
+                            Marcar pagada
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
         <section className="tarjeta" aria-labelledby="planes-titulo">
           <h2 id="planes-titulo" className="titulo-seccion">

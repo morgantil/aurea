@@ -49,8 +49,9 @@ export async function listarFacturas(): Promise<{ facturas: FacturaSaaS[] }> {
         tenantId: fila.tenant_id,
         tenantName: fila.tenant_name,
         number: fila.number,
-        periodStart: String(fila.period_start).slice(0, 10),
-        periodEnd: String(fila.period_end).slice(0, 10),
+        // la columna es `date`: el driver la devuelve como Date y hay que serializarla en ISO
+        periodStart: new Date(fila.period_start).toISOString().slice(0, 10),
+        periodEnd: new Date(fila.period_end).toISOString().slice(0, 10),
         amountMinor: String(fila.amount_minor),
         currency: fila.currency,
         status: fila.status,

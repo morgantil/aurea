@@ -151,6 +151,37 @@ export function cambiarEstadoPlan(token: string, planId: string, active: boolean
   });
 }
 
+export interface FacturaSaaS {
+  id: string;
+  tenantName: string;
+  number: string;
+  periodStart: string;
+  periodEnd: string;
+  amountMinor: string;
+  status: string;
+  paidAt: string | null;
+}
+
+export function facturasDelSaas(token: string): Promise<{ facturas: FacturaSaaS[] }> {
+  return pedir<{ facturas: FacturaSaaS[] }>(token, "/v1/platform/invoices");
+}
+
+export function emitirFacturas(
+  token: string,
+): Promise<{ emitidas: number; omitidas: number; sinPlan: number; totalMinor: string }> {
+  return pedir(token, "/v1/platform/invoices/run", { method: "POST", body: JSON.stringify({}) });
+}
+
+export function cambiarEstadoFactura(token: string, id: string, action: "pagar" | "anular") {
+  return pedir<{ id: string; status: string }>(token, `/v1/platform/invoices/${id}/status`, {
+    method: "POST",
+    body: JSON.stringify({
+      action,
+      ...(action === "anular" ? { reason: "anulada por el operador" } : {}),
+    }),
+  });
+}
+
 export interface SesionSoporte {
   sessionId: string;
   expiresAt: string;
