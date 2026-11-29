@@ -27,6 +27,7 @@ export function ConsumoPorTratamiento({ sesion, branchId }: { sesion: Sesion; br
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [refresco, setRefresco] = useState(0);
+  const [ocupado, setOcupado] = useState(false);
 
   useEffect(() => {
     if (!branchId) return;
@@ -82,6 +83,23 @@ export function ConsumoPorTratamiento({ sesion, branchId }: { sesion: Sesion; br
     }
   }
 
+  async function quitar(productId: string) {
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      await pedir(sesion, `/v1/inventory/services/${servicio}/consumption/${productId}`, {
+        method: "DELETE",
+      });
+      setAviso("Insumo quitado del tratamiento.");
+      setRefresco((valor) => valor + 1);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos quitarlo.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   if (!branchId) return null;
 
   return (
@@ -122,7 +140,15 @@ export function ConsumoPorTratamiento({ sesion, branchId }: { sesion: Sesion; br
         <ul className="lista-simple">
           {filas.map((fila) => (
             <li key={fila.product_id}>
-              {fila.name} · <strong>{fila.quantity}</strong> {fila.unit} por sesión
+              {fila.name} · <strong>{fila.quantity}</strong> {fila.unit} por sesión{" "}
+              <button
+                type="button"
+                className="chico secundario"
+                onClick={() => void quitar(fila.product_id)}
+                disabled={ocupado}
+              >
+                Quitar
+              </button>
             </li>
           ))}
         </ul>

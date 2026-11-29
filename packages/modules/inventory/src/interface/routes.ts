@@ -4,7 +4,7 @@
 
 import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { listServiceConsumption } from "../application/consumption.ts";
+import { listServiceConsumption, removeServiceConsumption } from "../application/consumption.ts";
 import {
   adjustStock,
   consumeForAppointment,
@@ -148,6 +148,15 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
     try {
       const { id } = request.params as { id: string };
       reply.send(await listServiceConsumption(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.delete("/v1/inventory/services/:id/consumption/:productId", async (request, reply) => {
+    try {
+      const { id, productId } = request.params as { id: string; productId: string };
+      reply.send(await removeServiceConsumption(contexto(request), id, productId));
     } catch (error) {
       fallo(reply, error);
     }
