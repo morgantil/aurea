@@ -846,3 +846,18 @@ Postgres 17 con extensiones y roles sin BYPASSRLS, MinIO con bucket, Mailpit, Pg
 
 **✅ 2026-11-19 · Decisiones arquitectónicas registradas**
 ADR-001 multi-tenencia con RLS · ADR-002 dinero inmutable · ADR-003 IA orquesta.
+
+**✅ 2026-11-29 · `sse-4101.err` y `sse-4102.err` committeados por error**
+Dos volcados de crash de Node (conexión de PostgreSQL cortada) de una sesión de desarrollo en
+Windows, con ruta local de usuario incluida. No documentaban nada y no debían estar en el repo.
+Se borraron.
+
+## Operación — entorno local
+
+**2026-11-29 · Node del sistema (20.20.2) con vulnerabilidad alta sin parche (CVE-2026-111497)**
+Instalado vía NodeSource (`apt`), afecta a toda la máquina, no solo a este repo. El proyecto exige
+`>=22` (`package.json`). Se decide no tocarlo ahora (requiere `sudo` o `nvm` y no es bloqueante para
+seguir con Postgres/API locales ya levantados). Subir a 22.23.4, 24.22.1 o 26.12.1 antes de instalar
+dependencias nuevas o exponer el entorno a algo que no sea local.
+→ Lo destraba: decisión manual del dueño de la máquina (el agente no tiene permiso para instalar
+software a nivel de sistema ni scripts de terceros sin supervisión directa).
