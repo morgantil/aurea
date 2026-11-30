@@ -3,6 +3,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   type CommsContext,
@@ -44,6 +45,7 @@ export async function commsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/comms/templates", async (request, reply) => {
     try {
+      await requirePermission("comms.template.write")(request as AuthedRequest, reply);
       const body = request.body as {
         code?: string;
         channel?: Channel;
@@ -70,6 +72,7 @@ export async function commsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/comms/messages", async (request, reply) => {
     try {
+      await requirePermission("comms.message.send")(request as AuthedRequest, reply);
       const body = request.body as {
         patientId?: string;
         channel?: Channel;
@@ -102,6 +105,7 @@ export async function commsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/comms/dispatch", async (request, reply) => {
     try {
+      await requirePermission("comms.message.send")(request as AuthedRequest, reply);
       const body = request.body as { limit?: number };
       reply.send(await dispatchDue(contexto(request), body?.limit ?? 20));
     } catch (error) {
@@ -111,6 +115,7 @@ export async function commsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/comms/appointments/:id/reminder", async (request, reply) => {
     try {
+      await requirePermission("comms.message.send")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { templateCode?: string; hoursBefore?: number };
       reply.code(201).send(

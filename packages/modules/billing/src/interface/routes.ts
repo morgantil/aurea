@@ -3,6 +3,7 @@
  */
 
 import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   type BillingContext,
@@ -67,6 +68,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/billing/subscribe", async (request, reply) => {
     try {
+      await requirePermission("billing.subscription.write")(request as AuthedRequest, reply);
       const body = request.body as {
         planCode?: string;
         price?: string;
@@ -91,6 +93,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/billing/change-plan", async (request, reply) => {
     try {
+      await requirePermission("billing.subscription.write")(request as AuthedRequest, reply);
       const body = request.body as { planCode?: string; price?: string; changeDate?: string };
       if (!body?.planCode || !body?.price) {
         throw new DomainError("VALIDATION_FAILED", "planCode y price son obligatorios");
@@ -123,6 +126,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/billing/invoices", async (request, reply) => {
     try {
+      await requirePermission("billing.invoice.write")(request as AuthedRequest, reply);
       reply.code(201).send(await issueInvoice(contexto(request)));
     } catch (error) {
       fallo(reply, error);

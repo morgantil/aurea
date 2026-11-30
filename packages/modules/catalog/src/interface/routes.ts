@@ -3,6 +3,7 @@
  */
 
 import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   type CatalogContext,
@@ -51,6 +52,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/catalog/services", async (request, reply) => {
     try {
+      await requirePermission("catalog.service.write")(request as AuthedRequest, reply);
       const body = request.body as {
         code?: string;
         name?: string;
@@ -76,6 +78,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/catalog/services/:id/prices", async (request, reply) => {
     try {
+      await requirePermission("catalog.price.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { amount?: string; branchId?: string; validFrom?: string };
       if (!body?.amount) throw new DomainError("VALIDATION_FAILED", "amount es obligatorio");
@@ -95,6 +98,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/catalog/packages", async (request, reply) => {
     try {
+      await requirePermission("catalog.package.write")(request as AuthedRequest, reply);
       const body = request.body as {
         code?: string;
         name?: string;

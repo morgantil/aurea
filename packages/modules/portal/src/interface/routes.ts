@@ -6,6 +6,7 @@
  */
 
 import { DomainError, toProblem } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   appointments,
@@ -38,6 +39,7 @@ export async function portalRoutes(app: FastifyInstance): Promise<void> {
   /** Emisión del enlace. Es una ruta administrativa: la llama el consultorio, no el paciente. */
   app.post("/v1/portal/tokens", async (request, reply) => {
     try {
+      await requirePermission("portal.token.write")(request as AuthedRequest, reply);
       const tenantId = request.headers["x-tenant-id"];
       if (typeof tenantId !== "string" || !tenantId) {
         throw new DomainError("UNAUTHENTICATED", "falta x-tenant-id");
@@ -67,6 +69,7 @@ export async function portalRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/portal/tokens/:id/revoke", async (request, reply) => {
     try {
+      await requirePermission("portal.token.write")(request as AuthedRequest, reply);
       const tenantId = request.headers["x-tenant-id"];
       if (typeof tenantId !== "string" || !tenantId) {
         throw new DomainError("UNAUTHENTICATED", "falta x-tenant-id");

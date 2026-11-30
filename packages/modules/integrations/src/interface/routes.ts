@@ -3,6 +3,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   chargeSale,
@@ -45,6 +46,7 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/integrations", async (request, reply) => {
     try {
+      await requirePermission("integrations.connection.write")(request as AuthedRequest, reply);
       const body = request.body as {
         provider?: string;
         config?: Record<string, string>;
@@ -70,6 +72,7 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete("/v1/integrations/:provider", async (request, reply) => {
     try {
+      await requirePermission("integrations.connection.write")(request as AuthedRequest, reply);
       const { provider } = request.params as { provider: string };
       reply.send(await disconnect(contexto(request), provider));
     } catch (error) {
@@ -79,6 +82,7 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/integrations/calendar/appointments/:id", async (request, reply) => {
     try {
+      await requirePermission("integrations.operate")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send(await syncAppointment(contexto(request), id));
     } catch (error) {
@@ -88,6 +92,7 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/integrations/payments/sales/:id/charge", async (request, reply) => {
     try {
+      await requirePermission("integrations.operate")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.code(201).send(await chargeSale(contexto(request), id));
     } catch (error) {
@@ -97,6 +102,7 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/integrations/whatsapp/send", async (request, reply) => {
     try {
+      await requirePermission("integrations.operate")(request as AuthedRequest, reply);
       const body = request.body as {
         to?: string;
         template?: string;
@@ -119,6 +125,7 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/integrations/fiscal/sales/:id/invoice", async (request, reply) => {
     try {
+      await requirePermission("integrations.operate")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.code(201).send(await issueFiscal(contexto(request), id));
     } catch (error) {

@@ -4,6 +4,7 @@ import { changeProfessionalStatus, createProfessional } from "../application/pro
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   agendaForDay,
@@ -36,6 +37,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
   /** Alta de profesional: sin esto un centro nuevo no puede dar turnos. */
   app.post("/v1/scheduling/professionals", async (request, reply) => {
     try {
+      await requirePermission("scheduling.professional.write")(request as AuthedRequest, reply);
       const body = request.body as { fullName?: string; branchId?: string; specialty?: string };
       if (!body?.fullName || !body?.branchId) {
         throw new DomainError("VALIDATION_FAILED", "nombre y sucursal son obligatorios");
@@ -55,6 +57,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
   /** Alta o baja: la baja no borra, solo deja de ofrecerlo. */
   app.patch("/v1/scheduling/professionals/:id", async (request, reply) => {
     try {
+      await requirePermission("scheduling.professional.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { active?: boolean };
       if (typeof body?.active !== "boolean") {
@@ -68,6 +71,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/scheduling/appointments", async (request, reply) => {
     try {
+      await requirePermission("scheduling.appointment.write")(request as AuthedRequest, reply);
       const body = request.body as {
         branchId?: string;
         patientId?: string;
@@ -117,6 +121,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/scheduling/appointments/:id/status", async (request, reply) => {
     try {
+      await requirePermission("scheduling.appointment.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { status?: AppointmentStatus; reason?: string };
       if (!body?.status) throw new DomainError("VALIDATION_FAILED", "status es obligatorio");
@@ -128,6 +133,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/scheduling/appointments/:id/reschedule", async (request, reply) => {
     try {
+      await requirePermission("scheduling.appointment.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { startsAt?: string; durationMinutes?: number; reason?: string };
       if (!body?.startsAt) throw new DomainError("VALIDATION_FAILED", "startsAt es obligatorio");

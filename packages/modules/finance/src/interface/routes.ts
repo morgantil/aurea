@@ -4,6 +4,7 @@
 
 import { withTenantTx } from "@aurea/db";
 import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   accountStatement,
@@ -45,6 +46,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/finance/charges", async (request, reply) => {
     try {
+      await requirePermission("finance.charge.write")(request as AuthedRequest, reply);
       const body = request.body as { saleId?: string; patientId?: string; amount?: string };
       if (!body?.saleId || !body?.patientId || !body?.amount) {
         throw new DomainError("VALIDATION_FAILED", "saleId, patientId y amount son obligatorios");
@@ -63,6 +65,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/finance/payments", async (request, reply) => {
     try {
+      await requirePermission("finance.payment.write")(request as AuthedRequest, reply);
       const body = request.body as {
         patientId?: string;
         branchId?: string;
@@ -92,6 +95,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/finance/cash/open", async (request, reply) => {
     try {
+      await requirePermission("finance.cash.open")(request as AuthedRequest, reply);
       const body = request.body as { branchId?: string; opening?: string };
       if (!body?.branchId) throw new DomainError("VALIDATION_FAILED", "branchId es obligatorio");
       reply.code(201).send(
@@ -138,6 +142,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/finance/cash/:id/close", async (request, reply) => {
     try {
+      await requirePermission("finance.cash.close")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { counted?: string; reason?: string };
       if (!body?.counted) throw new DomainError("VALIDATION_FAILED", "counted es obligatorio");

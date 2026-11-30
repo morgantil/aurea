@@ -14,9 +14,10 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **470 de 473** en verde (verificado contra base real el 2026-11-29; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
+| Pruebas                | **539 de 542** en verde (verificado contra base real el 2026-11-29; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
 | Tablas con aislamiento | **80** verificadas por `check-rls` (verificado 2026-11-29)   |
-| Commits                | 37                                                            |
+| Permiso fino por acción | **69** endpoints mutantes de 16 módulos, verificado por `check-authz` y por prueba (2026-11-29) |
+| Commits                | 39                                                            |
 
 ## Qué está listo
 
@@ -62,9 +63,9 @@
 
 ## En curso
 
-| Quién  | Qué                                                                               | Desde      |
-| ------ | ----------------------------------------------------------------------------------- | ---------- |
-| agente | Permiso fino por acción (`requirePermission` en los 163 endpoints, hoy solo en `iam`) | 2026-11-29 |
+| Quién  | Qué | Desde |
+| ------ | --- | ----- |
+| —      | nada por el momento | — |
 
 ## Auditoría PO+QA (2026-11-29)
 
@@ -74,9 +75,14 @@ operar como cualquier usuario de cualquier negocio. `check-authz` (el control qu
 era un *stub* que siempre pasaba. Ver `ADR-011-guardian-de-sesion.md` y `docs/pendientes.md`.
 
 Cerrado con un guardián de sesión global que exige sesión real (`sessionUser`, ya existía en `iam`)
-para todo lo que no sea login, bootstrap, plataforma o portal del paciente. **Lo que sigue, y es
-más difícil**: eso exige sesión válida, no permiso fino por acción — cualquier usuario autenticado
-de un negocio puede hoy llamar cualquier ruta de ese negocio. Es el ítem "en curso" de arriba.
+para todo lo que no sea login, bootstrap, plataforma o portal del paciente.
+
+**Lo que seguía, y era más difícil, también se cerró el mismo día**: permiso fino por acción
+(`ADR-012-permiso-fino-por-accion.md`). `check-authz` ya no es un *stub*: verifica de verdad que
+los 69 endpoints mutantes de 16 módulos declaren su permiso, y una prueba nueva
+(`apps/api/src/authz.test.ts`) confirma contra Postgres real que un usuario sin rol asignado
+recibe 403 en las 69. Sigue pendiente, como siguiente nivel: permiso fino en los endpoints de
+**lectura** (hoy cualquier sesión válida lee cualquier cosa de su negocio).
 
 También encontrado: no hay CI/CD (`.github/` solo tiene la plantilla de PR). `pnpm verify` nunca
 corrió automáticamente en ningún commit. Se decide esperar a tener cuenta de Vercel/Render antes de

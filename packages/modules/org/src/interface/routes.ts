@@ -6,6 +6,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   createBranch,
@@ -38,6 +39,7 @@ function fail(reply: FastifyReply, error: unknown): void {
 export async function orgRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/org/legal-entities", async (request, reply) => {
     try {
+      await requirePermission("org.legal_entity.write")(request as AuthedRequest, reply);
       const context = devContext(request);
       const body = request.body as { legalName?: string; taxId?: string; taxCondition?: string };
       const result = await createLegalEntity(context, {
@@ -61,6 +63,7 @@ export async function orgRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/org/branches", async (request, reply) => {
     try {
+      await requirePermission("org.branch.write")(request as AuthedRequest, reply);
       const context = devContext(request);
       const body = request.body as {
         name?: string;
@@ -92,6 +95,7 @@ export async function orgRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete("/v1/org/branches/:id", async (request, reply) => {
     try {
+      await requirePermission("org.branch.write")(request as AuthedRequest, reply);
       const context = devContext(request);
       const { id } = request.params as { id: string };
       const hard = (request.query as { hard?: string })?.hard === "true";
@@ -117,6 +121,7 @@ export async function orgRoutes(app: FastifyInstance): Promise<void> {
 
   app.put("/v1/org/settings", async (request, reply) => {
     try {
+      await requirePermission("org.setting.write")(request as AuthedRequest, reply);
       const context = devContext(request);
       const body = request.body as {
         key?: string;
@@ -153,6 +158,7 @@ export async function orgRoutes(app: FastifyInstance): Promise<void> {
 
   app.put("/v1/org/terminology", async (request, reply) => {
     try {
+      await requirePermission("org.setting.write")(request as AuthedRequest, reply);
       const context = devContext(request);
       const body = request.body as { values?: Record<string, string> };
       if (!body?.values || Object.keys(body.values).length === 0) {

@@ -3,6 +3,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   activeHolds,
@@ -46,6 +47,7 @@ export async function retentionRoutes(app: FastifyInstance): Promise<void> {
 
   app.put("/v1/retention/policies", async (request, reply) => {
     try {
+      await requirePermission("retention.policy.write")(request as AuthedRequest, reply);
       const body = request.body as {
         entity?: RetentionEntity;
         retentionMonths?: number;
@@ -79,6 +81,7 @@ export async function retentionRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/retention/patients/:id/holds", async (request, reply) => {
     try {
+      await requirePermission("retention.hold.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { reason?: string; reference?: string };
       if (!body?.reason) throw new DomainError("VALIDATION_FAILED", "reason es obligatorio");
@@ -105,6 +108,7 @@ export async function retentionRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/retention/holds/:id/release", async (request, reply) => {
     try {
+      await requirePermission("retention.hold.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send(await releaseHold(contexto(request), id));
     } catch (error) {
@@ -114,6 +118,7 @@ export async function retentionRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/retention/patients/:id/anonymize", async (request, reply) => {
     try {
+      await requirePermission("retention.anonymize")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { asOf?: string };
       reply.send(await anonymizePatientData(contexto(request), id, body?.asOf));

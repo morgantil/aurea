@@ -3,6 +3,7 @@
  */
 
 import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   addQuoteLine,
@@ -35,6 +36,7 @@ function fallo(reply: FastifyReply, error: unknown): void {
 export async function salesRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/sales/quotes", async (request, reply) => {
     try {
+      await requirePermission("sales.quote.create")(request as AuthedRequest, reply);
       const body = request.body as { branchId?: string; patientId?: string; validUntil?: string };
       if (!body?.branchId || !body?.patientId) {
         throw new DomainError("VALIDATION_FAILED", "branchId y patientId son obligatorios");
@@ -53,6 +55,7 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/sales/quotes/:id/lines", async (request, reply) => {
     try {
+      await requirePermission("sales.quote.create")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as {
         kind?: QuoteLine["kind"];
@@ -91,6 +94,7 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/sales/quotes/:id/convert", async (request, reply) => {
     try {
+      await requirePermission("sales.quote.convert")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.code(201).send(await convertQuote(contexto(request), id));
     } catch (error) {
@@ -100,6 +104,7 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/sales/sales/:id/cancel", async (request, reply) => {
     try {
+      await requirePermission("sales.sale.cancel")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { reason?: string };
       reply.send(await cancelSale(contexto(request), id, body?.reason ?? ""));

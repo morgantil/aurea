@@ -59,3 +59,51 @@ export async function crearSesionDePrueba(
     },
   };
 }
+
+/**
+ * Crea un segundo usuario del mismo negocio, sin ningún rol asignado.
+ *
+ * Necesita una sesión de administrador (`admin`) para darlo de alta. Sirve para probar que el
+ * guardián de permisos rechaza a alguien autenticado pero sin el permiso concreto.
+ */
+export async function crearUsuarioSinPermisos(
+  app: FastifyInstance,
+  tenantId: string,
+  admin: SesionDePrueba,
+): Promise<SesionDePrueba> {
+  const email = `sin-permisos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@test.aurea`;
+  const password = "Pr#ueba-sin-permisos-12345";
+
+  const alta = await app.inject({
+    method: "POST",
+    url: "/v1/iam/users",
+    headers: admin.headers,
+    payload: { email, fullName: "Sin Permisos", password },
+  });
+  if (alta.statusCode !== 201) {
+    throw new Error(`crearUsuarioSinPermisos: no se pudo crear el usuario (${alta.body})`);
+  }
+  const userId = (alta.json() as { userId: string }).userId;
+
+  const login = await app.inject({
+    method: "POST",
+    url: "/v1/auth/login",
+    headers: { "x-tenant-id": tenantId },
+    payload: { email, password },
+  });
+  if (login.statusCode !== 200) {
+    throw new Error(`crearUsuarioSinPermisos: no se pudo iniciar sesión (${login.body})`);
+  }
+  const token = (login.json() as { token: string }).token;
+
+  return {
+    tenantId,
+    userId,
+    token,
+    headers: {
+      "x-tenant-id": tenantId,
+      "x-user-id": userId,
+      authorization: `Bearer ${token}`,
+    },
+  };
+}

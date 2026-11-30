@@ -3,6 +3,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   accrueForAppointment,
@@ -61,6 +62,7 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/staff/rules", async (request, reply) => {
     try {
+      await requirePermission("staff.rule.write")(request as AuthedRequest, reply);
       const body = request.body as {
         professionalId?: string;
         kind?: RuleKind;
@@ -91,6 +93,7 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/staff/appointments/:id/accrue", async (request, reply) => {
     try {
+      await requirePermission("staff.commission.accrue")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send(await accrueForAppointment(contexto(request), id));
     } catch (error) {
@@ -109,6 +112,7 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/staff/professionals/:id/settle", async (request, reply) => {
     try {
+      await requirePermission("staff.settlement.settle")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { month?: string; half?: 1 | 2 };
       if (!body?.month || (body.half !== 1 && body.half !== 2)) {
@@ -137,6 +141,7 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/staff/settlements/:id/pay", async (request, reply) => {
     try {
+      await requirePermission("staff.settlement.pay")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { method?: SettlementPaymentMethod };
       if (!body?.method || !["cash", "transfer", "other"].includes(body.method)) {

@@ -5,6 +5,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   type AuditContext,
@@ -73,6 +74,7 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
   /** Registro manual de un acceso que la ruta no puede inferir. */
   app.post("/v1/audit/events", async (request, reply) => {
     try {
+      await requirePermission("audit.event.write")(request as AuthedRequest, reply);
       const context = contextOf(request);
       const body = request.body as {
         action?: string;
@@ -98,6 +100,7 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/support/sessions", async (request, reply) => {
     try {
+      await requirePermission("audit.support.manage")(request as AuthedRequest, reply);
       const context = contextOf(request);
       const body = request.body as {
         operatorId?: string;
@@ -124,6 +127,7 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete("/v1/support/sessions/:id", async (request, reply) => {
     try {
+      await requirePermission("audit.support.manage")(request as AuthedRequest, reply);
       const context = contextOf(request);
       const { id } = request.params as { id: string };
       await closeSupportSession(context, id);
@@ -159,6 +163,7 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
 
   app.put("/v1/quotas/:key", async (request, reply) => {
     try {
+      await requirePermission("audit.quota.write")(request as AuthedRequest, reply);
       const context = contextOf(request);
       const { key } = request.params as { key: string };
       const body = request.body as { limit?: number; period?: string };
@@ -178,6 +183,7 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/quotas/:key/consume", async (request, reply) => {
     try {
+      await requirePermission("audit.quota.write")(request as AuthedRequest, reply);
       const context = contextOf(request);
       const { key } = request.params as { key: string };
       const body = request.body as { amount?: number };

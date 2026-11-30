@@ -3,6 +3,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ask, type CopilotContext, conversation } from "../application/copilot.ts";
 
@@ -26,6 +27,7 @@ function fallo(reply: FastifyReply, error: unknown): void {
 export async function copilotRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/copilot/ask", async (request, reply) => {
     try {
+      await requirePermission("copilot.ask")(request as AuthedRequest, reply);
       const body = request.body as { question?: string; conversationId?: string };
       if (!body?.question) throw new DomainError("VALIDATION_FAILED", "question es obligatoria");
       reply.send(

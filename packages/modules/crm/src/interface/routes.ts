@@ -6,6 +6,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   assignTag,
@@ -42,6 +43,7 @@ function fallo(reply: FastifyReply, error: unknown): void {
 export async function crmRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/crm/patients", async (request, reply) => {
     try {
+      await requirePermission("crm.patient.write")(request as AuthedRequest, reply);
       const body = request.body as {
         fullName?: string;
         document?: string;
@@ -88,6 +90,7 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
   /** Edición de datos de contacto: solo se valida lo que llega. */
   app.patch("/v1/crm/patients/:id", async (request, reply) => {
     try {
+      await requirePermission("crm.patient.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = (request.body ?? {}) as {
         fullName?: string;
@@ -103,6 +106,7 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/crm/patients/:id/status", async (request, reply) => {
     try {
+      await requirePermission("crm.patient.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { status?: PatientStatus; reason?: string };
       if (!body?.status) throw new DomainError("VALIDATION_FAILED", "status es obligatorio");
@@ -114,6 +118,7 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/crm/patients/:id/consents", async (request, reply) => {
     try {
+      await requirePermission("crm.patient.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { kind?: ConsentKind; granted?: boolean; source?: string };
       if (!body?.kind || typeof body.granted !== "boolean") {
@@ -146,6 +151,7 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/crm/tags", async (request, reply) => {
     try {
+      await requirePermission("crm.tag.write")(request as AuthedRequest, reply);
       const body = request.body as { name?: string; color?: string; clinical?: boolean };
       if (!body?.name) throw new DomainError("VALIDATION_FAILED", "name es obligatorio");
       const resultado = await createTag(contexto(request), {
@@ -161,6 +167,7 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/crm/patients/:id/tags", async (request, reply) => {
     try {
+      await requirePermission("crm.patient.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { tagId?: string };
       if (!body?.tagId) throw new DomainError("VALIDATION_FAILED", "tagId es obligatorio");

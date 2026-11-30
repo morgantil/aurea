@@ -3,6 +3,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   accessTrail,
@@ -46,6 +47,7 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/records/templates", async (request, reply) => {
     try {
+      await requirePermission("records.template.write")(request as AuthedRequest, reply);
       const body = request.body as {
         code?: string;
         name?: string;
@@ -70,6 +72,7 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/records", async (request, reply) => {
     try {
+      await requirePermission("records.record.write")(request as AuthedRequest, reply);
       const body = request.body as {
         patientId?: string;
         branchId?: string;
@@ -98,6 +101,7 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
 
   app.put("/v1/records/:id", async (request, reply) => {
     try {
+      await requirePermission("records.record.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { content?: Record<string, unknown> };
       if (!body?.content) throw new DomainError("VALIDATION_FAILED", "content es obligatorio");
@@ -109,6 +113,7 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/records/:id/sign", async (request, reply) => {
     try {
+      await requirePermission("records.record.sign")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send(await signRecord(contexto(request), id));
     } catch (error) {
@@ -118,6 +123,7 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/records/:id/amend", async (request, reply) => {
     try {
+      await requirePermission("records.record.amend")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { content?: Record<string, unknown>; reason?: string };
       if (!body?.content || !body?.reason) {

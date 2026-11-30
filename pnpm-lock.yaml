@@ -384,6 +384,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/billing:
     dependencies:
@@ -393,6 +396,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/catalog:
     dependencies:
@@ -402,6 +408,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/commissions: {}
 
@@ -413,6 +422,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/copilot:
     dependencies:
@@ -422,6 +434,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/crm:
     dependencies:
@@ -431,6 +446,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/documents:
     dependencies:
@@ -440,6 +458,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/files: {}
 
@@ -451,6 +472,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/hr: {}
 
@@ -477,6 +501,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/inventory:
     dependencies:
@@ -486,6 +513,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/org:
     dependencies:
@@ -495,6 +525,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/payments: {}
 
@@ -526,6 +559,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/records:
     dependencies:
@@ -535,6 +571,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/reporting: {}
 
@@ -555,6 +594,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/sales:
     dependencies:
@@ -564,6 +606,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/scheduling:
     dependencies:
@@ -573,6 +618,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/staff:
     dependencies:
@@ -585,6 +633,9 @@ importers:
       '@aurea/module-finance':
         specifier: workspace:*
         version: link:../finance
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/packs/aesthetics: {}
 

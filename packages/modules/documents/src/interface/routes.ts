@@ -3,6 +3,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   type DocumentsContext,
@@ -42,6 +43,7 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/documents", async (request, reply) => {
     try {
+      await requirePermission("documents.document.write")(request as AuthedRequest, reply);
       const body = request.body as {
         ownerType?: "patient" | "record" | "appointment" | "sale" | "supplier" | "tenant";
         ownerId?: string;
@@ -122,6 +124,7 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete("/v1/documents/:id", async (request, reply) => {
     try {
+      await requirePermission("documents.document.delete")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { reason?: string };
       reply.send(await deleteDocument(contexto(request), id, body?.reason ?? ""));

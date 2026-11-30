@@ -1003,3 +1003,20 @@ en verde).
 `POR-04` (pago online) queda correctamente pospuesto: depende del módulo `payments`
 (`packages/modules/payments`), hoy un esqueleto vacío, y en el análisis funcional es `Should`, no
 `Must`.
+
+**✅ 2026-11-29 · Permiso fino por acción (cierra "lo que sigue, y es más difícil" de ADR-011)**
+`ADR-012-permiso-fino-por-accion.md`. 40 permisos nuevos en el catálogo de `iam`, conectados con
+`requirePermission(...)` a los 69 endpoints mutantes de 16 módulos (los 66 del barrido original
+más 2 de `portal/tokens` y 1 de `copilot/ask`, que no estaban en la lista inicial y los encontró
+`check-authz`). `tools/check-authz.mjs` dejó de ser el *stub* del paso 0.1: ahora falla de verdad
+si una ruta mutante no declara su permiso, o declara uno que no existe en el catálogo.
+
+`apps/api/src/authz.test.ts` (nuevo): un usuario sin rol asignado prueba las 69 rutas y espera 403
+en todas, contra Postgres real. Las 470 pruebas previas no se tocaron y siguen en verde (todas
+corren con sesión de administrador, que por diseño de `bootstrapAdmin` ya tenía el catálogo
+completo). Total: 539 de 542 en verde (las 3 de siempre son de `check:boundaries`, por Node).
+
+→ Lo que sigue, y es lo próximo más difícil: permiso fino en los endpoints de **lectura** (hoy
+cualquier sesión válida lee cualquier cosa de su negocio), y roles predefinidos más acotados que
+"admin con todo" (recepción, profesional) para que un negocio no tenga que armarlos a mano desde
+cero.

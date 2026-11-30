@@ -144,7 +144,151 @@ export const PERMISSIONS: Record<
   "finance.payment.reverse": { description: "Anular un cobro", scope: "branch", sensitive: true },
   "sales.quote.create": { description: "Crear presupuestos", scope: "cartera" },
   "sales.quote.convert": { description: "Convertir presupuesto en venta", scope: "cartera" },
+  "sales.sale.cancel": { description: "Anular una venta", scope: "cartera", sensitive: true },
   "reporting.export": { description: "Exportar reportes", scope: "tenant", sensitive: true },
+
+  // ---- ampliación 2026-11-29: permiso fino por acción (antes solo existía en iam) ----
+  "crm.patient.write": { description: "Crear y editar pacientes", scope: "cartera" },
+  "crm.tag.write": { description: "Crear etiquetas de pacientes", scope: "tenant" },
+
+  "scheduling.professional.write": {
+    description: "Crear y editar profesionales",
+    scope: "tenant",
+  },
+  "scheduling.appointment.write": {
+    description: "Agendar, cambiar estado y reprogramar turnos",
+    scope: "cartera",
+  },
+
+  "finance.charge.write": {
+    description: "Cargar una venta a la cuenta corriente",
+    scope: "tenant",
+  },
+  "finance.payment.write": { description: "Registrar un cobro", scope: "branch" },
+  "finance.cash.open": { description: "Abrir un turno de caja", scope: "branch" },
+
+  "records.template.write": {
+    description: "Crear plantillas de ficha clínica",
+    scope: "tenant",
+  },
+  "records.record.write": {
+    description: "Crear y editar el borrador de una ficha",
+    scope: "cartera",
+  },
+  "records.record.sign": {
+    description: "Firmar una ficha clínica",
+    scope: "cartera",
+    sensitive: true,
+  },
+  "records.record.amend": {
+    description: "Enmendar una ficha ya firmada",
+    scope: "cartera",
+    sensitive: true,
+  },
+
+  "documents.document.write": { description: "Subir un archivo", scope: "cartera" },
+  "documents.document.delete": {
+    description: "Borrar un archivo",
+    scope: "cartera",
+    sensitive: true,
+  },
+
+  "comms.template.write": { description: "Crear plantillas de mensaje", scope: "tenant" },
+  "comms.message.send": {
+    description: "Enviar un mensaje o recordatorio",
+    scope: "cartera",
+  },
+
+  "catalog.service.write": { description: "Crear y editar servicios", scope: "tenant" },
+  "catalog.price.write": {
+    description: "Cambiar precios de servicios",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "catalog.package.write": { description: "Crear paquetes", scope: "tenant" },
+
+  "retention.policy.write": {
+    description: "Cambiar políticas de retención",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "retention.hold.write": {
+    description: "Bloquear o liberar el borrado de un paciente",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "retention.anonymize": {
+    description: "Anonimizar los datos de un paciente",
+    scope: "tenant",
+    sensitive: true,
+  },
+
+  "staff.rule.write": { description: "Crear reglas de comisión", scope: "tenant" },
+  "staff.commission.accrue": {
+    description: "Forzar el devengo de una comisión",
+    scope: "tenant",
+  },
+  "staff.settlement.settle": {
+    description: "Emitir una liquidación de comisiones",
+    scope: "tenant",
+  },
+  "staff.settlement.pay": {
+    description: "Pagar una liquidación de comisiones",
+    scope: "tenant",
+    sensitive: true,
+  },
+
+  "billing.subscription.write": {
+    description: "Suscribir o cambiar el plan del negocio",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "billing.invoice.write": {
+    description: "Emitir una factura",
+    scope: "tenant",
+    sensitive: true,
+  },
+
+  "inventory.product.write": { description: "Crear y editar productos", scope: "tenant" },
+  "inventory.movement.write": {
+    description: "Registrar movimientos de stock",
+    scope: "tenant",
+  },
+  "inventory.consumption.write": {
+    description: "Configurar el consumo de insumos por tratamiento",
+    scope: "tenant",
+  },
+  "inventory.consume": {
+    description: "Descontar insumos de un turno atendido",
+    scope: "tenant",
+  },
+
+  "integrations.connection.write": {
+    description: "Conectar o desconectar un proveedor externo",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "integrations.operate": {
+    description: "Ejecutar una operación contra un proveedor externo",
+    scope: "tenant",
+  },
+
+  "audit.event.write": {
+    description: "Registrar un evento de auditoría manual",
+    scope: "tenant",
+  },
+  "audit.support.manage": {
+    description: "Abrir o cerrar una sesión de soporte",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "audit.quota.write": { description: "Cambiar o consumir una cuota", scope: "tenant" },
+
+  "portal.token.write": {
+    description: "Emitir o anular el enlace del portal de un paciente",
+    scope: "cartera",
+  },
+  "copilot.ask": { description: "Preguntarle al copiloto", scope: "cartera" },
 };
 
 export function isKnownPermission(permission: string): boolean {

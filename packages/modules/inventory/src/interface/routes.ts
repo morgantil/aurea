@@ -3,6 +3,7 @@
  */
 
 import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { listServiceConsumption, removeServiceConsumption } from "../application/consumption.ts";
 import {
@@ -46,6 +47,7 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/inventory/products", async (request, reply) => {
     try {
+      await requirePermission("inventory.product.write")(request as AuthedRequest, reply);
       const body = request.body as {
         code?: string;
         name?: string;
@@ -74,6 +76,7 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/inventory/movements", async (request, reply) => {
     try {
+      await requirePermission("inventory.movement.write")(request as AuthedRequest, reply);
       const body = request.body as {
         branchId?: string;
         productId?: string;
@@ -102,6 +105,7 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/inventory/adjust", async (request, reply) => {
     try {
+      await requirePermission("inventory.movement.write")(request as AuthedRequest, reply);
       const body = request.body as {
         branchId?: string;
         productId?: string;
@@ -155,6 +159,7 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete("/v1/inventory/services/:id/consumption/:productId", async (request, reply) => {
     try {
+      await requirePermission("inventory.consumption.write")(request as AuthedRequest, reply);
       const { id, productId } = request.params as { id: string; productId: string };
       reply.send(await removeServiceConsumption(contexto(request), id, productId));
     } catch (error) {
@@ -164,6 +169,7 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/inventory/services/:id/consumption", async (request, reply) => {
     try {
+      await requirePermission("inventory.consumption.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { productId?: string; quantity?: number };
       if (!body?.productId || body.quantity === undefined) {
@@ -183,6 +189,7 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/inventory/appointments/:id/consume", async (request, reply) => {
     try {
+      await requirePermission("inventory.consume")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send(await consumeForAppointment(contexto(request), id));
     } catch (error) {
