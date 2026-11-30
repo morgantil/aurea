@@ -28,6 +28,7 @@ export {
   assertPassword,
   authorize,
   checkPassword,
+  DEFAULT_ROLES,
   type Decision,
   isKnownPermission,
   PERMISSIONS,

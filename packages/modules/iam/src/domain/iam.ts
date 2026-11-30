@@ -291,6 +291,43 @@ export const PERMISSIONS: Record<
   "copilot.ask": { description: "Preguntarle al copiloto", scope: "cartera" },
 };
 
+/**
+ * Roles del sistema que se siembran al dar de alta el primer usuario de un negocio, junto con
+ * `admin` (que ya se arma aparte, con todo el catálogo). Un negocio puede editarlos o crear los
+ * suyos — esto es el punto de partida, no un techo.
+ */
+export const DEFAULT_ROLES: Record<string, { name: string; permissions: string[] }> = {
+  recepcion: {
+    name: "Recepción",
+    permissions: [
+      "crm.patient.write",
+      "scheduling.appointment.write",
+      "sales.quote.create",
+      "sales.quote.convert",
+      "finance.charge.write",
+      "finance.payment.write",
+      "finance.cash.open",
+      "finance.cash.close",
+      "comms.message.send",
+      "portal.token.write",
+      "documents.document.write",
+      "copilot.ask",
+    ],
+  },
+  profesional: {
+    name: "Profesional",
+    permissions: [
+      "scheduling.appointment.write",
+      "records.record.write",
+      "records.record.sign",
+      "records.record.amend",
+      "inventory.consume",
+      "documents.document.write",
+      "copilot.ask",
+    ],
+  },
+};
+
 export function isKnownPermission(permission: string): boolean {
   return Object.hasOwn(PERMISSIONS, permission);
 }

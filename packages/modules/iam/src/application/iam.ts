@@ -16,7 +16,9 @@ import {
   assertNotLastAdmin,
   assertPassword,
   authorize,
+  DEFAULT_ROLES,
   type Decision,
+  PERMISSIONS,
   type PermissionGrant,
   type Scope,
 } from "../domain/iam.ts";
@@ -465,5 +467,46 @@ export async function bootstrapAdmin(context: IamContext, userId: string): Promi
        ON CONFLICT (tenant_id, user_id, role_id, branch_id) DO NOTHING`,
       [context.tenantId, userId, realRoleId],
     );
+  });
+}
+
+/**
+ * Siembra los roles predefinidos (`recepción`, `profesional`) de un negocio nuevo, sin asignarlos
+ * a nadie: quedan listos para que el administrador los reparta. No tocan `admin`, que ya tiene
+ * todo el catálogo.
+ *
+ * A diferencia de `bootstrapAdmin`, acá el alcance de cada permiso es el que declara el catálogo
+ * (`cartera`, `branch`), no `tenant`: el sentido de estos roles es estar acotados.
+ */
+export async function seedDefaultRoles(context: IamContext): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    for (const [key, rol] of Object.entries(DEFAULT_ROLES)) {
+      const roleId = uuidv7();
+      await tx.query(
+        `INSERT INTO iam.role (tenant_id, id, key, name, is_system)
+         VALUES ($1, $2, $3, $4, true)
+         ON CONFLICT (tenant_id, key) DO NOTHING`,
+        [context.tenantId, roleId, key, rol.name],
+      );
+      const { rows } = await tx.query("SELECT id FROM iam.role WHERE key = $1", [key]);
+      const realRoleId = rows[0]?.id as string;
+
+      for (const permission of rol.permissions) {
+        const definicion = PERMISSIONS[permission];
+        if (!definicion) continue; // defensivo: un permiso mal tipeado no debe tumbar el alta
+        await tx.query(
+          `INSERT INTO iam.role_permission (tenant_id, role_id, permission, scope, needs_reauth)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (tenant_id, role_id, permission) DO NOTHING`,
+          [
+            context.tenantId,
+            realRoleId,
+            permission,
+            definicion.scope,
+            definicion.sensitive ?? false,
+          ],
+        );
+      }
+    }
   });
 }

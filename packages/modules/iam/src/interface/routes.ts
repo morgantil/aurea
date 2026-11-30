@@ -19,6 +19,7 @@ import {
   type IamContext,
   login,
   revokeSession,
+  seedDefaultRoles,
   sessionUser,
 } from "../application/iam.ts";
 import { assertKnownPermission } from "../domain/iam.ts";
@@ -163,7 +164,10 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
         fullName: body.fullName,
         password: body.password,
       });
-      if (isFirst) await bootstrapAdmin(context, result.userId);
+      if (isFirst) {
+        await bootstrapAdmin(context, result.userId);
+        await seedDefaultRoles(context);
+      }
       reply.code(201).send({ ...result, bootstrap: isFirst });
     } catch (error) {
       fail(reply, error);

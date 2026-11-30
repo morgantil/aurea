@@ -206,3 +206,78 @@ describe("autorización por alcance", () => {
     expect(response.statusCode).toBe(401);
   });
 });
+
+describe("roles predefinidos", () => {
+  async function asignarYLoguear(roleKey: string, email: string, password: string) {
+    const { withTenantTx } = await import("@aurea/db");
+    const roleId = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query("SELECT id FROM iam.role WHERE key = $1", [roleKey]);
+      return rows[0]?.id as string;
+    });
+    expect(roleId, `el rol ${roleKey} debería existir desde el bootstrap`).toBeTruthy();
+
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { email, fullName: roleKey, password },
+    });
+    expect(alta.statusCode, JSON.stringify(alta.json())).toBe(201);
+    const userId = alta.json().userId as string;
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { userId, roleId },
+    });
+
+    const sesion = await login(email, password);
+    expect(sesion.statusCode, JSON.stringify(sesion.json())).toBe(200);
+    return sesion.json().token as string;
+  }
+
+  it("recepción puede atender pacientes y cobrar, no pagar comisiones", async () => {
+    const token = await asignarYLoguear(
+      "recepcion",
+      `recepcion-${Date.now()}@demo.test`,
+      "una-clave-de-recepcion-2026",
+    );
+
+    const puede = await app.inject({
+      method: "GET",
+      url: "/v1/iam/can?permission=crm.patient.write",
+      headers: { ...headers, authorization: `Bearer ${token}` },
+    });
+    expect(puede.json().allowed).toBe(true);
+
+    const noPuede = await app.inject({
+      method: "GET",
+      url: "/v1/iam/can?permission=staff.settlement.pay",
+      headers: { ...headers, authorization: `Bearer ${token}` },
+    });
+    expect(noPuede.json().allowed).toBe(false);
+  });
+
+  it("profesional puede firmar fichas, no cobrar", async () => {
+    const token = await asignarYLoguear(
+      "profesional",
+      `profesional-${Date.now()}@demo.test`,
+      "una-clave-de-profesional-2026",
+    );
+
+    const puede = await app.inject({
+      method: "GET",
+      url: "/v1/iam/can?permission=records.record.sign",
+      headers: { ...headers, authorization: `Bearer ${token}` },
+    });
+    expect(puede.json().allowed).toBe(true);
+
+    const noPuede = await app.inject({
+      method: "GET",
+      url: "/v1/iam/can?permission=finance.payment.write",
+      headers: { ...headers, authorization: `Bearer ${token}` },
+    });
+    expect(noPuede.json().allowed).toBe(false);
+  });
+});

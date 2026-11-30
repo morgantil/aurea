@@ -56,12 +56,29 @@ rol sin permisos específicos queda bloqueado en cada acción sensible, verifica
 
 - Los endpoints de **lectura** no tienen permiso fino todavía (cualquier sesión válida puede leer
   cualquier cosa de su negocio). Es el siguiente nivel de esta misma tarea.
-- El rol `admin` del bootstrap sigue teniendo *todos* los permisos del catálogo por diseño: no hay
-  todavía un segundo rol predefinido más acotado (por ejemplo, "recepción" o "profesional") más
-  allá de lo que cada negocio arme a mano con `POST /v1/iam/roles`.
 - `portal.token.write` y `copilot.ask` son permisos nuevos sin una pantalla específica en
-  `#/ajustes` para asignarlos a un rol personalizado; hoy solo el admin (que tiene todo) puede
-  usarlos.
+  `#/ajustes` para asignarlos a un rol personalizado; hoy solo el admin (que tiene todo) o los
+  roles predefinidos de abajo (si los incluyen) pueden usarlos.
+
+### Actualización 2026-11-30: roles predefinidos
+
+Se agregaron `recepción` y `profesional` (`DEFAULT_ROLES` en
+`packages/modules/iam/src/domain/iam.ts`), sembrados junto con `admin` al dar de alta el primer
+usuario de un negocio (`seedDefaultRoles`, misma transacción que `bootstrapAdmin`). A diferencia
+de `admin` (que fuerza `scope: "tenant"` en todo su catálogo), estos dos usan el alcance que cada
+permiso declara (`cartera`, `branch`): el propósito es que estén acotados, no que sean un segundo
+`admin` con otro nombre.
+
+`Recepción`: pacientes, agenda, presupuestos y conversión, cobros y caja, mensajería, enlace del
+portal, archivos. **No** incluye fichas clínicas, comisiones, planes, retención, integraciones,
+auditoría ni configuración del negocio.
+
+`Profesional`: agenda, ficha clínica (borrador, firma, enmienda), consumo de insumos, archivos. **No**
+incluye cobros, ventas, comisiones (ni siquiera devengar su propia comisión) ni nada administrativo.
+
+Un negocio puede editarlos o crear los suyos (`POST /v1/iam/roles`) — es un punto de partida, no un
+techo. No hay todavía una pantalla en `#/ajustes` para editar qué permisos tiene cada rol
+predefinido; se edita por API.
 
 **Obligaciones**: ninguna ruta mutante nueva se agrega a un módulo de negocio sin decidir su
 permiso y declararlo con `requirePermission`, o sin agregarla explícitamente a la lista de

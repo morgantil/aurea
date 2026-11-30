@@ -1025,3 +1025,17 @@ cero.
 `GET /v1/reports/agenda-detail`: un turno por fila, de cualquier estado (a diferencia de
 rentabilidad, que solo mira `attended`), filtrable por sucursal. Sección nueva en `#/reportes`. 2
 pruebas de aceptación, verificadas contra Postgres real (539 → 540 de 543 en verde).
+
+**✅ 2026-11-30 · Roles predefinidos (`recepción`, `profesional`) — cierra ese pendiente de
+ADR-012**
+`DEFAULT_ROLES` en `packages/modules/iam/src/domain/iam.ts`, sembrados por `seedDefaultRoles` en
+la misma transacción que `bootstrapAdmin` al dar de alta el primer usuario del negocio. A
+diferencia de `admin` (todo el catálogo en alcance `tenant`), estos dos usan el alcance que cada
+permiso ya declaraba (`cartera`/`branch`): recepción cubre pacientes, agenda, ventas, cobros, caja,
+mensajería y el enlace del portal; profesional cubre agenda, ficha clínica y consumo de insumos.
+Ninguno de los dos toca comisiones, planes, retención, integraciones, auditoría ni configuración
+del negocio. Detalle completo en `ADR-012-permiso-fino-por-accion.md` (sección "Actualización
+2026-11-30"). 2 pruebas nuevas en `iam.test.ts`, verificadas contra Postgres real (540 → 542 de
+545 en verde).
+→ Sigue sin existir una pantalla en `#/ajustes` para editar qué permisos tiene cada rol
+predefinido; se edita por API (`POST /v1/iam/roles`).
