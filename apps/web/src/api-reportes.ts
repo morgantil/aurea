@@ -56,6 +56,16 @@ export function controlDeCaja(sesion: Sesion, month: string) {
   return pedir<ControlDeCaja>(sesion, `/v1/reports/cash-control?month=${month}`);
 }
 
+export interface PrimerasConsultas {
+  period: { from: string; to: string };
+  count: number;
+  patients: { patientId: string; patientName: string; firstVisitAt: string }[];
+}
+
+export function primerasConsultas(sesion: Sesion, month: string) {
+  return pedir<PrimerasConsultas>(sesion, `/v1/reports/first-visits?month=${month}`);
+}
+
 export function mesActual(): string {
   const ahora = new Date();
   const local = new Date(ahora.getTime() - ahora.getTimezoneOffset() * 60_000);

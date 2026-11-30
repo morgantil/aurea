@@ -6,6 +6,8 @@ import {
   controlDeCaja,
   mesActual,
   nombreMes,
+  type PrimerasConsultas,
+  primerasConsultas,
   type Tablero,
   tablero,
 } from "../api-reportes.ts";
@@ -31,6 +33,7 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
     { method: string; amountMinor: string; count: number; share: number }[]
   >([]);
   const [caja, setCaja] = useState<ControlDeCaja | null>(null);
+  const [primeras, setPrimeras] = useState<PrimerasConsultas | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
 
@@ -38,12 +41,18 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
     let cancelado = false;
     setCargando(true);
     setError(null);
-    Promise.all([tablero(sesion, mes), cobrosPorMedio(sesion, mes), controlDeCaja(sesion, mes)])
-      .then(([resumen, pagos, cajaDelMes]) => {
+    Promise.all([
+      tablero(sesion, mes),
+      cobrosPorMedio(sesion, mes),
+      controlDeCaja(sesion, mes),
+      primerasConsultas(sesion, mes),
+    ])
+      .then(([resumen, pagos, cajaDelMes, primerasDelMes]) => {
         if (cancelado) return;
         setDatos(resumen);
         setMedios(pagos.methods);
         setCaja(cajaDelMes);
+        setPrimeras(primerasDelMes);
       })
       .catch((fallo: unknown) => {
         if (!cancelado)
@@ -123,6 +132,11 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
               <p className="kpi-detalle">
                 {datos.retention.returned} de {datos.retention.eligible} volvieron
               </p>
+            </div>
+            <div className="kpi">
+              <p className="kpi-etiqueta">Primeras consultas</p>
+              <p className="kpi-valor">{primeras?.count ?? 0}</p>
+              <p className="kpi-detalle">pacientes atendidos por primera vez</p>
             </div>
           </div>
 

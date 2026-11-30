@@ -6,6 +6,7 @@ export {
   appointmentsSummary,
   cashControl,
   dashboard,
+  firstVisits,
   paymentsByMethod,
   type ReportsContext,
   retention,

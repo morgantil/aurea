@@ -298,3 +298,41 @@ export async function cashControl(context: ReportsContext, period: Period, branc
     };
   });
 }
+
+/**
+ * Pacientes atendidos por primera vez en el período.
+ *
+ * "Primera consulta" es la primera atención real (`status = 'attended'`), no el primer turno
+ * agendado: un turno cancelado o ausente no es una consulta. Un paciente con una atención previa
+ * a `from` no cuenta, aunque tenga turnos dentro del período.
+ */
+export async function firstVisits(context: ReportsContext, period: Period) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `WITH primeras AS (
+         SELECT tenant_id, patient_id, min(starts_at) AS first_visit_at
+           FROM scheduling.appointment
+          WHERE status = 'attended'
+          GROUP BY tenant_id, patient_id
+       )
+       SELECT pr.patient_id, p.full_name AS patient_name, pr.first_visit_at
+         FROM primeras pr
+         JOIN crm.patient p ON p.tenant_id = pr.tenant_id AND p.id = pr.patient_id
+        WHERE pr.first_visit_at >= $1::date AND pr.first_visit_at < ($2::date + interval '1 day')
+        ORDER BY pr.first_visit_at`,
+      [period.from, period.to],
+    );
+
+    const patients = rows.map(
+      (row: { patient_id: string; patient_name: string; first_visit_at: string }) => ({
+        patientId: row.patient_id,
+        patientName: row.patient_name,
+        firstVisitAt: new Date(row.first_visit_at).toISOString(),
+      }),
+    );
+
+    return { period, count: patients.length, patients };
+  });
+}

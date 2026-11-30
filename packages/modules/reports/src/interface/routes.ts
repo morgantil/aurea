@@ -8,6 +8,7 @@ import {
   appointmentsSummary,
   cashControl,
   dashboard,
+  firstVisits,
   paymentsByMethod,
   type ReportsContext,
   retention,
@@ -110,6 +111,15 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
         branchId?: string;
       };
       reply.send(await cashControl(contexto(request), periodo(query), query.branchId));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/reports/first-visits", async (request, reply) => {
+    try {
+      const query = request.query as { from?: string; to?: string; month?: string };
+      reply.send(await firstVisits(contexto(request), periodo(query)));
     } catch (error) {
       fallo(reply, error);
     }

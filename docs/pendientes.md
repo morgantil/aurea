@@ -971,3 +971,9 @@ Quedan sin construir, de los 6: **Primeras consultas** y **Rentabilidad por sesi
 pago** — este último exige diseñar cómo se cruza costo (insumos consumidos + comisión del
 profesional) contra el ingreso de la sesión, no es una consulta más sobre datos que ya estén
 juntos en una tabla.
+
+**✅ 2026-11-29 · Primeras consultas construido (misma entrada de arriba)**
+`GET /v1/reports/first-visits`: primera atención real (`status = 'attended'`) por paciente, que
+caiga en el período. 2 pruebas nuevas, verificadas contra Postgres real (463 → 465 de 468 en
+verde). De los 6 reportes esenciales, queda sin construir solo **Rentabilidad por sesión y forma
+de pago**.

@@ -94,3 +94,38 @@ Escenario: período sin cierres
 aceptación nuevas, verificadas contra Postgres real. Siguen faltando de los seis: **Primeras
 consultas** y **Rentabilidad por sesión y forma de pago** (este último necesita costo —insumos y
 comisión— cruzado contra ingreso; es un diseño nuevo, no un reporte más).
+
+## Ampliación (agregado 2026-11-29): primeras consultas del período
+
+### Escenario
+
+```gherkin
+Escenario: pacientes nuevos del período
+  Dado pacientes cuya primera atención (turno con estado "attended") cae en el período
+  Cuando pido las primeras consultas del período
+  Entonces veo cuántos pacientes se atendieron por primera vez y quiénes son
+  Y un paciente que ya tenía una atención anterior no cuenta, aunque tenga turnos en el período
+
+Escenario: sin primeras consultas
+  Dado un período sin ningún paciente atendido por primera vez
+  Entonces el reporte lo dice con cero explícito
+```
+
+### Supuestos (regla 2 de `AGENTS.md`, no había definición previa)
+
+- "Primera consulta" es la **primera atención real** (`status = 'attended'`), no el primer turno
+  agendado: un turno cancelado o ausente no es una consulta.
+- Se filtra por la fecha de esa primera atención, no por si el paciente fue dado de alta en el
+  período (un paciente puede estar cargado desde antes y recién atenderse ahora).
+
+### Criterios de aceptación
+
+- Un paciente con una atención anterior a `from` no aparece, aunque tenga turnos dentro del
+  período.
+- El conteo coincide con la cantidad de pacientes listados.
+
+### Estado: ✅ terminado 2026-11-29
+
+`GET /v1/reports/first-visits`, KPI «Primeras consultas» en `#/reportes`. 2 pruebas de aceptación
+nuevas, verificadas contra Postgres real. De los seis reportes esenciales, queda sin construir
+solo **Rentabilidad por sesión y forma de pago**.
