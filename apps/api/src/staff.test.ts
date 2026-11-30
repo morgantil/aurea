@@ -196,7 +196,9 @@ describe("comisiones", () => {
       headers,
       payload: { month: mes, half: quincena },
     });
-    expect(response.statusCode).toBe(412);
+    // assertPeriodNotSettled corta antes: el período ya tiene una liquidación vigente, con mensaje
+    // claro, en vez del más confuso "no hay comisiones pendientes" (412) de antes.
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(409);
   });
 
   it("si un turno se corrige después de liquidar, se rechaza en vez de duplicar la liquidación", async () => {

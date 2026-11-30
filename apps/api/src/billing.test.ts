@@ -65,11 +65,14 @@ describe("suscripciones", () => {
   });
 
   it("rechaza un plan inexistente", async () => {
-    const otro = "c0c0c0c0-3333-4333-8333-c0c0c0c0c0c0";
+    // tenant aparte: el principal ya tiene una suscripción activa (ver la prueba de arriba) y esa
+    // validación taparía la del plan inexistente.
+    const otro = `c0c0c0c0-3333-4333-8333-${Date.now().toString().slice(-12)}`;
+    const sesionOtro = await crearSesionDePrueba(app, otro);
     const response = await app.inject({
       method: "POST",
       url: "/v1/billing/subscribe",
-      headers: { "x-tenant-id": otro, "x-user-id": headers["x-user-id"] },
+      headers: sesionOtro.headers,
       payload: { planCode: "no-existe", price: "100.00" },
     });
     expect(response.statusCode).toBe(404);

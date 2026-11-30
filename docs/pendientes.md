@@ -939,10 +939,19 @@ deuda de producto documentada hasta acá.
 primer usuario, plataforma (token de operador propio) o el portal del paciente (token propio,
 salvo `/v1/portal/tokens`, que es acción del consultorio). Las 21 pruebas de aceptación que
 mandaban headers sin sesión ahora hacen un login real primero
-(`apps/api/src/test-helpers.ts::crearSesionDePrueba`). No se pudo correr contra una base viva
-todavía en esta máquina (recién se instaló Docker); typecheck y lint de los 26 archivos de
-`apps/api/src` están en verde.
+(`apps/api/src/test-helpers.ts::crearSesionDePrueba`).
+
+**Verificado contra base real el mismo día**, apenas se instaló Docker: `pnpm db:migrate` (33
+migraciones, incluida la propia), `vitest run` completo (461 de 464 en verde — las 3 que faltan
+son de `check:boundaries`, por la versión de Node, no del producto), `check-rls` (80 tablas),
+`test:isolation` (16 verificaciones) y una prueba manual con `curl` contra el servidor real:
+sin token → 401; con token inventado → 401; con sesión real en su propio negocio → 200; la misma
+sesión real mintiendo que es otro negocio → 401 (no puede reusar su token para suplantar otro
+tenant). Aparecieron y se corrigieron 3 pruebas que asumían el viejo esquema sin sesión
+(`billing.test.ts`, `staff.test.ts`, `documents.test.ts`): usaban un tenant inventado sin sesión
+para probar aislamiento, o (en `staff.test.ts`) esperaban el código de error viejo (412) de antes
+de la guarda de solapamiento del commit anterior.
 → Lo que sigue, y es más difícil: no hay permiso fino por acción todavía (`requirePermission` por
 endpoint), salvo en `iam`. Cualquier usuario autenticado de un negocio puede llamar cualquier ruta
 de ese negocio. Falta diseñar el permiso de cada acción sensible (anulaciones, bajas, pagos) y
-hacer que `check-authz` dejar de ser un *stub*.
+hacer que `check-authz` deje de ser un *stub*.

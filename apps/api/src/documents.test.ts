@@ -143,11 +143,12 @@ describe("archivos", () => {
   });
 
   it("no se puede subir a otro negocio: el aislamiento lo impide", async () => {
-    const otroTenant = "eeeeeeee-1111-4111-8111-eeeeeeeeeeee";
+    const otroTenant = `eeeeeeee-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+    const sesionOtroTenant = await crearSesionDePrueba(app, otroTenant);
     const response = await app.inject({
       method: "GET",
       url: `/v1/documents?ownerType=patient&ownerId=${patientId}`,
-      headers: { "x-tenant-id": otroTenant, "x-user-id": headers["x-user-id"] },
+      headers: sesionOtroTenant.headers,
     });
     expect(response.statusCode).toBe(200);
     expect(response.json().documents).toEqual([]);
