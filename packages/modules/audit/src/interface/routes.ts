@@ -40,6 +40,7 @@ function fail(reply: FastifyReply, error: unknown): void {
 export async function auditRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/audit/entity/:type/:id", async (request, reply) => {
     try {
+      await requirePermission("audit.read")(request as AuthedRequest, reply);
       const context = contextOf(request);
       const { type, id } = request.params as { type: string; id: string };
       const rows = await historyForEntity(context, type, id);
@@ -57,6 +58,7 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/audit/user/:id", async (request, reply) => {
     try {
+      await requirePermission("audit.read")(request as AuthedRequest, reply);
       const context = contextOf(request);
       const { id } = request.params as { id: string };
       const query = request.query as { from?: string; to?: string };
@@ -139,6 +141,7 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/support/sessions/active", async (request, reply) => {
     try {
+      await requirePermission("audit.read")(request as AuthedRequest, reply);
       const context = contextOf(request);
       const query = request.query as { operatorId?: string; userId?: string };
       if (!query.operatorId || !query.userId) {
@@ -153,6 +156,7 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/quotas/:key", async (request, reply) => {
     try {
+      await requirePermission("audit.read")(request as AuthedRequest, reply);
       const context = contextOf(request);
       const { key } = request.params as { key: string };
       reply.send(await quotaStatus(context, key));

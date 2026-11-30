@@ -39,6 +39,7 @@ function fallo(reply: FastifyReply, error: unknown): void {
 export async function retentionRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/retention/policies", async (request, reply) => {
     try {
+      await requirePermission("retention.read")(request as AuthedRequest, reply);
       reply.send({ policies: await listPolicies(contexto(request)) });
     } catch (error) {
       fallo(reply, error);
@@ -72,6 +73,7 @@ export async function retentionRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/retention/expiry", async (request, reply) => {
     try {
+      await requirePermission("retention.read")(request as AuthedRequest, reply);
       const query = request.query as { asOf?: string };
       reply.send(await expiryReport(contexto(request), query.asOf));
     } catch (error) {
@@ -99,6 +101,7 @@ export async function retentionRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/retention/patients/:id/holds", async (request, reply) => {
     try {
+      await requirePermission("retention.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send({ holds: await activeHolds(contexto(request), id) });
     } catch (error) {
@@ -129,6 +132,7 @@ export async function retentionRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/retention/patients/:id/export", async (request, reply) => {
     try {
+      await requirePermission("retention.export")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send(await exportPatient(contexto(request), id));
     } catch (error) {
@@ -138,6 +142,7 @@ export async function retentionRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/retention/log", async (request, reply) => {
     try {
+      await requirePermission("retention.read")(request as AuthedRequest, reply);
       const query = request.query as { limit?: string };
       reply.send({
         entries: await retentionLog(contexto(request), query.limit ? Number(query.limit) : 100),

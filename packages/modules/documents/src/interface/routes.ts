@@ -78,6 +78,7 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/documents/:id", async (request, reply) => {
     try {
+      await requirePermission("documents.document.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const query = request.query as { expires?: string };
       reply.send(
@@ -92,6 +93,7 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/documents", async (request, reply) => {
     try {
+      await requirePermission("documents.document.read")(request as AuthedRequest, reply);
       const query = request.query as { ownerType?: string; ownerId?: string };
       if (!query.ownerType || !query.ownerId) {
         throw new DomainError("VALIDATION_FAILED", "ownerType y ownerId son obligatorios");
@@ -110,6 +112,7 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
   /** Descarga directa, con el mismo control de acceso. */
   app.get("/v1/documents/:id/content", async (request, reply) => {
     try {
+      await requirePermission("documents.document.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const { bytes, filename, contentType } = await readDocumentContent(contexto(request), id);
       reply

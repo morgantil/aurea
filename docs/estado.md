@@ -14,10 +14,11 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **542 de 545** en verde (verificado contra base real el 2026-11-30; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
-| Tablas con aislamiento | **80** verificadas por `check-rls` (verificado 2026-11-29)   |
-| Permiso fino por acción | **69** endpoints mutantes de 16 módulos, verificado por `check-authz` y por prueba (2026-11-29) |
-| Commits                | 39                                                            |
+| Pruebas                | **569 de 572** en verde (verificado contra base real el 2026-11-30; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
+| Tablas con aislamiento | **80** verificadas por `check-rls` (verificado 2026-11-30)   |
+| Permiso fino           | **69** endpoints de escritura + **26** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-11-30) |
+| Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
+| Commits                | 41                                                            |
 
 ## Qué está listo
 
@@ -77,12 +78,16 @@ era un *stub* que siempre pasaba. Ver `ADR-011-guardian-de-sesion.md` y `docs/pe
 Cerrado con un guardián de sesión global que exige sesión real (`sessionUser`, ya existía en `iam`)
 para todo lo que no sea login, bootstrap, plataforma o portal del paciente.
 
-**Lo que seguía, y era más difícil, también se cerró el mismo día**: permiso fino por acción
+**Lo que seguía, y era más difícil, también se cerró** (2026-11-30): permiso fino por acción
 (`ADR-012-permiso-fino-por-accion.md`). `check-authz` ya no es un *stub*: verifica de verdad que
-los 69 endpoints mutantes de 16 módulos declaren su permiso, y una prueba nueva
-(`apps/api/src/authz.test.ts`) confirma contra Postgres real que un usuario sin rol asignado
-recibe 403 en las 69. Sigue pendiente, como siguiente nivel: permiso fino en los endpoints de
-**lectura** (hoy cualquier sesión válida lee cualquier cosa de su negocio).
+los 69 endpoints de escritura de 16 módulos declaren su permiso, y dos pruebas nuevas
+(`apps/api/src/authz.test.ts`, `iam.test.ts`) confirman contra Postgres real que un usuario sin rol
+asignado recibe 403 en todos. Sumado después: permiso fino en 26 lecturas sensibles (ficha
+clínica, archivos, dinero, auditoría, retención, facturación — el resto de las lecturas del
+negocio sigue abierto, a propósito) y dos roles predefinidos (`recepción`, `profesional`) que se
+siembran solos en cada negocio nuevo.
+
+**Con esto, los cuatro hallazgos de esta auditoría están cerrados.**
 
 También encontrado: no hay CI/CD (`.github/` solo tiene la plantilla de PR). `pnpm verify` nunca
 corrió automáticamente en ningún commit. Se decide esperar a tener cuenta de Vercel/Render antes de

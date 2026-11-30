@@ -54,11 +54,57 @@ rol sin permisos específicos queda bloqueado en cada acción sensible, verifica
 
 **Se pierde / queda pendiente**:
 
-- Los endpoints de **lectura** no tienen permiso fino todavía (cualquier sesión válida puede leer
-  cualquier cosa de su negocio). Es el siguiente nivel de esta misma tarea.
 - `portal.token.write` y `copilot.ask` son permisos nuevos sin una pantalla específica en
   `#/ajustes` para asignarlos a un rol personalizado; hoy solo el admin (que tiene todo) o los
   roles predefinidos de abajo (si los incluyen) pueden usarlos.
+
+### Actualización 2026-11-30 (dos partes): lectura sensible, y roles predefinidos
+
+**Permiso fino en lectura, acotado a lo sensible.** No se protegieron los 62 endpoints de lectura
+del negocio: eso hubiera duplicado el tamaño del catálogo para datos de baja sensibilidad (listar
+servicios, ver la agenda, el stock) que todo el personal necesita para trabajar, y hubiera dejado
+inútiles a los roles predefinidos de abajo si no se les agregaba el permiso de leer todo lo que ya
+podían escribir. Se protegieron 26 lecturas, las que exponen **datos de salud, archivos, dinero,
+auditoría, retención o facturación**: 10 permisos nuevos (`crm.patient.read`,
+`records.record.read`, `documents.document.read`, `finance.account.read`, `finance.cash.read`,
+`finance.invariants.read`, `audit.read`, `retention.read`, `retention.export`,
+`billing.subscription.read`). El resto de las lecturas sigue abierto a cualquier sesión válida, a
+propósito — `tools/check-authz.mjs` tiene la misma lista explícita, en el mismo criterio, y la
+documenta.
+
+En el camino apareció un bug real en el commit anterior: `finance.cash.close` (alcance `branch`)
+nunca podía resolver la sucursal del recurso, porque la ruta identifica la caja por su `id` de
+sesión, no por sucursal — un rol de alcance `branch` jamás iba a poder cerrar una caja por esta vía,
+aunque `/v1/iam/can` dijera que sí podía. Se corrigió resolviendo la sucursal desde
+`finance.cash_session` antes de llamar a `requirePermission` (mismo patrón para
+`finance.cash.read` en `/v1/finance/cash/:id`). Probado de punta a punta en
+`apps/api/src/iam.test.ts`: un usuario con rol `recepción` asignado a una sucursal abre, ve y
+cierra su propia caja, y se lo rechaza en otra sucursal — no alcanzaba con probar la decisión de
+`/v1/iam/can` sola, que no hubiera detectado este bug.
+
+**Roles predefinidos.** Se agregaron `recepción` y `profesional` (`DEFAULT_ROLES` en
+`packages/modules/iam/src/domain/iam.ts`), sembrados por `seedDefaultRoles` en la misma transacción
+que `bootstrapAdmin` al dar de alta el primer usuario del negocio. A diferencia de `admin` (que
+fuerza `scope: "tenant"` en todo su catálogo), estos dos usan el alcance que cada permiso declara
+(`cartera`, `branch`): el propósito es que estén acotados, no que sean un segundo `admin` con otro
+nombre.
+
+`Recepción`: pacientes (escritura y lectura), agenda, presupuestos y conversión, cobros y caja
+(apertura, cierre y lectura), mensajería, enlace del portal, archivos (escritura y lectura). **No**
+incluye fichas clínicas, comisiones, planes, retención, integraciones, auditoría ni configuración
+del negocio.
+
+`Profesional`: pacientes (solo lectura — necesita saber a quién atiende), agenda, ficha clínica
+(borrador, lectura, firma, enmienda), consumo de insumos, archivos (escritura y lectura). **No**
+incluye cobros, ventas, comisiones (ni siquiera devengar la propia) ni nada administrativo.
+
+Un negocio puede editarlos o crear los suyos (`POST /v1/iam/roles`) — es un punto de partida, no un
+techo. No hay todavía una pantalla en `#/ajustes` para editar qué permisos tiene cada rol
+predefinido; se edita por API.
+
+95 pruebas de denegación (`apps/api/src/authz.test.ts`, 69 de escritura + 26 de lectura) más las 3
+de `apps/api/src/iam.test.ts` (dos decisiones de alcance y una de punta a punta), todas verificadas
+contra Postgres real.
 
 ### Actualización 2026-11-30: roles predefinidos
 

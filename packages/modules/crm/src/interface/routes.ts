@@ -66,6 +66,7 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/crm/patients", async (request, reply) => {
     try {
+      await requirePermission("crm.patient.read")(request as AuthedRequest, reply);
       const query = request.query as { q?: string; status?: string; limit?: string };
       const pacientes = await searchPatients(contexto(request), {
         ...(query.q ? { query: query.q } : {}),
@@ -80,6 +81,7 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/crm/patients/:id", async (request, reply) => {
     try {
+      await requirePermission("crm.patient.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send(await getPatient(contexto(request), id));
     } catch (error) {
@@ -132,6 +134,7 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/crm/patients/:id/contactable", async (request, reply) => {
     try {
+      await requirePermission("crm.patient.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const query = request.query as { kind?: ConsentKind };
       if (!query.kind) throw new DomainError("VALIDATION_FAILED", "indicá ?kind=");

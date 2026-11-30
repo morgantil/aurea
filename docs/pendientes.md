@@ -1039,3 +1039,31 @@ del negocio. Detalle completo en `ADR-012-permiso-fino-por-accion.md` (sección 
 545 en verde).
 → Sigue sin existir una pantalla en `#/ajustes` para editar qué permisos tiene cada rol
 predefinido; se edita por API (`POST /v1/iam/roles`).
+
+**✅ 2026-11-30 · Permiso fino en lectura, acotado a lo sensible (cierra el último pendiente de
+ADR-012)**
+10 permisos nuevos, conectados a las 26 lecturas que exponen datos de salud, archivos, dinero,
+auditoría, retención o facturación (`crm.patient.read`, `records.record.read`,
+`documents.document.read`, `finance.account.read`, `finance.cash.read`,
+`finance.invariants.read`, `audit.read`, `retention.read`, `retention.export`,
+`billing.subscription.read`). El resto de las lecturas del negocio queda abierto a propósito: no
+todo necesita su propio permiso, y los roles predefinidos quedarían inservibles si no pudieran leer
+lo que ya pueden escribir. `tools/check-authz.mjs` ahora también verifica esta lista explícita de
+lecturas sensibles, además de las mutaciones.
+
+Apareció y se corrigió un bug real del commit anterior: `finance.cash.close` (alcance `branch`)
+nunca podía resolver la sucursal del recurso porque la ruta identifica la caja por su `id` de
+sesión, no por sucursal — un rol de alcance `branch` nunca iba a poder cerrar una caja por esa vía.
+Se arregló resolviendo la sucursal desde `finance.cash_session` antes de llamar a
+`requirePermission`, y se probó de punta a punta (no solo contra `/v1/iam/can`, que no lo hubiera
+detectado): un usuario con rol `recepción` asignado a una sucursal abre, ve y cierra su propia
+caja, y se lo rechaza en otra.
+
+95 pruebas de denegación (69 de escritura + 26 de lectura) más 3 en `iam.test.ts`, todas
+verificadas contra Postgres real (542 → 569 de 572 en verde). Detalle completo en
+`ADR-012-permiso-fino-por-accion.md`.
+
+**Con esto se cerraron los cuatro pendientes de la auditoría PO+QA del 2026-11-29**: autenticación
+real, permiso fino de escritura, permiso fino de lectura (acotado) y roles predefinidos. Queda
+`check:boundaries` sin poder correr por la versión de Node (ver arriba), y CI/GitOps
+explícitamente pospuesto hasta tener cuenta de Vercel/Render.

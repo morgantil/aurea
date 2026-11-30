@@ -289,6 +289,44 @@ export const PERMISSIONS: Record<
     scope: "cartera",
   },
   "copilot.ask": { description: "Preguntarle al copiloto", scope: "cartera" },
+
+  // ---- ampliación 2026-11-30: permiso fino en lectura, solo para datos sensibles ----
+  // deliberadamente acotado: catálogos y operación del día a día (servicios, agenda, stock,
+  // plantillas, plan de precios) siguen abiertos a cualquier sesión válida. Esto protege
+  // específicamente ficha clínica, archivos, cuentas, auditoría, retención y facturación.
+  "crm.patient.read": { description: "Ver pacientes", scope: "cartera" },
+  "records.record.read": {
+    description: "Ver una ficha clínica",
+    scope: "cartera",
+    sensitive: true,
+  },
+  "documents.document.read": { description: "Ver y descargar archivos", scope: "cartera" },
+  "finance.account.read": {
+    description: "Ver la cuenta corriente de un paciente",
+    scope: "cartera",
+  },
+  "finance.cash.read": { description: "Ver el estado de una caja", scope: "branch" },
+  "finance.invariants.read": {
+    description: "Verificar que los saldos cierran",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "audit.read": { description: "Ver la bitácora de auditoría", scope: "tenant", sensitive: true },
+  "retention.read": {
+    description: "Ver políticas, vencimientos y bloqueos de retención",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "retention.export": {
+    description: "Exportar los datos de un paciente",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "billing.subscription.read": {
+    description: "Ver la suscripción, el uso y las facturas del negocio",
+    scope: "tenant",
+    sensitive: true,
+  },
 };
 
 /**
@@ -301,6 +339,7 @@ export const DEFAULT_ROLES: Record<string, { name: string; permissions: string[]
     name: "Recepción",
     permissions: [
       "crm.patient.write",
+      "crm.patient.read",
       "scheduling.appointment.write",
       "sales.quote.create",
       "sales.quote.convert",
@@ -308,21 +347,27 @@ export const DEFAULT_ROLES: Record<string, { name: string; permissions: string[]
       "finance.payment.write",
       "finance.cash.open",
       "finance.cash.close",
+      "finance.account.read",
+      "finance.cash.read",
       "comms.message.send",
       "portal.token.write",
       "documents.document.write",
+      "documents.document.read",
       "copilot.ask",
     ],
   },
   profesional: {
     name: "Profesional",
     permissions: [
+      "crm.patient.read",
       "scheduling.appointment.write",
       "records.record.write",
+      "records.record.read",
       "records.record.sign",
       "records.record.amend",
       "inventory.consume",
       "documents.document.write",
+      "documents.document.read",
       "copilot.ask",
     ],
   },

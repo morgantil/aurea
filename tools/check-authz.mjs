@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 /**
- * Verifica que todo endpoint mutante (POST/PUT/PATCH/DELETE) de un módulo de negocio declare su
- * permiso con `requirePermission(...)`, y que el permiso exista en el catálogo de `iam`.
+ * Verifica dos cosas:
  *
- * No chequea los endpoints de lectura (GET): ese es el siguiente paso, no este.
+ * 1. Todo endpoint **mutante** (POST/PUT/PATCH/DELETE) de un módulo de negocio declara su permiso
+ *    con `requirePermission(...)`, y ese permiso existe en el catálogo de `iam`.
+ * 2. Los endpoints de **lectura** que se decidió proteger (datos de salud, archivos, dinero,
+ *    auditoría, retención y facturación — ver `GETS_SENSIBLES`) también lo declaran. El resto de
+ *    las lecturas (catálogos, agenda, stock) queda abierto a propósito: no todo necesita su propio
+ *    permiso, y `DEFAULT_ROLES` ya se diseñó alrededor de esta misma lista.
  *
  * Exentos, con su motivo:
  *  - `iam` y `platform`: tienen su propio esquema de autenticación, ya revisado a mano
@@ -23,8 +27,38 @@ const MODULOS_DIR = join(RAIZ, "packages", "modules");
 
 const MODULOS_EXENTOS = new Set(["iam", "platform"]);
 
-/** true si esta ruta de este módulo no necesita `requirePermission`. */
-function rutaExenta(modulo, metodo, url) {
+/** Lecturas que si o si necesitan permiso: el resto del GET de un módulo queda abierto. */
+const GETS_SENSIBLES = new Set([
+  "crm:/v1/crm/patients",
+  "crm:/v1/crm/patients/:id",
+  "crm:/v1/crm/patients/:id/contactable",
+  "records:/v1/records/:id",
+  "records:/v1/records/patients/:id/records",
+  "records:/v1/records/:id/history",
+  "records:/v1/records/patients/:id/access",
+  "documents:/v1/documents/:id",
+  "documents:/v1/documents",
+  "documents:/v1/documents/:id/content",
+  "finance:/v1/finance/patients/:id/account",
+  "finance:/v1/finance/cash/branch/:branchId",
+  "finance:/v1/finance/cash/:id",
+  "finance:/v1/finance/invariants",
+  "audit:/v1/audit/entity/:type/:id",
+  "audit:/v1/audit/user/:id",
+  "audit:/v1/support/sessions/active",
+  "audit:/v1/quotas/:key",
+  "retention:/v1/retention/policies",
+  "retention:/v1/retention/expiry",
+  "retention:/v1/retention/patients/:id/holds",
+  "retention:/v1/retention/patients/:id/export",
+  "retention:/v1/retention/log",
+  "billing:/v1/billing/subscription",
+  "billing:/v1/billing/usage",
+  "billing:/v1/billing/invoices",
+]);
+
+/** true si esta ruta mutante de este módulo no necesita `requirePermission`. */
+function mutacionExenta(modulo, metodo, url) {
   if (modulo === "portal") {
     return !url.startsWith("/v1/portal/tokens");
   }
@@ -50,8 +84,9 @@ if (existsSync(iamDomainPath)) {
 }
 
 const problemas = [];
-let rutasRevisadas = 0;
-let rutasConPermiso = 0;
+let mutantesConPermiso = 0;
+let mutantesRevisados = 0;
+let lecturasConPermiso = 0;
 
 const reApp = /app\.(get|post|put|patch|delete)\(\s*["'`]([^"'`]+)["'`]/g;
 const reRequirePermission = /requirePermission\(\s*["'`]([a-z_]+\.[a-z_.]+)["'`]/;
@@ -62,7 +97,7 @@ for (const entry of readdirSync(MODULOS_DIR, { withFileTypes: true })) {
   if (!existsSync(rutaArchivo)) continue;
 
   const texto = readFileSync(rutaArchivo, "utf8");
-  const matches = [...texto.matchAll(reApp)].filter((m) => m[1] !== "get");
+  const matches = [...texto.matchAll(reApp)];
 
   for (let i = 0; i < matches.length; i += 1) {
     const actual = matches[i];
@@ -71,19 +106,28 @@ for (const entry of readdirSync(MODULOS_DIR, { withFileTypes: true })) {
     const inicio = actual.index + actual[0].length;
     const fin = i + 1 < matches.length ? matches[i + 1].index : texto.length;
     const cuerpo = texto.slice(inicio, fin);
-
-    rutasRevisadas += 1;
-
-    if (rutaExenta(entry.name, metodo, url)) continue;
-
     const conPermiso = cuerpo.match(reRequirePermission);
-    if (!conPermiso) {
-      problemas.push(
-        `${entry.name}: ${metodo.toUpperCase()} ${url} no declara requirePermission(...)`,
-      );
-      continue;
+
+    if (metodo === "get") {
+      if (!GETS_SENSIBLES.has(`${entry.name}:${url}`)) continue;
+      if (!conPermiso) {
+        problemas.push(
+          `${entry.name}: GET ${url} está en la lista de lecturas sensibles pero no declara requirePermission(...)`,
+        );
+        continue;
+      }
+      lecturasConPermiso += 1;
+    } else {
+      mutantesRevisados += 1;
+      if (mutacionExenta(entry.name, metodo, url)) continue;
+      if (!conPermiso) {
+        problemas.push(
+          `${entry.name}: ${metodo.toUpperCase()} ${url} no declara requirePermission(...)`,
+        );
+        continue;
+      }
+      mutantesConPermiso += 1;
     }
-    rutasConPermiso += 1;
 
     const permiso = conPermiso[1];
     if (permisosConocidos.size > 0 && !permisosConocidos.has(permiso)) {
@@ -95,7 +139,7 @@ for (const entry of readdirSync(MODULOS_DIR, { withFileTypes: true })) {
 }
 
 if (problemas.length > 0) {
-  console.error("check-authz: hay endpoints mutantes sin permiso declarado o mal declarado\n");
+  console.error("check-authz: hay endpoints sin permiso declarado o mal declarado\n");
   for (const problema of problemas) console.error(`  ${problema}`);
   console.error(
     `\n${problemas.length} problema(s). Declará el permiso con requirePermission("módulo.acción")` +
@@ -105,5 +149,6 @@ if (problemas.length > 0) {
 }
 
 console.log(
-  `check-authz: ${rutasConPermiso} ruta(s) mutante(s) con permiso declarado, de ${rutasRevisadas} revisadas`,
+  `check-authz: ${mutantesConPermiso} ruta(s) mutante(s) de ${mutantesRevisados} y ` +
+    `${lecturasConPermiso} lectura(s) sensible(s) con permiso declarado`,
 );

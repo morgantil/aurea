@@ -116,7 +116,11 @@ const RUTAS: { method: "post" | "put" | "patch" | "delete"; url: string; permiso
   { method: "post", url: `/v1/inventory/appointments/${ID}/consume`, permiso: "inventory.consume" },
 
   { method: "post", url: "/v1/integrations", permiso: "integrations.connection.write" },
-  { method: "delete", url: "/v1/integrations/mercadopago", permiso: "integrations.connection.write" },
+  {
+    method: "delete",
+    url: "/v1/integrations/mercadopago",
+    permiso: "integrations.connection.write",
+  },
   {
     method: "post",
     url: `/v1/integrations/calendar/appointments/${ID}`,
@@ -152,6 +156,46 @@ const RUTAS: { method: "post" | "put" | "patch" | "delete"; url: string; permiso
   { method: "post", url: "/v1/copilot/ask", permiso: "copilot.ask" },
 ];
 
+/**
+ * Lecturas que se decidió proteger (datos de salud, archivos, dinero, auditoría, retención y
+ * facturación). El resto de las lecturas del negocio sigue abierto a cualquier sesión, a
+ * propósito: `tools/check-authz.mjs` tiene la misma lista, en el mismo criterio.
+ */
+const RUTAS_LECTURA: { url: string; permiso: string }[] = [
+  { url: "/v1/crm/patients", permiso: "crm.patient.read" },
+  { url: `/v1/crm/patients/${ID}`, permiso: "crm.patient.read" },
+  { url: `/v1/crm/patients/${ID}/contactable?kind=whatsapp`, permiso: "crm.patient.read" },
+
+  { url: `/v1/records/${ID}`, permiso: "records.record.read" },
+  { url: `/v1/records/patients/${ID}/records`, permiso: "records.record.read" },
+  { url: `/v1/records/${ID}/history`, permiso: "records.record.read" },
+  { url: `/v1/records/patients/${ID}/access`, permiso: "records.record.read" },
+
+  { url: `/v1/documents/${ID}`, permiso: "documents.document.read" },
+  { url: `/v1/documents?ownerType=patient&ownerId=${ID}`, permiso: "documents.document.read" },
+  { url: `/v1/documents/${ID}/content`, permiso: "documents.document.read" },
+
+  { url: `/v1/finance/patients/${ID}/account`, permiso: "finance.account.read" },
+  { url: `/v1/finance/cash/branch/${ID}`, permiso: "finance.cash.read" },
+  { url: `/v1/finance/cash/${ID}`, permiso: "finance.cash.read" },
+  { url: "/v1/finance/invariants", permiso: "finance.invariants.read" },
+
+  { url: `/v1/audit/entity/patient/${ID}`, permiso: "audit.read" },
+  { url: `/v1/audit/user/${ID}`, permiso: "audit.read" },
+  { url: `/v1/support/sessions/active?operatorId=${ID}&userId=${ID}`, permiso: "audit.read" },
+  { url: "/v1/quotas/alguna-clave", permiso: "audit.read" },
+
+  { url: "/v1/retention/policies", permiso: "retention.read" },
+  { url: "/v1/retention/expiry", permiso: "retention.read" },
+  { url: `/v1/retention/patients/${ID}/holds`, permiso: "retention.read" },
+  { url: `/v1/retention/patients/${ID}/export`, permiso: "retention.export" },
+  { url: "/v1/retention/log", permiso: "retention.read" },
+
+  { url: "/v1/billing/subscription", permiso: "billing.subscription.read" },
+  { url: "/v1/billing/usage", permiso: "billing.subscription.read" },
+  { url: "/v1/billing/invoices", permiso: "billing.subscription.read" },
+];
+
 beforeAll(async () => {
   await app.ready();
   const admin = await crearSesionDePrueba(app, tenantId);
@@ -171,6 +215,15 @@ describe("permiso fino por acción: usuario autenticado sin rol asignado", () =>
       url,
       headers: headersSinPermisos,
       payload: {},
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(403);
+  });
+
+  it.each(RUTAS_LECTURA)("rechaza GET $url sin el permiso $permiso", async ({ url }) => {
+    const response = await app.inject({
+      method: "GET",
+      url,
+      headers: headersSinPermisos,
     });
     expect(response.statusCode, JSON.stringify(response.json())).toBe(403);
   });

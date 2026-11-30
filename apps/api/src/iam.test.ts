@@ -208,7 +208,12 @@ describe("autorización por alcance", () => {
 });
 
 describe("roles predefinidos", () => {
-  async function asignarYLoguear(roleKey: string, email: string, password: string) {
+  async function asignarYLoguear(
+    roleKey: string,
+    email: string,
+    password: string,
+    branchId?: string,
+  ) {
     const { withTenantTx } = await import("@aurea/db");
     const roleId = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
       const { rows } = await tx.query("SELECT id FROM iam.role WHERE key = $1", [roleKey]);
@@ -229,7 +234,7 @@ describe("roles predefinidos", () => {
       method: "POST",
       url: "/v1/iam/assignments",
       headers: { ...headers, authorization: `Bearer ${adminToken}` },
-      payload: { userId, roleId },
+      payload: { userId, roleId, ...(branchId ? { branchId } : {}) },
     });
 
     const sesion = await login(email, password);
@@ -279,5 +284,58 @@ describe("roles predefinidos", () => {
       headers: { ...headers, authorization: `Bearer ${token}` },
     });
     expect(noPuede.json().allowed).toBe(false);
+  });
+
+  it("recepción puede abrir, ver y cerrar la caja de su sucursal de punta a punta", async () => {
+    // alcance "branch": la asignación tiene que llevar la sucursal, no solo el rol
+    const token = await asignarYLoguear(
+      "recepcion",
+      `caja-${Date.now()}@demo.test`,
+      "una-clave-de-caja-2026",
+      BRANCH_A,
+    );
+    const tokenAdmin = { ...headers, authorization: `Bearer ${adminToken}` };
+    const tokenRecepcion = { ...headers, authorization: `Bearer ${token}` };
+
+    const abierta = await app.inject({
+      method: "POST",
+      url: "/v1/finance/cash/open",
+      headers: tokenRecepcion,
+      payload: { branchId: BRANCH_A, opening: "0.00" },
+    });
+    expect(abierta.statusCode, JSON.stringify(abierta.json())).toBe(201);
+    const cashSessionId = abierta.json().cashSessionId as string;
+
+    // ver el resumen de ESA caja (resuelve la sucursal desde la sesión, no desde la URL)
+    const resumen = await app.inject({
+      method: "GET",
+      url: `/v1/finance/cash/${cashSessionId}`,
+      headers: tokenRecepcion,
+    });
+    expect(resumen.statusCode, JSON.stringify(resumen.json())).toBe(200);
+
+    const cierre = await app.inject({
+      method: "POST",
+      url: `/v1/finance/cash/${cashSessionId}/close`,
+      headers: tokenRecepcion,
+      payload: { counted: "0.00" },
+    });
+    expect(cierre.statusCode, JSON.stringify(cierre.json())).toBe(200);
+
+    // en OTRA sucursal, la misma acción se rechaza
+    const otra = await app.inject({
+      method: "POST",
+      url: "/v1/finance/cash/open",
+      headers: tokenAdmin,
+      payload: { branchId: BRANCH_B, opening: "0.00" },
+    });
+    const otraSesionId = otra.json().cashSessionId as string;
+    const rechazada = await app.inject({
+      method: "POST",
+      url: `/v1/finance/cash/${otraSesionId}/close`,
+      headers: tokenRecepcion,
+      payload: { counted: "0.00" },
+    });
+    expect(rechazada.statusCode).toBe(403);
   });
 });

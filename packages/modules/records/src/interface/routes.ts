@@ -141,6 +141,7 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/records/:id", async (request, reply) => {
     try {
+      await requirePermission("records.record.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const query = request.query as {
         sameBranch?: string;
@@ -162,6 +163,7 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
   /** Fichas de un paciente, para la pantalla clínica. */
   app.get("/v1/records/patients/:id/records", async (request, reply) => {
     try {
+      await requirePermission("records.record.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const { withTenantTx } = await import("@aurea/db");
       const filas = await withTenantTx(contexto(request), async (tx) => {
@@ -184,6 +186,7 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
   });
   app.get("/v1/records/:id/history", async (request, reply) => {
     try {
+      await requirePermission("records.record.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send({ versions: await recordHistory(contexto(request), id) });
     } catch (error) {
@@ -193,6 +196,7 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/records/patients/:id/access", async (request, reply) => {
     try {
+      await requirePermission("records.record.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send({ accesses: await accessTrail(contexto(request), id) });
     } catch (error) {

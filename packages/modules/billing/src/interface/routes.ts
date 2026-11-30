@@ -58,6 +58,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
   });
   app.get("/v1/billing/subscription", async (request, reply) => {
     try {
+      await requirePermission("billing.subscription.read")(request as AuthedRequest, reply);
       const suscripcion = await currentSubscription(contexto(request));
       if (!suscripcion) throw new DomainError("NOT_FOUND", "el negocio no tiene suscripción");
       reply.send(suscripcion);
@@ -112,6 +113,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/billing/usage", async (request, reply) => {
     try {
+      await requirePermission("billing.subscription.read")(request as AuthedRequest, reply);
       const uso = await usageWithLimits(contexto(request));
       reply.send({
         usage: uso.map((fila) => ({
@@ -135,6 +137,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/billing/invoices", async (request, reply) => {
     try {
+      await requirePermission("billing.subscription.read")(request as AuthedRequest, reply);
       reply.send({ invoices: await listInvoices(contexto(request)) });
     } catch (error) {
       fallo(reply, error);

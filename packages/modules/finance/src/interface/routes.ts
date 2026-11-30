@@ -29,6 +29,27 @@ function contexto(request: FastifyRequest): FinanceContext {
   };
 }
 
+/**
+ * Las rutas que identifican la caja por su `id` (no por sucursal) necesitan resolver la sucursal
+ * *antes* de llamar a `requirePermission` para un permiso de alcance `branch`: si no, nunca hay
+ * forma de decidir si corresponde a este usuario. Esto solo resuelve y deja la sucursal en
+ * `request.query`; el llamado a `requirePermission` queda en cada ruta, a la vista.
+ */
+async function marcarSucursalDeLaCaja(
+  request: FastifyRequest,
+  cashSessionId: string,
+): Promise<void> {
+  const fila = await withTenantTx(contexto(request), async (tx) => {
+    const { rows } = await tx.query("SELECT branch_id FROM finance.cash_session WHERE id = $1", [
+      cashSessionId,
+    ]);
+    return rows[0] as { branch_id?: string } | undefined;
+  });
+  if (fila?.branch_id) {
+    (request.query as Record<string, unknown>).branchId = fila.branch_id;
+  }
+}
+
 function fallo(reply: FastifyReply, error: unknown): void {
   const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
   reply.code(problema.status).type("application/problem+json").send(problema);
@@ -37,6 +58,7 @@ function fallo(reply: FastifyReply, error: unknown): void {
 export async function financeRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/finance/patients/:id/account", async (request, reply) => {
     try {
+      await requirePermission("finance.account.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send(await accountStatement(contexto(request), id));
     } catch (error) {
@@ -112,6 +134,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
   /** Caja abierta de una sucursal: la pantalla necesita retomarla al recargar. */
   app.get("/v1/finance/cash/branch/:branchId", async (request, reply) => {
     try {
+      await requirePermission("finance.cash.read", "branchId")(request as AuthedRequest, reply);
       const { branchId } = request.params as { branchId: string };
       const resultado = await withTenantTx(contexto(request), async (tx) =>
         tx.query(
@@ -134,6 +157,8 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/finance/cash/:id", async (request, reply) => {
     try {
       const { id } = request.params as { id: string };
+      await marcarSucursalDeLaCaja(request, id);
+      await requirePermission("finance.cash.read")(request as AuthedRequest, reply);
       reply.send(await cashSummary(contexto(request), id));
     } catch (error) {
       fallo(reply, error);
@@ -142,8 +167,9 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
 
   app.post("/v1/finance/cash/:id/close", async (request, reply) => {
     try {
-      await requirePermission("finance.cash.close")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
+      await marcarSucursalDeLaCaja(request, id);
+      await requirePermission("finance.cash.close")(request as AuthedRequest, reply);
       const body = request.body as { counted?: string; reason?: string };
       if (!body?.counted) throw new DomainError("VALIDATION_FAILED", "counted es obligatorio");
       reply.send(
@@ -159,6 +185,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/finance/invariants", async (request, reply) => {
     try {
+      await requirePermission("finance.invariants.read")(request as AuthedRequest, reply);
       reply.send(await checkInvariants(contexto(request)));
     } catch (error) {
       fallo(reply, error);
