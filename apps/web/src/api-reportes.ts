@@ -66,6 +66,25 @@ export function primerasConsultas(sesion: Sesion, month: string) {
   return pedir<PrimerasConsultas>(sesion, `/v1/reports/first-visits?month=${month}`);
 }
 
+export interface Rentabilidad {
+  period: { from: string; to: string };
+  sessionsCount: number;
+  totals: { revenueMinor: string; costMinor: string; profitMinor: string; marginPercent: number };
+  sessions: {
+    appointmentId: string;
+    patientName: string;
+    serviceName: string;
+    revenueMinor: string;
+    costMinor: string;
+    profitMinor: string;
+    marginPercent: number;
+  }[];
+}
+
+export function rentabilidad(sesion: Sesion, month: string) {
+  return pedir<Rentabilidad>(sesion, `/v1/reports/profitability?month=${month}`);
+}
+
 export function mesActual(): string {
   const ahora = new Date();
   const local = new Date(ahora.getTime() - ahora.getTimezoneOffset() * 60_000);

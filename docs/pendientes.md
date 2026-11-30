@@ -977,3 +977,16 @@ juntos en una tabla.
 caiga en el período. 2 pruebas nuevas, verificadas contra Postgres real (463 → 465 de 468 en
 verde). De los 6 reportes esenciales, queda sin construir solo **Rentabilidad por sesión y forma
 de pago**.
+
+**✅ 2026-11-29 · Rentabilidad por sesión construido — cierra los 6 reportes esenciales**
+`GET /v1/reports/profitability`. Costo confirmado con el dueño del producto: solo insumos
+consumidos (`inventory.movement` referenciado al turno), **no** la comisión del profesional — fue
+una decisión explícita, no un recorte de alcance mío. "Por forma de pago" se resolvió mostrando
+este reporte al lado de `paymentsByMethod` (que ya existía), no cruzado: un cobro se imputa FIFO
+contra ventas, no contra un turno puntual, y forzar ese cruce hubiera significado inventar una
+regla de prorrateo sin base. 2 pruebas nuevas, verificadas contra Postgres real (465 → 467 de 470
+en verde).
+
+Con esto, **los 6 reportes esenciales de `docs/source/02-alcance-v1.md` ya existen**: Control de
+caja, Saldos (ya existía, en `#/cobros`), Agenda detallada (resumen por estado, no un listado),
+Primeras consultas, Ventas por procedimiento (ya existía) y Rentabilidad por sesión.

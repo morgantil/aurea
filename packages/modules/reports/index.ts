@@ -8,6 +8,7 @@ export {
   dashboard,
   firstVisits,
   paymentsByMethod,
+  profitability,
   type ReportsContext,
   retention,
   revenueSummary,

@@ -312,4 +312,178 @@ describe("reportes", () => {
     expect(response.json().count).toBe(0);
     expect(response.json().patients).toEqual([]);
   });
+
+  it("la rentabilidad de la sesión descuenta el costo de los insumos consumidos", async () => {
+    const professionalId = `4e900000-6666-4666-8666-${Date.now().toString().slice(-12)}`;
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dr. Rentabilidad') ON CONFLICT DO NOTHING`,
+        [tenantId, professionalId, BRANCH],
+      );
+    });
+
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `rentabilidad-${Date.now()}`,
+        name: "Peeling",
+        durationMinutes: 45,
+        price: "500.00",
+      },
+    });
+    const serviceId = servicio.json().serviceId;
+
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: { code: `insumo-${Date.now()}`, name: "Ácido", unit: "unit", cost: "10.00" },
+    });
+    const productId = producto.json().productId;
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/inventory/movements",
+      headers,
+      payload: { branchId: BRANCH, productId, kind: "in", quantity: 10, reason: "compra" },
+    });
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/inventory/services/${serviceId}/consumption`,
+      headers,
+      payload: { productId, quantity: 2 },
+    });
+
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId,
+        startsAt: `${hoy}T16:00:00.000Z`,
+        durationMinutes: 45,
+      },
+    });
+    const appointmentId = turno.json().appointmentId;
+
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query("UPDATE scheduling.appointment SET price_minor = 50000 WHERE id = $1", [
+        appointmentId,
+      ]);
+    });
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${appointmentId}/status`,
+      headers,
+      payload: { status: "in_room" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${appointmentId}/status`,
+      headers,
+      payload: { status: "attended" },
+    });
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/inventory/appointments/${appointmentId}/consume`,
+      headers,
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/profitability?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const cuerpo = response.json();
+    const sesion = cuerpo.sessions.find(
+      (s: { appointmentId: string }) => s.appointmentId === appointmentId,
+    );
+    expect(sesion).toMatchObject({
+      revenueMinor: "50000",
+      costMinor: "2000",
+      profitMinor: "48000",
+      marginPercent: 96,
+    });
+  });
+
+  it("una sesión atendida sin insumos consumidos tiene costo cero, no un error", async () => {
+    const professionalId = `4e900000-7777-4777-8777-${Date.now().toString().slice(-12)}`;
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Sin Insumos') ON CONFLICT DO NOTHING`,
+        [tenantId, professionalId, BRANCH],
+      );
+    });
+
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `sin-insumos-${Date.now()}`,
+        name: "Consulta sin insumos",
+        durationMinutes: 20,
+        price: "100.00",
+      },
+    });
+    const serviceId = servicio.json().serviceId;
+
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId,
+        startsAt: `${hoy}T17:00:00.000Z`,
+        durationMinutes: 20,
+      },
+    });
+    const appointmentId = turno.json().appointmentId;
+
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query("UPDATE scheduling.appointment SET price_minor = 10000 WHERE id = $1", [
+        appointmentId,
+      ]);
+    });
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${appointmentId}/status`,
+      headers,
+      payload: { status: "in_room" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${appointmentId}/status`,
+      headers,
+      payload: { status: "attended" },
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/profitability?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    const sesion = response
+      .json()
+      .sessions.find((s: { appointmentId: string }) => s.appointmentId === appointmentId);
+    expect(sesion).toMatchObject({ revenueMinor: "10000", costMinor: "0", profitMinor: "10000" });
+  });
 });

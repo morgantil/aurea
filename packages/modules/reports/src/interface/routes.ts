@@ -10,6 +10,7 @@ import {
   dashboard,
   firstVisits,
   paymentsByMethod,
+  profitability,
   type ReportsContext,
   retention,
   revenueSummary,
@@ -120,6 +121,15 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
     try {
       const query = request.query as { from?: string; to?: string; month?: string };
       reply.send(await firstVisits(contexto(request), periodo(query)));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/reports/profitability", async (request, reply) => {
+    try {
+      const query = request.query as { from?: string; to?: string; month?: string };
+      reply.send(await profitability(contexto(request), periodo(query)));
     } catch (error) {
       fallo(reply, error);
     }

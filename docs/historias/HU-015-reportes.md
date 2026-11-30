@@ -129,3 +129,48 @@ Escenario: sin primeras consultas
 `GET /v1/reports/first-visits`, KPI «Primeras consultas» en `#/reportes`. 2 pruebas de aceptación
 nuevas, verificadas contra Postgres real. De los seis reportes esenciales, queda sin construir
 solo **Rentabilidad por sesión y forma de pago**.
+
+## Ampliación (agregado 2026-11-29): rentabilidad por sesión
+
+### Escenario
+
+```gherkin
+Escenario: rentabilidad de las sesiones atendidas
+  Dado turnos atendidos en el período, con insumos consumidos de costo conocido
+  Cuando pido la rentabilidad del período
+  Entonces veo, por turno, el ingreso, el costo de insumos y la ganancia
+  Y el margen en porcentaje
+  Y los totales del período
+
+Escenario: turno sin insumos consumidos
+  Dado un turno atendido sin ningún insumo descontado
+  Entonces su costo es cero y la ganancia es igual al ingreso, no un error
+```
+
+### Supuestos (confirmados con el dueño del producto, 2026-11-29)
+
+- **Costo = insumos consumidos** (`inventory.movement` con `reference` al turno), al `cost_minor`
+  cargado en el producto. **No** incluye la comisión del profesional: se decidió así
+  explícitamente, no es un olvido.
+- **Ingreso** = `price_minor` del turno (el mismo que ya usa el devengo de comisiones).
+- **"Por forma de pago"**: no existe un vínculo directo turno → medio de cobro (un cobro se
+  imputa FIFO contra ventas, no contra turnos puntuales, y puede pagarse en más de un medio).
+  En vez de inventar una regla de prorrateo para forzar el cruce, este reporte se muestra en la
+  misma pantalla que «Cobros por medio de pago» (que ya existe), uno al lado del otro — dos
+  cortes del mismo período, no una tabla cruzada.
+- Un turno atendido sin ningún consumo registrado tiene costo cero, no es un error ni se omite.
+
+### Criterios de aceptación
+
+- La ganancia de cada turno es ingreso menos costo de insumos, nunca otra cosa.
+- Los totales del período coinciden con la suma de sus turnos.
+- Un turno sin consumo de insumos tiene costo cero y ganancia igual al ingreso.
+
+### Estado: ✅ terminado 2026-11-29
+
+`GET /v1/reports/profitability`, sección «Rentabilidad por sesión» en `#/reportes`, al lado de
+«Cobros por medio de pago» (no cruzada con ella, por el supuesto de arriba). 2 pruebas de
+aceptación nuevas, verificadas contra Postgres real.
+
+**Con esto, los 6 reportes esenciales que pide `docs/source/02-alcance-v1.md` para la v1.0 ya
+existen.**

@@ -8,6 +8,8 @@ import {
   nombreMes,
   type PrimerasConsultas,
   primerasConsultas,
+  type Rentabilidad,
+  rentabilidad,
   type Tablero,
   tablero,
 } from "../api-reportes.ts";
@@ -34,6 +36,7 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
   >([]);
   const [caja, setCaja] = useState<ControlDeCaja | null>(null);
   const [primeras, setPrimeras] = useState<PrimerasConsultas | null>(null);
+  const [rentabilidadDelMes, setRentabilidadDelMes] = useState<Rentabilidad | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
 
@@ -46,13 +49,15 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
       cobrosPorMedio(sesion, mes),
       controlDeCaja(sesion, mes),
       primerasConsultas(sesion, mes),
+      rentabilidad(sesion, mes),
     ])
-      .then(([resumen, pagos, cajaDelMes, primerasDelMes]) => {
+      .then(([resumen, pagos, cajaDelMes, primerasDelMes, rentabilidadMes]) => {
         if (cancelado) return;
         setDatos(resumen);
         setMedios(pagos.methods);
         setCaja(cajaDelMes);
         setPrimeras(primerasDelMes);
+        setRentabilidadDelMes(rentabilidadMes);
       })
       .catch((fallo: unknown) => {
         if (!cancelado)
@@ -216,6 +221,56 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
                   </tbody>
                 </table>
               </div>
+            )}
+          </section>
+
+          <section className="tarjeta" aria-labelledby="rentabilidad-titulo">
+            <h2 id="rentabilidad-titulo" className="titulo-seccion">
+              Rentabilidad por sesión
+            </h2>
+            <p className="ayuda">
+              Costo = insumos consumidos de cada turno atendido. No incluye la comisión del
+              profesional.
+            </p>
+            {!rentabilidadDelMes || rentabilidadDelMes.sessionsCount === 0 ? (
+              <p className="ayuda">Sin turnos atendidos en {nombreMes(mes)}.</p>
+            ) : (
+              <>
+                <p className="ayuda">
+                  {rentabilidadDelMes.sessionsCount} sesión(es) · ingreso{" "}
+                  {pesos(rentabilidadDelMes.totals.revenueMinor)} · costo{" "}
+                  {pesos(rentabilidadDelMes.totals.costMinor)} · ganancia{" "}
+                  {pesos(rentabilidadDelMes.totals.profitMinor)} · margen{" "}
+                  {rentabilidadDelMes.totals.marginPercent} %
+                </p>
+                <div className="tabla-envoltura">
+                  <table>
+                    <caption>Rentabilidad de las sesiones de {nombreMes(mes)}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Paciente</th>
+                        <th scope="col">Tratamiento</th>
+                        <th scope="col">Ingreso</th>
+                        <th scope="col">Costo</th>
+                        <th scope="col">Ganancia</th>
+                        <th scope="col">Margen</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rentabilidadDelMes.sessions.map((fila) => (
+                        <tr key={fila.appointmentId}>
+                          <th scope="row">{fila.patientName}</th>
+                          <td data-etiqueta="Tratamiento">{fila.serviceName}</td>
+                          <td data-etiqueta="Ingreso">{pesos(fila.revenueMinor)}</td>
+                          <td data-etiqueta="Costo">{pesos(fila.costMinor)}</td>
+                          <td data-etiqueta="Ganancia">{pesos(fila.profitMinor)}</td>
+                          <td data-etiqueta="Margen">{fila.marginPercent} %</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
 

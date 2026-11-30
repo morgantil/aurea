@@ -336,3 +336,83 @@ export async function firstVisits(context: ReportsContext, period: Period) {
     return { period, count: patients.length, patients };
   });
 }
+
+/**
+ * Rentabilidad de las sesiones atendidas: ingreso menos costo de insumos consumidos.
+ *
+ * No incluye la comisión del profesional (decisión de producto, 2026-11-29): el costo es solo lo
+ * que `inventory` descontó para ese turno. Un turno sin consumo registrado tiene costo cero, no un
+ * error. No cruza por forma de pago: un cobro se imputa FIFO contra ventas, no contra un turno
+ * puntual, así que ese corte se muestra aparte (`paymentsByMethod`), no mezclado acá.
+ */
+export async function profitability(context: ReportsContext, period: Period) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT a.id AS appointment_id, a.patient_id, p.full_name AS patient_name,
+              s.name AS service_name, a.price_minor,
+              COALESCE(costos.cost_minor, 0) AS cost_minor
+         FROM scheduling.appointment a
+         JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
+         JOIN crm.patient p ON p.tenant_id = a.tenant_id AND p.id = a.patient_id
+         LEFT JOIN (
+           SELECT m.tenant_id, m.reference, sum(round(m.quantity * pr.cost_minor)) AS cost_minor
+             FROM inventory.movement m
+             JOIN inventory.product pr ON pr.tenant_id = m.tenant_id AND pr.id = m.product_id
+            WHERE m.kind = 'out'
+            GROUP BY m.tenant_id, m.reference
+         ) costos ON costos.tenant_id = a.tenant_id AND costos.reference = a.id::text
+        WHERE a.status = 'attended'
+          AND a.starts_at >= $1::date AND a.starts_at < ($2::date + interval '1 day')
+        ORDER BY a.starts_at`,
+      [period.from, period.to],
+    );
+
+    const sessions = rows.map(
+      (row: {
+        appointment_id: string;
+        patient_id: string;
+        patient_name: string;
+        service_name: string;
+        price_minor: string;
+        cost_minor: string;
+      }) => {
+        const revenue = BigInt(row.price_minor);
+        const cost = BigInt(row.cost_minor);
+        const profit = revenue - cost;
+        return {
+          appointmentId: row.appointment_id,
+          patientId: row.patient_id,
+          patientName: row.patient_name,
+          serviceName: row.service_name,
+          revenueMinor: revenue.toString(),
+          costMinor: cost.toString(),
+          profitMinor: profit.toString(),
+          marginPercent: percent(Number(profit), Number(revenue)),
+        };
+      },
+    );
+
+    const totales = sessions.reduce(
+      (acumulado: { revenue: bigint; cost: bigint; profit: bigint }, fila) => ({
+        revenue: acumulado.revenue + BigInt(fila.revenueMinor),
+        cost: acumulado.cost + BigInt(fila.costMinor),
+        profit: acumulado.profit + BigInt(fila.profitMinor),
+      }),
+      { revenue: 0n, cost: 0n, profit: 0n },
+    );
+
+    return {
+      period,
+      sessionsCount: sessions.length,
+      sessions,
+      totals: {
+        revenueMinor: totales.revenue.toString(),
+        costMinor: totales.cost.toString(),
+        profitMinor: totales.profit.toString(),
+        marginPercent: percent(Number(totales.profit), Number(totales.revenue)),
+      },
+    };
+  });
+}
