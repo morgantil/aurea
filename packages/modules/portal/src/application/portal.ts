@@ -310,6 +310,93 @@ export async function cancel(session: PortalSession, appointmentId: string, reas
   });
 }
 
+/**
+ * Reprograma un turno propio: mismo turno, horario nuevo. No se cancela uno y se crea otro, para
+ * que la traza del historial cuente qué pasó.
+ */
+export async function reschedule(
+  session: PortalSession,
+  appointmentId: string,
+  newStartsAt: string,
+) {
+  assertBookable({ startsAt: newStartsAt });
+
+  return withTenantTx(session, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT patient_id, starts_at, ends_at, status FROM scheduling.appointment WHERE id = $1",
+      [appointmentId],
+    );
+    const turno = rows[0];
+    if (!turno) throw new DomainError("NOT_FOUND", "el turno no existe", { appointmentId });
+    if (turno.patient_id !== session.patientId) {
+      throw new DomainError("FORBIDDEN", "ese turno no es tuyo");
+    }
+    if (!["scheduled", "confirmed"].includes(turno.status as string)) {
+      throw new DomainError("PRECONDITION_FAILED", "ese turno ya no se puede reprogramar", {
+        status: turno.status,
+      });
+    }
+
+    const decision = canCancelFromPortal(new Date(turno.starts_at).toISOString());
+    if (!decision.allowed) {
+      throw new DomainError("PRECONDITION_FAILED", decision.reason ?? "no se puede reprogramar", {
+        appointmentId,
+      });
+    }
+
+    const duracionMs = new Date(turno.ends_at).getTime() - new Date(turno.starts_at).getTime();
+    const nuevoFin = new Date(new Date(newStartsAt).getTime() + duracionMs).toISOString();
+
+    try {
+      await tx.query(
+        `UPDATE scheduling.appointment
+            SET starts_at = $2, ends_at = $3, updated_at = now(), version = version + 1
+          WHERE id = $1`,
+        [appointmentId, newStartsAt, nuevoFin],
+      );
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        (error as { code?: string }).code === "23P01"
+      ) {
+        throw new DomainError("CONFLICT", "ese horario ya está tomado", {
+          startsAt: newStartsAt,
+        });
+      }
+      throw error;
+    }
+
+    await tx.query(
+      `INSERT INTO scheduling.appointment_status_history
+         (tenant_id, appointment_id, from_status, to_status, reason)
+       VALUES ($1,$2,$3,$3,$4)`,
+      [
+        session.tenantId,
+        appointmentId,
+        turno.status,
+        `reprogramado desde el portal: antes ${turno.starts_at}`,
+      ],
+    );
+    await tx.query(
+      `INSERT INTO portal.activity (tenant_id, patient_id, action, detail)
+       VALUES ($1,$2,'reschedule',$3)`,
+      [session.tenantId, session.patientId, appointmentId],
+    );
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "portal.appointment.rescheduled",
+        tenantId: session.tenantId,
+        payload: { appointmentId, patientId: session.patientId, startsAt: newStartsAt },
+      }),
+    );
+
+    return { appointmentId, startsAt: newStartsAt, endsAt: nuevoFin };
+  });
+}
+
 /** Anula un token (por ejemplo, si el enlace se filtró). */
 export async function revokeToken(
   context: { tenantId: TenantId; userId?: UserId },

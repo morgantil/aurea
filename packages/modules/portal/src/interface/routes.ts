@@ -16,6 +16,7 @@ import {
   issueToken,
   type PortalSession,
   profile,
+  reschedule,
   revokeToken,
 } from "../application/portal.ts";
 import { setup } from "../application/setup.ts";
@@ -141,6 +142,19 @@ export async function portalRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { reason?: string };
       reply.send(await cancel(await sesion(request), id, body?.reason ?? ""));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/portal/appointments/:id/reschedule", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const body = request.body as { startsAt?: string };
+      if (!body?.startsAt) {
+        throw new DomainError("VALIDATION_FAILED", "startsAt es obligatorio");
+      }
+      reply.send(await reschedule(await sesion(request), id, body.startsAt));
     } catch (error) {
       fallo(reply, error);
     }

@@ -82,6 +82,14 @@ export function cancelar(token: string, appointmentId: string, reason: string) {
   );
 }
 
+export function reprogramar(token: string, appointmentId: string, startsAt: string) {
+  return pedir<{ appointmentId: string; startsAt: string; endsAt: string }>(
+    token,
+    `/v1/portal/appointments/${appointmentId}/reschedule`,
+    { method: "POST", body: JSON.stringify({ startsAt }) },
+  );
+}
+
 export function textoEstado(status: string): string {
   const mapa: Record<string, string> = {
     scheduled: "Agendado",

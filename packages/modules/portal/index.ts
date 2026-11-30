@@ -11,6 +11,7 @@ export {
   issueToken,
   type PortalSession,
   profile,
+  reschedule,
   revokeToken,
 } from "./src/application/portal.ts";
 export { setup } from "./src/application/setup.ts";

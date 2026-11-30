@@ -4,6 +4,7 @@ import {
   cancelar,
   type PortalDatos,
   perfil,
+  reprogramar,
   reservar,
   setup,
   type TurnoPortal,
@@ -28,6 +29,9 @@ export function Portal({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [reprogramando, setReprogramando] = useState<string | null>(null);
+  const [nuevaFecha, setNuevaFecha] = useState("");
+  const [nuevaHora, setNuevaHora] = useState("10:00");
 
   const sucursal = useMemo(() => datos?.branches[0] ?? null, [datos]);
 
@@ -110,6 +114,33 @@ export function Portal({ token }: { token: string }) {
     }
   }
 
+  function abrirReprogramar(turno: TurnoPortal) {
+    const inicio = new Date(turno.starts_at);
+    setNuevaFecha(inicio.toISOString().slice(0, 10));
+    setNuevaHora(inicio.toISOString().slice(11, 16));
+    setReprogramando(turno.id);
+    setError(null);
+    setAviso(null);
+  }
+
+  async function confirmarReprogramar(id: string) {
+    if (!nuevaFecha) return;
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      const inicio = new Date(`${nuevaFecha}T${nuevaHora}:00`).toISOString();
+      await reprogramar(token, id, inicio);
+      setAviso("Turno reprogramado.");
+      setReprogramando(null);
+      await cargar();
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos reprogramar el turno.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   return (
     <main className="portal">
       <h1>AUREA</h1>
@@ -160,16 +191,60 @@ export function Portal({ token }: { token: string }) {
                       type="button"
                       className="chico secundario"
                       disabled={ocupado}
+                      onClick={() => abrirReprogramar(turno)}
+                    >
+                      Reprogramar
+                    </button>{" "}
+                    <button
+                      type="button"
+                      className="chico secundario"
+                      disabled={ocupado}
                       onClick={() => void cancelarTurno(turno.id)}
                     >
                       Cancelar
                     </button>
+                    {reprogramando === turno.id ? (
+                      <div className="barra">
+                        <div className="campo campo-inline">
+                          <label htmlFor={`reprogramar-fecha-${turno.id}`}>Fecha nueva</label>
+                          <input
+                            id={`reprogramar-fecha-${turno.id}`}
+                            type="date"
+                            value={nuevaFecha}
+                            onChange={(evento) => setNuevaFecha(evento.target.value)}
+                          />
+                        </div>
+                        <div className="campo campo-inline">
+                          <label htmlFor={`reprogramar-hora-${turno.id}`}>Hora nueva</label>
+                          <input
+                            id={`reprogramar-hora-${turno.id}`}
+                            type="time"
+                            value={nuevaHora}
+                            onChange={(evento) => setNuevaHora(evento.target.value)}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={ocupado || !nuevaFecha}
+                          onClick={() => void confirmarReprogramar(turno.id)}
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          className="secundario"
+                          onClick={() => setReprogramando(null)}
+                        >
+                          Volver
+                        </button>
+                      </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>
             )}
             <p className="ayuda">
-              Se puede cancelar hasta 24 horas antes. Después, llamá al consultorio.
+              Se puede cancelar o reprogramar hasta 24 horas antes. Después, llamá al consultorio.
             </p>
           </section>
 

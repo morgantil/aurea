@@ -39,9 +39,9 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | CMS — contenido            | 7    | 🔴     | **no existe**                                                                                                                     |
 | INV — inventario           | 8    | ✅     | stock, movimientos, ajuste, receta por tratamiento                                                                                |
 | RRH — personal             | 8    | 🟡     | comisiones y liquidación. **Falta**: legajo, horarios del personal                                                                |
-| REP — reportes             | 12   | 🟡     | tablero del mes, serie, medios de pago. **Falta**: exportación                                                                    |
+| REP — reportes             | 12   | 🟡     | tablero, serie, medios de pago, control de caja, primeras consultas, rentabilidad por sesión. **Falta**: exportación              |
 | CPL — copiloto             | 8    | 🟡     | seis consultas determinísticas. **Falta**: modelo real, más intenciones                                                           |
-| POR — portal del paciente  | 8    | 🟡     | reserva, cancelación, saldo. **Falta**: pago y reprogramación                                                                     |
+| POR — portal del paciente  | 8    | 🟡     | reserva, cancelación, reprogramación, saldo. **Falta**: pago online (depende del módulo `payments`, hoy vacío)                    |
 | INT — integraciones        | 7    | 🔴     | puertos definidos, **adaptadores simulados**; webhooks sin consumidores                                                           |
 
 ## Resumen
@@ -53,6 +53,11 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | 🔴 No iniciado | 3       | 35   |
 
 **96 de 257 completos (37 %). 222 tienen algo construido (86 %).**
+
+> Nota (2026-11-29): se corrigió el texto de las filas POR y REP contra el código real (ver
+> `docs/pendientes.md`), pero esta tabla cuenta por **módulo**, no por requisito individual, así
+> que estos dos totales (96/222) no se recalcularon fila por fila. Tratarlos como "al menos esto",
+> no como el número exacto del día.
 
 ## Cómo completarlo requisito por requisito
 

@@ -990,3 +990,16 @@ en verde).
 Con esto, **los 6 reportes esenciales de `docs/source/02-alcance-v1.md` ya existen**: Control de
 caja, Saldos (ya existía, en `#/cobros`), Agenda detallada (resumen por estado, no un listado),
 Primeras consultas, Ventas por procedimiento (ya existía) y Rentabilidad por sesión.
+
+**✅ 2026-11-29 · Portal: reprogramar un turno (`POR-03`, faltaba la mitad de "ver, reprogramar y
+cancelar")**
+`POST /v1/portal/appointments/:id/reschedule`: mismo turno, horario nuevo (no cancela uno y crea
+otro). Misma ventana de 24 h que cancelar, mismo mínimo de 2 h que reservar, mismo chequeo de
+superposición del profesional. Solo se puede reprogramar un turno `scheduled`/`confirmed`.
+Migración `0034`: `portal.activity` no admitía la acción `reschedule` en su `CHECK`. Botón
+"Reprogramar" en el portal. 5 pruebas nuevas, verificadas contra Postgres real (467 → 470 de 473
+en verde).
+
+`POR-04` (pago online) queda correctamente pospuesto: depende del módulo `payments`
+(`packages/modules/payments`), hoy un esqueleto vacío, y en el análisis funcional es `Should`, no
+`Must`.
