@@ -1,10 +1,10 @@
 /**
  * API de AUREA.
  *
- * Registra observabilidad, salud y las rutas de cada módulo. La autenticación de operador y de
- * usuario ya conviven: el token de desarrollo quedó solo para el personal de plataforma.
+ * Registra observabilidad, salud, el guardián de sesión y las rutas de cada módulo.
  */
 
+import type { TenantId } from "@aurea/kernel";
 import { auditRoutes } from "@aurea/module-audit";
 import { billingRoutes } from "@aurea/module-billing";
 import { catalogRoutes } from "@aurea/module-catalog";
@@ -13,7 +13,7 @@ import { copilotRoutes } from "@aurea/module-copilot";
 import { crmRoutes } from "@aurea/module-crm";
 import { documentsRoutes } from "@aurea/module-documents";
 import { collectionsRoutes, financeRoutes } from "@aurea/module-finance";
-import { iamRoutes } from "@aurea/module-iam";
+import { iamRoutes, sessionUser } from "@aurea/module-iam";
 import { integrationsRoutes } from "@aurea/module-integrations";
 import { inventoryRoutes } from "@aurea/module-inventory";
 import { orgRoutes } from "@aurea/module-org";
@@ -28,10 +28,78 @@ import { staffRoutes } from "@aurea/module-staff";
 import Fastify from "fastify";
 import { registrarObservabilidad } from "./observability.ts";
 
+/**
+ * Rutas que resuelven su propia identidad y no pasan por el guardián de sesión de negocio:
+ * login (todavía no hay sesión), el alta del primer usuario (bootstrap sin sesión, el resto de
+ * `/v1/iam/*` sí exige sesión adentro de la ruta), el operador de plataforma (token propio,
+ * distinto de una sesión de negocio) y el portal del paciente (token propio del paciente) salvo
+ * la emisión/revocación del enlace, que es una acción del consultorio.
+ */
+const RUTAS_SIN_GUARDIAN: readonly { method: string; url: string }[] = [
+  { method: "GET", url: "/health" },
+  { method: "GET", url: "/health/ready" },
+  { method: "GET", url: "/health/deps" },
+  { method: "GET", url: "/metrics" },
+  { method: "POST", url: "/v1/auth/login" },
+  { method: "POST", url: "/v1/iam/users" },
+];
+
+function tieneAutenticacionPropia(url: string): boolean {
+  if (url.startsWith("/v1/platform/")) return true;
+  if (url === "/v1/tenant/resolve") return true;
+  if (url.startsWith("/v1/portal/") && !url.startsWith("/v1/portal/tokens")) return true;
+  return false;
+}
+
 export function buildServer() {
   const app = Fastify({ logger: false, disableRequestLogging: true });
 
   registrarObservabilidad(app);
+
+  /**
+   * Guardián de sesión.
+   *
+   * Hasta acá, cada módulo de negocio confiaba en `x-tenant-id`/`x-user-id` como si fueran un
+   * hecho dado: cualquiera que mandara esos dos headers entraba como cualquier usuario de
+   * cualquier negocio, sin contraseña ni sesión. RLS aísla negocios *entre sí* asumiendo que el
+   * `tenant_id` es confiable — no alcanza si el atacante elige el `tenant_id`.
+   *
+   * Esto exige una sesión real (`iam.session`, la misma que ya valida `requireSession` en las
+   * rutas de IAM) para todo lo demás, y pisa el `x-user-id` que haya mandado el cliente con el
+   * que surge de la sesión verificada: ya no se puede mentir sobre quién sos.
+   */
+  app.addHook("preHandler", async (request, reply) => {
+    const url = request.url.split("?")[0] ?? request.url;
+    const method = request.method;
+
+    if (RUTAS_SIN_GUARDIAN.some((ruta) => ruta.method === method && ruta.url === url)) return;
+    if (tieneAutenticacionPropia(url)) return;
+
+    const tenantId = request.headers["x-tenant-id"];
+    const autorizacion = request.headers.authorization ?? "";
+    const token = autorizacion.startsWith("Bearer ") ? autorizacion.slice(7) : undefined;
+
+    if (typeof tenantId !== "string" || !tenantId || !token) {
+      reply.code(401).type("application/problem+json").send({
+        title: "No autenticado",
+        detail: "falta una sesión válida (x-tenant-id y Authorization: Bearer <token>)",
+        status: 401,
+      });
+      return;
+    }
+
+    const usuario = await sessionUser({ tenantId: tenantId as TenantId }, token);
+    if (!usuario) {
+      reply.code(401).type("application/problem+json").send({
+        title: "No autenticado",
+        detail: "la sesión no existe, expiró o fue revocada",
+        status: 401,
+      });
+      return;
+    }
+
+    request.headers["x-user-id"] = usuario.userId;
+  });
 
   // un POST sin cuerpo es válido (por ejemplo, convertir un presupuesto). Fastify lo rechaza por
   // defecto si el cliente declara `content-type: application/json`, así que se acepta como vacío.

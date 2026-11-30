@@ -3,13 +3,15 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
+import { crearSesionDePrueba } from "./test-helpers.ts";
 
 const app = buildServer();
 const tenantId = `c0901700-1111-4111-8111-${Date.now().toString().slice(-12)}`;
-const headers = { "x-tenant-id": tenantId, "x-user-id": "c0901700-2222-4222-8222-c0901700c090" };
+let headers: Record<string, string>;
 
 beforeAll(async () => {
   await app.ready();
+  headers = (await crearSesionDePrueba(app, tenantId)).headers;
   // datos mínimos: dos pacientes y una venta
   for (const nombre of ["Copiloto Uno", "Copiloto Dos"]) {
     await app.inject({

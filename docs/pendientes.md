@@ -916,3 +916,33 @@ software a nivel de sistema ni scripts de terceros sin supervisión directa).
 typecheck por paquete. `check:boundaries` tampoco corre: `dependency-cruiser` exige Node `^22||^24||>=26`
 y acá hay 20.20.2 (ver la entrada de arriba).
 → Lo destraba: instalar Docker (o Docker Desktop/Engine) en esta máquina, decisión del dueño.
+
+**✅ 2026-11-29 · Docker instalado (dueño de la máquina)**
+`docker-ce` + `docker-ce-cli` + `containerd.io` + `docker-buildx-plugin` + `docker-compose-plugin`
+vía el repo oficial de Docker. Hizo falta primero arreglar `sudo`/`pkexec` (habían perdido el
+dueño y el bit `setuid`, arreglado en modo recovery) y después corregir el nombre de distro en el
+repo de Docker: la máquina es **Linux Mint 22.3 "zena"**, no Ubuntu puro, y el repo de Docker
+necesita el nombre de Ubuntu de base (`noble`, vía `UBUNTU_CODENAME`), no el de Mint (`zena`, vía
+`VERSION_CODENAME`). Sigue pendiente Node (20.20.2, ver la entrada de arriba): no se tocó todavía.
+
+**🔴 2026-11-29 · Auditoría PO+QA: no había autenticación real en 17 de 20 módulos de negocio**
+`x-tenant-id`/`x-user-id` se leían como hecho dado, sin sesión, en todos los módulos salvo `iam`,
+`platform` y el portal del paciente. Cualquier cliente HTTP operaba como cualquier usuario de
+cualquier negocio. `tools/check-authz.mjs` (el control que `docs/seguridad.md` describe como
+garantía de esto) es un *stub* que siempre pasa — no detectaba nada. Era más grave que cualquier
+deuda de producto documentada hasta acá.
+
+**✅ 2026-11-29 · Guardián de sesión global (cierra la anterior, y las entradas de
+"Deuda técnica de organización" y "Deuda técnica de clientes" sobre cabeceras sin sesión)**
+`ADR-011-guardian-de-sesion.md`. Un `preHandler` en `apps/api/src/server.ts` exige sesión real
+(`sessionUser`, ya existía en `iam`, ya probada) para todo lo que no sea login, bootstrap del
+primer usuario, plataforma (token de operador propio) o el portal del paciente (token propio,
+salvo `/v1/portal/tokens`, que es acción del consultorio). Las 21 pruebas de aceptación que
+mandaban headers sin sesión ahora hacen un login real primero
+(`apps/api/src/test-helpers.ts::crearSesionDePrueba`). No se pudo correr contra una base viva
+todavía en esta máquina (recién se instaló Docker); typecheck y lint de los 26 archivos de
+`apps/api/src` están en verde.
+→ Lo que sigue, y es más difícil: no hay permiso fino por acción todavía (`requirePermission` por
+endpoint), salvo en `iam`. Cualquier usuario autenticado de un negocio puede llamar cualquier ruta
+de ese negocio. Falta diseñar el permiso de cada acción sensible (anulaciones, bajas, pagos) y
+hacer que `check-authz` dejar de ser un *stub*.

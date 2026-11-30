@@ -4,10 +4,11 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
+import { crearSesionDePrueba } from "./test-helpers.ts";
 
 const app = buildServer();
 const tenantId = `14719000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
-const headers = { "x-tenant-id": tenantId, "x-user-id": "14719000-2222-4222-8222-147190001471" };
+let headers: Record<string, string>;
 let BRANCH = "";
 
 let patientId = "";
@@ -17,6 +18,7 @@ const PROFESSIONAL = "14719000-3333-4333-8333-147190001471";
 
 beforeAll(async () => {
   await app.ready();
+  headers = (await crearSesionDePrueba(app, tenantId)).headers;
 
   // sucursal real: el calendario y la agenda la necesitan para armar el evento
   const entidad = await app.inject({

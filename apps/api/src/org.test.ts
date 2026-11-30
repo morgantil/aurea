@@ -6,13 +6,15 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
+import { crearSesionDePrueba } from "./test-helpers.ts";
 
 process.env.PLATFORM_DEV_TOKEN = "token-de-prueba-1234";
 
 const app = buildServer();
-const tenantId = "33333333-3333-4333-8333-333333333333";
-const userId = "44444444-4444-4444-8444-444444444444";
-const auth = { "x-tenant-id": tenantId, "x-user-id": userId };
+// antes era un UUID fijo; con el guardián de sesión el primer usuario del tenant se crea sin
+// sesión (bootstrap), y un tenant fijo reutilizado entre corridas ya no sería "el primero".
+const tenantId = `33333333-3333-4333-8333-${Date.now().toString().slice(-12)}`;
+let auth: Record<string, string>;
 
 let branchId = "";
 const settingKey = `agenda.slot_minutes.${Date.now()}`;
@@ -20,6 +22,7 @@ let legalEntityId = "";
 
 beforeAll(async () => {
   await app.ready();
+  auth = (await crearSesionDePrueba(app, tenantId)).headers;
 });
 
 afterAll(async () => {

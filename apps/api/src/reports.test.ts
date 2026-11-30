@@ -3,10 +3,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
+import { crearSesionDePrueba } from "./test-helpers.ts";
 
 const app = buildServer();
 const tenantId = `4e900000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
-const headers = { "x-tenant-id": tenantId, "x-user-id": "4e900000-2222-4222-8222-4e9000004e90" };
+let headers: Record<string, string>;
 const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
 
 let patientId = "";
@@ -14,6 +15,7 @@ const hoy = new Date().toISOString().slice(0, 10);
 
 beforeAll(async () => {
   await app.ready();
+  headers = (await crearSesionDePrueba(app, tenantId)).headers;
 
   const paciente = await app.inject({
     method: "POST",

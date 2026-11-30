@@ -3,14 +3,18 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
+import { crearSesionDePrueba } from "./test-helpers.ts";
 
 const app = buildServer();
 const tenantId = `77777777-7777-4777-8777-${Date.now().toString().slice(-12)}`;
-const userId = "88888888-8888-4888-8888-888888888888";
-const headers = { "x-tenant-id": tenantId, "x-user-id": userId };
+let userId: string;
+let headers: Record<string, string>;
 
 beforeAll(async () => {
   await app.ready();
+  const sesion = await crearSesionDePrueba(app, tenantId);
+  userId = sesion.userId;
+  headers = sesion.headers;
 });
 
 afterAll(async () => {
@@ -94,10 +98,11 @@ describe("auditoría", () => {
 
   it("otro negocio no ve estas líneas", async () => {
     const otroTenant = `aaaa1111-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+    const sesionOtroTenant = await crearSesionDePrueba(app, otroTenant);
     const response = await app.inject({
       method: "GET",
-      url: "/v1/audit/user/88888888-8888-4888-8888-888888888888",
-      headers: { "x-tenant-id": otroTenant },
+      url: `/v1/audit/user/${userId}`,
+      headers: sesionOtroTenant.headers,
     });
     expect(response.statusCode).toBe(200);
     expect(response.json().activity).toHaveLength(0);

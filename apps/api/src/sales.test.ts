@@ -3,10 +3,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
+import { crearSesionDePrueba } from "./test-helpers.ts";
 
 const app = buildServer();
 const tenantId = `5a1e5000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
-const headers = { "x-tenant-id": tenantId, "x-user-id": "5a1e5000-2222-4222-8222-5a1e50005a1e" };
+let headers: Record<string, string>;
 const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
 
 let patientId = "";
@@ -14,6 +15,7 @@ let quoteId = "";
 
 beforeAll(async () => {
   await app.ready();
+  headers = (await crearSesionDePrueba(app, tenantId)).headers;
   const paciente = await app.inject({
     method: "POST",
     url: "/v1/crm/patients",

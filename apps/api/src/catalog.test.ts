@@ -3,16 +3,18 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
+import { crearSesionDePrueba } from "./test-helpers.ts";
 
 const app = buildServer();
 const tenantId = `ca7a1060-1111-4111-8111-${Date.now().toString().slice(-12)}`;
-const headers = { "x-tenant-id": tenantId, "x-user-id": "ca7a1060-2222-4222-8222-ca7a1060ca7a" };
+let headers: Record<string, string>;
 const SUCURSAL = "aaaaaaaa-0000-4000-8000-00000000000a";
 
 let serviceId = "";
 
 beforeAll(async () => {
   await app.ready();
+  headers = (await crearSesionDePrueba(app, tenantId)).headers;
 });
 
 afterAll(async () => {

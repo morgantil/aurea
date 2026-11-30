@@ -62,19 +62,33 @@
 
 ## En curso
 
-| Quién  | Qué | Desde |
-| ------ | --- | ----- |
-| —      | nada por el momento | — |
+| Quién  | Qué                                                                               | Desde      |
+| ------ | ----------------------------------------------------------------------------------- | ---------- |
+| agente | Permiso fino por acción (`requirePermission` en los 163 endpoints, hoy solo en `iam`) | 2026-11-29 |
+
+## Auditoría PO+QA (2026-11-29)
+
+Encontrado y ya cerrado el mismo día: **17 de 20 módulos de negocio no verificaban sesión**, solo
+confiaban en cabeceras (`x-tenant-id`/`x-user-id`) sin contraseña ni token detrás. Cualquiera podía
+operar como cualquier usuario de cualquier negocio. `check-authz` (el control que debía detectarlo)
+era un *stub* que siempre pasaba. Ver `ADR-011-guardian-de-sesion.md` y `docs/pendientes.md`.
+
+Cerrado con un guardián de sesión global que exige sesión real (`sessionUser`, ya existía en `iam`)
+para todo lo que no sea login, bootstrap, plataforma o portal del paciente. **Lo que sigue, y es
+más difícil**: eso exige sesión válida, no permiso fino por acción — cualquier usuario autenticado
+de un negocio puede hoy llamar cualquier ruta de ese negocio. Es el ítem "en curso" de arriba.
+
+También encontrado: no hay CI/CD (`.github/` solo tiene la plantilla de PR). `pnpm verify` nunca
+corrió automáticamente en ningún commit. Se decide esperar a tener cuenta de Vercel/Render antes de
+armarlo (pedido explícito, no es un olvido).
 
 ## Bloqueos
 
-Ninguno técnico que frene el diseño. **Dos bloqueos operativos**:
+Ninguno técnico que frene el diseño. **Un bloqueo operativo**: cada instalación, migración, prueba
+y push requiere aprobación manual del sandbox, y eso frena el ritmo.
 
-1. Cada instalación, migración, prueba y push requiere aprobación manual del sandbox, y eso frena
-   el ritmo.
-2. Esta máquina no tiene Docker ni Node 22+: no se puede levantar Postgres/MinIO/Mailpit local, así
-   que no corren las pruebas que necesitan base viva, `check:boundaries` ni `pnpm e2e`. Detalle en
-   `docs/pendientes.md` (sección «Operación — entorno local»).
+Docker ya se instaló en esta máquina (2026-11-29). Sigue pendiente Node (20.20.2; el proyecto exige
+`>=22`), sin bloquear por ahora: ver `docs/pendientes.md`.
 
 ## Riesgos asumidos
 

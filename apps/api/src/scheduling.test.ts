@@ -5,10 +5,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
+import { crearSesionDePrueba } from "./test-helpers.ts";
 
 const app = buildServer();
 const tenantId = `a9e9da00-1111-4111-8111-${Date.now().toString().slice(-12)}`;
-const headers = { "x-tenant-id": tenantId, "x-user-id": "a9e9da00-2222-4222-8222-a9e9da00a9e9" };
+let headers: Record<string, string>;
 const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
 const PROFESSIONAL = "a9e9da00-3333-4333-8333-a9e9da00a9e9";
 const RESOURCE = "a9e9da00-4444-4444-8444-a9e9da00a9e9";
@@ -21,6 +22,7 @@ const fecha = `${manana.toISOString().slice(0, 10)}T14:00:00.000Z`;
 
 beforeAll(async () => {
   await app.ready();
+  headers = (await crearSesionDePrueba(app, tenantId)).headers;
 
   const paciente = await app.inject({
     method: "POST",
