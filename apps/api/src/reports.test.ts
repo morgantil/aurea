@@ -162,4 +162,62 @@ describe("reportes", () => {
     expect(response.json()).toHaveProperty("previousPeriod");
     expect(response.json().retentionRate).toBe(0);
   });
+
+  it("el control de caja del período suma los cierres y marca las diferencias", async () => {
+    const branchPropia = `11111111-2222-4111-8111-${Date.now().toString().slice(-12)}`;
+    const abierta = await app.inject({
+      method: "POST",
+      url: "/v1/finance/cash/open",
+      headers,
+      payload: { branchId: branchPropia, opening: "0.00" },
+    });
+    const cashSessionId = abierta.json().cashSessionId;
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers,
+      payload: { patientId, branchId: branchPropia, method: "cash", amount: "50.00" },
+    });
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/finance/cash/${cashSessionId}/close`,
+      headers,
+      payload: { counted: "40.00", reason: "faltante de prueba" },
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/cash-control?from=${hoy}&to=${hoy}&branchId=${branchPropia}`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const cuerpo = response.json();
+    expect(cuerpo.sessionsCount).toBe(1);
+    expect(cuerpo.withDifferenceCount).toBe(1);
+    expect(cuerpo.sessions[0]).toMatchObject({
+      cashSessionId,
+      expectedMinor: "5000",
+      countedMinor: "4000",
+      differenceMinor: "-1000",
+      differenceReason: "faltante de prueba",
+    });
+    expect(cuerpo.totals).toEqual({
+      expectedMinor: "5000",
+      countedMinor: "4000",
+      differenceMinor: "-1000",
+    });
+  });
+
+  it("un período sin cierres de caja lo dice con cero explícito, no con un error", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/v1/reports/cash-control?from=2020-01-01&to=2020-01-31",
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().sessionsCount).toBe(0);
+    expect(response.json().sessions).toEqual([]);
+  });
 });

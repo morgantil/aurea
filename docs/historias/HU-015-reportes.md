@@ -48,3 +48,49 @@ Escenario: mes sin datos
 
 - Los totales del reporte coinciden con la suma de ventas cobradas.
 - Nunca se muestra una variación calculada contra un período vacío sin explicarlo.
+
+## Ampliación (agregado 2026-11-29): control de caja por período
+
+`docs/source/02-alcance-v1.md` nombra seis reportes esenciales para que la v1.0 sea vendible.
+Cuatro ya existen (acá o en otra pantalla): dashboard, ingresos, turnos, **Saldos** (es la
+antigüedad de deuda de `#/cobros`, `/v1/collections/aging`, no faltaba: solo vive en otra
+pantalla) y Ventas por procedimiento (`top-services`). Faltan **Control de caja**, **Primeras
+consultas** y **Rentabilidad por sesión y forma de pago**. Esta ampliación cubre el primero.
+
+Hoy `finance.cashSummary` resuelve un turno de caja a la vez; el dueño no tiene manera de ver, por
+ejemplo, "los cierres de las dos últimas semanas, con sus diferencias" sin abrir caja por caja.
+
+### Escenario: control de caja del período
+
+```gherkin
+Escenario: cierres del período con sus diferencias
+  Dado que hay turnos de caja cerrados en el período, en una o varias sucursales
+  Cuando pido el control de caja del período
+  Entonces veo cada cierre con su sucursal, lo esperado, lo contado y la diferencia
+  Y el total esperado, el total contado y la diferencia acumulada del período
+  Y cuántos cierres tuvieron diferencia y cuántos no
+
+Escenario: período sin cierres
+  Dado un período sin ningún turno de caja cerrado
+  Entonces el reporte lo dice explícitamente, no un total en cero sin contexto
+```
+
+### Supuestos (no había definición previa, regla 2 de `AGENTS.md`)
+
+- Solo entran turnos **cerrados** (`status = 'closed'`); uno abierto todavía no tiene diferencia
+  definitiva.
+- El período filtra por `closed_at`, no por `opened_at` (un turno que abrió en el mes anterior y
+  cerró en este cuenta para este mes: la diferencia se conoce al cerrar).
+- Sin `branchId` en la consulta, se ven todas las sucursales del negocio, cada cierre con la suya.
+
+### Criterios de aceptación
+
+- El total esperado y el total contado del reporte coinciden con la suma de sus turnos.
+- Un período sin cierres no se confunde con un total en cero: lo dice explícitamente.
+
+### Estado: ✅ terminado 2026-11-29
+
+`GET /v1/reports/cash-control`, sección «Control de caja» en `#/reportes`. 2 pruebas de
+aceptación nuevas, verificadas contra Postgres real. Siguen faltando de los seis: **Primeras
+consultas** y **Rentabilidad por sesión y forma de pago** (este último necesita costo —insumos y
+comisión— cruzado contra ingreso; es un diseño nuevo, no un reporte más).

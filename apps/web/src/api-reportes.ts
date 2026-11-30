@@ -36,6 +36,26 @@ export function cobrosPorMedio(sesion: Sesion, month: string) {
   }>(sesion, `/v1/reports/payments?month=${month}`);
 }
 
+export interface ControlDeCaja {
+  period: { from: string; to: string };
+  sessionsCount: number;
+  withDifferenceCount: number;
+  totals: { expectedMinor: string; countedMinor: string; differenceMinor: string };
+  sessions: {
+    cashSessionId: string;
+    branchName: string;
+    closedAt: string;
+    expectedMinor: string;
+    countedMinor: string;
+    differenceMinor: string;
+    differenceReason: string | null;
+  }[];
+}
+
+export function controlDeCaja(sesion: Sesion, month: string) {
+  return pedir<ControlDeCaja>(sesion, `/v1/reports/cash-control?month=${month}`);
+}
+
 export function mesActual(): string {
   const ahora = new Date();
   const local = new Date(ahora.getTime() - ahora.getTimezoneOffset() * 60_000);

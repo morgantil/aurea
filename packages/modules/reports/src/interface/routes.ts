@@ -6,6 +6,7 @@ import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kerne
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   appointmentsSummary,
+  cashControl,
   dashboard,
   paymentsByMethod,
   type ReportsContext,
@@ -95,6 +96,20 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
     try {
       const query = request.query as { from?: string; to?: string; month?: string };
       reply.send({ methods: await paymentsByMethod(contexto(request), periodo(query)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/reports/cash-control", async (request, reply) => {
+    try {
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      reply.send(await cashControl(contexto(request), periodo(query), query.branchId));
     } catch (error) {
       fallo(reply, error);
     }

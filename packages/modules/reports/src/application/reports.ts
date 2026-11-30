@@ -227,3 +227,74 @@ export async function paymentsByMethod(context: ReportsContext, period: Period) 
     }));
   });
 }
+
+/**
+ * Control de caja del período: los turnos cerrados, con su diferencia, y el acumulado.
+ *
+ * Filtra por `closed_at` (no por `opened_at`): un turno abierto el mes pasado y cerrado este mes
+ * cuenta para este mes, que es cuando se supo si cuadró o no.
+ */
+export async function cashControl(context: ReportsContext, period: Period, branchId?: string) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT cs.id, cs.branch_id, COALESCE(b.name, 'Sucursal eliminada') AS branch_name,
+              cs.opened_at, cs.closed_at,
+              cs.expected_minor, cs.counted_minor, cs.difference_minor, cs.difference_reason
+         FROM finance.cash_session cs
+         LEFT JOIN app.branch b ON b.tenant_id = cs.tenant_id AND b.id = cs.branch_id
+        WHERE cs.status = 'closed'
+          AND cs.closed_at >= $1::date AND cs.closed_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR cs.branch_id = $3::uuid)
+        ORDER BY cs.closed_at DESC`,
+      [period.from, period.to, branchId ?? null],
+    );
+
+    const sessions = rows.map(
+      (row: {
+        id: string;
+        branch_id: string;
+        branch_name: string;
+        opened_at: string;
+        closed_at: string;
+        expected_minor: string;
+        counted_minor: string;
+        difference_minor: string;
+        difference_reason: string | null;
+      }) => ({
+        cashSessionId: row.id,
+        branchId: row.branch_id,
+        branchName: row.branch_name,
+        openedAt: row.opened_at,
+        closedAt: row.closed_at,
+        expectedMinor: String(row.expected_minor),
+        countedMinor: String(row.counted_minor),
+        differenceMinor: String(row.difference_minor),
+        differenceReason: row.difference_reason,
+      }),
+    );
+
+    const totales = sessions.reduce(
+      (acumulado: { expected: bigint; counted: bigint; difference: bigint }, fila) => ({
+        expected: acumulado.expected + BigInt(fila.expectedMinor),
+        counted: acumulado.counted + BigInt(fila.countedMinor),
+        difference: acumulado.difference + BigInt(fila.differenceMinor),
+      }),
+      { expected: 0n, counted: 0n, difference: 0n },
+    );
+    const conDiferencia = sessions.filter((fila) => BigInt(fila.differenceMinor) !== 0n).length;
+
+    return {
+      period,
+      sessions,
+      sessionsCount: sessions.length,
+      withDifferenceCount: conDiferencia,
+      totals: {
+        expectedMinor: totales.expected.toString(),
+        countedMinor: totales.counted.toString(),
+        differenceMinor: totales.difference.toString(),
+      },
+    };
+  });
+}

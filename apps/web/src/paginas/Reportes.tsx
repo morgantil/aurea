@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import { pesos } from "../api.ts";
-import { cobrosPorMedio, mesActual, nombreMes, type Tablero, tablero } from "../api-reportes.ts";
+import {
+  type ControlDeCaja,
+  cobrosPorMedio,
+  controlDeCaja,
+  mesActual,
+  nombreMes,
+  type Tablero,
+  tablero,
+} from "../api-reportes.ts";
 import type { Sesion } from "../sesion.ts";
 
 const MEDIOS: Record<string, string> = {
@@ -22,6 +30,7 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
   const [medios, setMedios] = useState<
     { method: string; amountMinor: string; count: number; share: number }[]
   >([]);
+  const [caja, setCaja] = useState<ControlDeCaja | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
 
@@ -29,11 +38,12 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
     let cancelado = false;
     setCargando(true);
     setError(null);
-    Promise.all([tablero(sesion, mes), cobrosPorMedio(sesion, mes)])
-      .then(([resumen, pagos]) => {
+    Promise.all([tablero(sesion, mes), cobrosPorMedio(sesion, mes), controlDeCaja(sesion, mes)])
+      .then(([resumen, pagos, cajaDelMes]) => {
         if (cancelado) return;
         setDatos(resumen);
         setMedios(pagos.methods);
+        setCaja(cajaDelMes);
       })
       .catch((fallo: unknown) => {
         if (!cancelado)
@@ -192,6 +202,56 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
                   </tbody>
                 </table>
               </div>
+            )}
+          </section>
+
+          <section className="tarjeta" aria-labelledby="caja-titulo">
+            <h2 id="caja-titulo" className="titulo-seccion">
+              Control de caja
+            </h2>
+            {!caja || caja.sessionsCount === 0 ? (
+              <p className="ayuda">Sin cierres de caja en {nombreMes(mes)}.</p>
+            ) : (
+              <>
+                <p className="ayuda">
+                  {caja.sessionsCount} cierre(s) · esperado {pesos(caja.totals.expectedMinor)} ·
+                  contado {pesos(caja.totals.countedMinor)} ·{" "}
+                  {caja.totals.differenceMinor === "0"
+                    ? "sin diferencia acumulada"
+                    : `diferencia de ${pesos(caja.totals.differenceMinor)}`}{" "}
+                  · {caja.withDifferenceCount} con diferencia
+                </p>
+                <div className="tabla-envoltura">
+                  <table>
+                    <caption>Cierres de caja de {nombreMes(mes)}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Sucursal</th>
+                        <th scope="col">Cierre</th>
+                        <th scope="col">Esperado</th>
+                        <th scope="col">Contado</th>
+                        <th scope="col">Diferencia</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {caja.sessions.map((fila) => (
+                        <tr key={fila.cashSessionId}>
+                          <th scope="row">{fila.branchName}</th>
+                          <td data-etiqueta="Cierre">
+                            {new Date(fila.closedAt).toLocaleString("es-AR")}
+                          </td>
+                          <td data-etiqueta="Esperado">{pesos(fila.expectedMinor)}</td>
+                          <td data-etiqueta="Contado">{pesos(fila.countedMinor)}</td>
+                          <td data-etiqueta="Diferencia">
+                            {pesos(fila.differenceMinor)}
+                            {fila.differenceReason ? ` (${fila.differenceReason})` : ""}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
         </>

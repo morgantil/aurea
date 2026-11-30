@@ -4,6 +4,7 @@
 
 export {
   appointmentsSummary,
+  cashControl,
   dashboard,
   paymentsByMethod,
   type ReportsContext,

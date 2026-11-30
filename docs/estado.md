@@ -14,7 +14,7 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **461 de 464** en verde (verificado contra base real el 2026-11-29; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
+| Pruebas                | **463 de 466** en verde (verificado contra base real el 2026-11-29; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
 | Tablas con aislamiento | **80** verificadas por `check-rls` (verificado 2026-11-29)   |
 | Commits                | 37                                                            |
 
@@ -56,9 +56,9 @@
 | Fichas clínicas (fase 3)        | ✅ plantillas, firma inmutable, enmienda versionada y acceso auditado           |
 | Archivos (fase 3)               | ✅ tipos cerrados, enlaces firmados con vencimiento y borrado auditado          |
 | Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora                 |
-| Reportes (fase 4)               | ✅ tablero, ingresos, turnos, servicios, retención y cobros por medio           |
+| Reportes (fase 4)               | 🟡 tablero, ingresos, turnos, servicios, retención, cobros por medio y control de caja — faltan primeras consultas y rentabilidad por sesión |
 | Planes y suscripciones (fase 4) | ✅ catálogo, límites por uso, cambio prorrateado y factura inmutable            |
-| Comisiones y personal (fase 4)  | ✅ devengo automático, liquidación quincenal y pago con asiento contable — sin verificar contra base viva (ver Bloqueos) |
+| Comisiones y personal (fase 4)  | ✅ devengo automático, liquidación quincenal y pago con asiento contable — verificado contra base real          |
 
 ## En curso
 

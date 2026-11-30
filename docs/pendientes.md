@@ -955,3 +955,19 @@ de la guarda de solapamiento del commit anterior.
 endpoint), salvo en `iam`. Cualquier usuario autenticado de un negocio puede llamar cualquier ruta
 de ese negocio. Falta diseñar el permiso de cada acción sensible (anulaciones, bajas, pagos) y
 hacer que `check-authz` deje de ser un *stub*.
+
+**✅ 2026-11-29 · Revisados los 6 reportes esenciales que pide `docs/source/02-alcance-v1.md`
+(auditoría del mismo día): 2 de 6 faltaban de verdad, no 4**
+Al revisar con más cuidado, **Saldos** no faltaba: ya existe como la antigüedad de deuda de
+`#/cobros` (`/v1/collections/aging`), solo vive en otra pantalla que no es "Reportes". El hallazgo
+original fue impreciso por no revisar el módulo `finance` antes de concluir.
+
+Se construyó **Control de caja** (`GET /v1/reports/cash-control`, sección nueva en `#/reportes`):
+los cierres del período con su diferencia y el acumulado, filtrando por `closed_at`. Ver
+`docs/historias/HU-015-reportes.md`. 2 pruebas de aceptación nuevas, verificadas contra Postgres
+real (461 → 463 de 466 en verde; las 3 que faltan siguen siendo `check:boundaries` por Node).
+
+Quedan sin construir, de los 6: **Primeras consultas** y **Rentabilidad por sesión y forma de
+pago** — este último exige diseñar cómo se cruza costo (insumos consumidos + comisión del
+profesional) contra el ingreso de la sesión, no es una consulta más sobre datos que ya estén
+juntos en una tabla.
