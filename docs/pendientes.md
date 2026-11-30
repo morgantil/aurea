@@ -1020,3 +1020,8 @@ completo). Total: 539 de 542 en verde (las 3 de siempre son de `check:boundaries
 cualquier sesión válida lee cualquier cosa de su negocio), y roles predefinidos más acotados que
 "admin con todo" (recepción, profesional) para que un negocio no tenga que armarlos a mano desde
 cero.
+
+**✅ 2026-11-30 · Agenda detallada construida — último de los "huecos chicos" mencionados**
+`GET /v1/reports/agenda-detail`: un turno por fila, de cualquier estado (a diferencia de
+rentabilidad, que solo mira `attended`), filtrable por sucursal. Sección nueva en `#/reportes`. 2
+pruebas de aceptación, verificadas contra Postgres real (539 → 540 de 543 en verde).

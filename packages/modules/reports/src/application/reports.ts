@@ -416,3 +416,56 @@ export async function profitability(context: ReportsContext, period: Period) {
     };
   });
 }
+
+/**
+ * Agenda detallada del período: un turno por fila, de cualquier estado.
+ *
+ * Distinto de `appointmentsSummary` (que cuenta por estado) y de la agenda del día a día
+ * (`scheduling.agendaForDay`): esto es el reporte de un período completo, para revisar después.
+ */
+export async function agendaDetail(context: ReportsContext, period: Period, branchId?: string) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT a.id, a.starts_at, a.ends_at, a.status,
+              p.full_name AS patient_name, s.name AS service_name,
+              pr.full_name AS professional_name,
+              COALESCE(b.name, 'Sucursal eliminada') AS branch_name
+         FROM scheduling.appointment a
+         JOIN crm.patient p ON p.tenant_id = a.tenant_id AND p.id = a.patient_id
+         JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
+         JOIN scheduling.professional pr
+           ON pr.tenant_id = a.tenant_id AND pr.id = a.professional_id
+         LEFT JOIN app.branch b ON b.tenant_id = a.tenant_id AND b.id = a.branch_id
+        WHERE a.starts_at >= $1::date AND a.starts_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR a.branch_id = $3::uuid)
+        ORDER BY a.starts_at`,
+      [period.from, period.to, branchId ?? null],
+    );
+
+    const appointments = rows.map(
+      (row: {
+        id: string;
+        starts_at: string;
+        ends_at: string;
+        status: string;
+        patient_name: string;
+        service_name: string;
+        professional_name: string;
+        branch_name: string;
+      }) => ({
+        appointmentId: row.id,
+        startsAt: new Date(row.starts_at).toISOString(),
+        endsAt: new Date(row.ends_at).toISOString(),
+        status: row.status,
+        patientName: row.patient_name,
+        serviceName: row.service_name,
+        professionalName: row.professional_name,
+        branchName: row.branch_name,
+      }),
+    );
+
+    return { period, count: appointments.length, appointments };
+  });
+}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { pesos } from "../api.ts";
 import {
+  type AgendaDetallada,
+  agendaDetallada,
   type ControlDeCaja,
   cobrosPorMedio,
   controlDeCaja,
@@ -12,6 +14,7 @@ import {
   rentabilidad,
   type Tablero,
   tablero,
+  textoEstadoTurno,
 } from "../api-reportes.ts";
 import type { Sesion } from "../sesion.ts";
 
@@ -37,6 +40,7 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
   const [caja, setCaja] = useState<ControlDeCaja | null>(null);
   const [primeras, setPrimeras] = useState<PrimerasConsultas | null>(null);
   const [rentabilidadDelMes, setRentabilidadDelMes] = useState<Rentabilidad | null>(null);
+  const [agenda, setAgenda] = useState<AgendaDetallada | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
 
@@ -50,14 +54,16 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
       controlDeCaja(sesion, mes),
       primerasConsultas(sesion, mes),
       rentabilidad(sesion, mes),
+      agendaDetallada(sesion, mes),
     ])
-      .then(([resumen, pagos, cajaDelMes, primerasDelMes, rentabilidadMes]) => {
+      .then(([resumen, pagos, cajaDelMes, primerasDelMes, rentabilidadMes, agendaDelMes]) => {
         if (cancelado) return;
         setDatos(resumen);
         setMedios(pagos.methods);
         setCaja(cajaDelMes);
         setPrimeras(primerasDelMes);
         setRentabilidadDelMes(rentabilidadMes);
+        setAgenda(agendaDelMes);
       })
       .catch((fallo: unknown) => {
         if (!cancelado)
@@ -321,6 +327,50 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
                   </table>
                 </div>
               </>
+            )}
+          </section>
+
+          <section className="tarjeta" aria-labelledby="agenda-titulo">
+            <h2 id="agenda-titulo" className="titulo-seccion">
+              Agenda detallada
+            </h2>
+            {!agenda || agenda.count === 0 ? (
+              <p className="ayuda">Sin turnos en {nombreMes(mes)}.</p>
+            ) : (
+              <div className="tabla-envoltura">
+                <table>
+                  <caption>
+                    Turnos de {nombreMes(mes)} ({agenda.count})
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Fecha</th>
+                      <th scope="col">Paciente</th>
+                      <th scope="col">Tratamiento</th>
+                      <th scope="col">Profesional</th>
+                      <th scope="col">Sucursal</th>
+                      <th scope="col">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {agenda.appointments.map((turno) => (
+                      <tr key={turno.appointmentId}>
+                        <th scope="row">
+                          {new Date(turno.startsAt).toLocaleString("es-AR", {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                          })}
+                        </th>
+                        <td data-etiqueta="Paciente">{turno.patientName}</td>
+                        <td data-etiqueta="Tratamiento">{turno.serviceName}</td>
+                        <td data-etiqueta="Profesional">{turno.professionalName}</td>
+                        <td data-etiqueta="Sucursal">{turno.branchName}</td>
+                        <td data-etiqueta="Estado">{textoEstadoTurno(turno.status)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
         </>

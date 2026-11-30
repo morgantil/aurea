@@ -3,6 +3,7 @@
  */
 
 export {
+  agendaDetail,
   appointmentsSummary,
   cashControl,
   dashboard,

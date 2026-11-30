@@ -174,3 +174,40 @@ aceptación nuevas, verificadas contra Postgres real.
 
 **Con esto, los 6 reportes esenciales que pide `docs/source/02-alcance-v1.md` para la v1.0 ya
 existen.**
+
+## Ampliación (agregado 2026-11-30): agenda detallada
+
+El dashboard (`appointmentsSummary`) da conteos por estado, no un listado. "Agenda detallada" es
+el séptimo nombre del documento de alcance, separado de "Agenda y turnos" (que es la pantalla del
+día a día, HU-006): esto es el **reporte** de un período completo, para revisar o exportar más
+tarde, no la agenda operativa de hoy.
+
+### Escenario
+
+```gherkin
+Escenario: listado del período
+  Cuando pido la agenda detallada de un período
+  Entonces veo cada turno con su paciente, tratamiento, profesional, sucursal, horario y estado
+  Ordenados por fecha y hora
+
+Escenario: filtro por sucursal
+  Dado un negocio con más de una sucursal
+  Cuando filtro por una sucursal
+  Entonces solo veo los turnos de esa sucursal
+```
+
+### Supuestos
+
+- Incluye turnos de **cualquier estado** (a diferencia de rentabilidad, que solo mira
+  `attended`): la agenda detallada es un listado, no un filtro de calidad.
+- Sin `branchId`, se ven todas las sucursales del negocio.
+
+### Criterios de aceptación
+
+- El conteo coincide con la cantidad de turnos listados.
+- Filtrar por sucursal excluye los turnos de las demás.
+
+### Estado: ✅ terminado 2026-11-30
+
+`GET /v1/reports/agenda-detail`, sección «Agenda detallada» en `#/reportes`. 2 pruebas de
+aceptación nuevas, verificadas contra Postgres real.

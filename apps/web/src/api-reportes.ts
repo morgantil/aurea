@@ -85,6 +85,36 @@ export function rentabilidad(sesion: Sesion, month: string) {
   return pedir<Rentabilidad>(sesion, `/v1/reports/profitability?month=${month}`);
 }
 
+export interface AgendaDetallada {
+  period: { from: string; to: string };
+  count: number;
+  appointments: {
+    appointmentId: string;
+    startsAt: string;
+    status: string;
+    patientName: string;
+    serviceName: string;
+    professionalName: string;
+    branchName: string;
+  }[];
+}
+
+export function agendaDetallada(sesion: Sesion, month: string) {
+  return pedir<AgendaDetallada>(sesion, `/v1/reports/agenda-detail?month=${month}`);
+}
+
+export function textoEstadoTurno(status: string): string {
+  const mapa: Record<string, string> = {
+    scheduled: "Agendado",
+    confirmed: "Confirmado",
+    in_room: "En sala",
+    attended: "Atendido",
+    no_show: "No asistió",
+    cancelled: "Cancelado",
+  };
+  return mapa[status] ?? status;
+}
+
 export function mesActual(): string {
   const ahora = new Date();
   const local = new Date(ahora.getTime() - ahora.getTimezoneOffset() * 60_000);

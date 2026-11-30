@@ -14,7 +14,7 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **539 de 542** en verde (verificado contra base real el 2026-11-29; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
+| Pruebas                | **540 de 543** en verde (verificado contra base real el 2026-11-30; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
 | Tablas con aislamiento | **80** verificadas por `check-rls` (verificado 2026-11-29)   |
 | Permiso fino por acción | **69** endpoints mutantes de 16 módulos, verificado por `check-authz` y por prueba (2026-11-29) |
 | Commits                | 39                                                            |

@@ -486,4 +486,69 @@ describe("reportes", () => {
       .sessions.find((s: { appointmentId: string }) => s.appointmentId === appointmentId);
     expect(sesion).toMatchObject({ revenueMinor: "10000", costMinor: "0", profitMinor: "10000" });
   });
+
+  it("la agenda detallada lista cada turno del período, de cualquier estado", async () => {
+    const professionalId = `4e900000-8888-4888-8888-${Date.now().toString().slice(-12)}`;
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dr. Agenda') ON CONFLICT DO NOTHING`,
+        [tenantId, professionalId, BRANCH],
+      );
+    });
+
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `agenda-detalle-${Date.now()}`,
+        name: "Control",
+        durationMinutes: 15,
+        price: "80.00",
+      },
+    });
+    const serviceId = servicio.json().serviceId;
+
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId,
+        startsAt: `${hoy}T19:00:00.000Z`,
+        durationMinutes: 15,
+      },
+    });
+    const appointmentId = turno.json().appointmentId;
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/agenda-detail?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const cuerpo = response.json();
+    expect(cuerpo.count).toBe(cuerpo.appointments.length);
+    const fila = cuerpo.appointments.find(
+      (a: { appointmentId: string }) => a.appointmentId === appointmentId,
+    );
+    expect(fila).toMatchObject({
+      status: "scheduled",
+      serviceName: "Control",
+      professionalName: "Dr. Agenda",
+    });
+
+    const otraSucursal = `4e900000-9999-4999-9999-${Date.now().toString().slice(-12)}`;
+    const filtrado = await app.inject({
+      method: "GET",
+      url: `/v1/reports/agenda-detail?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(filtrado.json().count).toBe(0);
+  });
 });
