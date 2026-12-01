@@ -119,6 +119,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
         serviceId?: string;
         professionalId?: string;
         resourceId?: string;
+        resourceIds?: string[];
         startsAt?: string;
         durationMinutes?: number;
         overbookReason?: string;
@@ -155,6 +156,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
             serviceId: body.serviceId,
             professionalId: body.professionalId,
             ...(body.resourceId ? { resourceId: body.resourceId } : {}),
+            ...(body.resourceIds ? { resourceIds: body.resourceIds } : {}),
             startsAt: body.startsAt,
             durationMinutes: Number(body.durationMinutes ?? 60),
             ...(body.overbookReason ? { overbookReason: body.overbookReason } : {}),

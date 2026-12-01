@@ -40,19 +40,27 @@ export interface CreateAppointmentInput {
   serviceId: string;
   professionalId: string;
   resourceId?: string;
+  resourceIds?: string[];
   startsAt: string;
   durationMinutes: number;
   priceMinor?: bigint;
   overbookReason?: string;
 }
 
-/** Bloqueos, horario y feriado que aplican a una franja de una sucursal/profesional/recurso. */
+/** Normaliza `resourceId` (uno) y `resourceIds` (varios, AGE-04) a una sola lista sin duplicados. */
+function resolveResourceIds(input: { resourceId?: string; resourceIds?: string[] }): string[] {
+  const todos = [...(input.resourceIds ?? []), ...(input.resourceId ? [input.resourceId] : [])];
+  return [...new Set(todos)];
+}
+
+/** Bloqueos, horario y feriado que aplican a una franja de una sucursal/profesional/recursos. */
 async function conflictContext(
   tx: Tx,
   input: {
     branchId: string;
     professionalId?: string;
     resourceId?: string;
+    resourceIds?: string[];
     startsAt: string;
     endsAt: string;
   },
@@ -62,19 +70,14 @@ async function conflictContext(
   holiday: boolean;
   personalDayOff: boolean;
 }> {
+  const resourceIds = resolveResourceIds(input);
   const { rows: bloqueos } = await tx.query(
     `SELECT starts_at, ends_at FROM scheduling.block
       WHERE branch_id = $1
         AND (professional_id IS NULL OR professional_id = $2)
-        AND (resource_id IS NULL OR resource_id = $3)
+        AND (resource_id IS NULL OR resource_id = ANY($3::uuid[]))
         AND starts_at < $5 AND ends_at > $4`,
-    [
-      input.branchId,
-      input.professionalId ?? null,
-      input.resourceId ?? null,
-      input.startsAt,
-      input.endsAt,
-    ],
+    [input.branchId, input.professionalId ?? null, resourceIds, input.startsAt, input.endsAt],
   );
 
   const { rows: feriados } = await tx.query(
@@ -165,6 +168,80 @@ export async function assertAppointmentBookable(
   });
 }
 
+/**
+ * Todos los recursos deben existir y estar activos (caso borde de HU-002: uno se desactivó entre
+ * la selección y la confirmación).
+ */
+async function assertResourcesActive(tx: Tx, resourceIds: string[]): Promise<void> {
+  if (resourceIds.length === 0) return;
+  const { rows } = await tx.query(
+    "SELECT id FROM scheduling.resource WHERE id = ANY($1::uuid[]) AND active",
+    [resourceIds],
+  );
+  const activos = new Set(rows.map((row: { id: string }) => row.id));
+  const faltantes = resourceIds.filter((id) => !activos.has(id));
+  if (faltantes.length > 0) {
+    throw new DomainError("PRECONDITION_FAILED", "hay un recurso inexistente o desactivado", {
+      resourceIds: faltantes,
+    });
+  }
+}
+
+/**
+ * Reserva atómica de varios recursos (AGE-04, HU-002): antes de escribir nada, busca si alguno ya
+ * está ocupado en ese horario y, si lo está, lo nombra en el error — a diferencia del 409 genérico
+ * de una violación de la restricción de la base, que no sabe decir cuál de los recursos chocó.
+ *
+ * Sigue existiendo una corrida posible entre esta lectura y el `INSERT` (dos personas reservando
+ * el mismo recurso al mismo instante): para ese caso, la restricción de exclusión de
+ * `appointment_resource` es quien de verdad lo impide; esta función solo mejora el mensaje del
+ * caso común, sin reemplazar esa garantía.
+ */
+async function assertResourcesAvailable(
+  tx: Tx,
+  input: { resourceIds: string[]; startsAt: string; endsAt: string },
+): Promise<void> {
+  if (input.resourceIds.length === 0) return;
+  const { rows } = await tx.query(
+    `SELECT ar.resource_id, r.name AS resource_name
+       FROM scheduling.appointment_resource ar
+       JOIN scheduling.resource r ON r.tenant_id = ar.tenant_id AND r.id = ar.resource_id
+      WHERE ar.resource_id = ANY($1::uuid[])
+        AND ar.status <> 'cancelled'
+        AND ar.starts_at < $3 AND ar.ends_at > $2
+      LIMIT 1`,
+    [input.resourceIds, input.startsAt, input.endsAt],
+  );
+  const conflicto = rows[0] as { resource_id: string; resource_name: string } | undefined;
+  if (conflicto) {
+    throw new DomainError(
+      "CONFLICT",
+      `el recurso "${conflicto.resource_name}" ya está ocupado en ese horario`,
+      { resourceId: conflicto.resource_id, startsAt: input.startsAt, endsAt: input.endsAt },
+    );
+  }
+}
+
+async function insertAppointmentResources(
+  tx: Tx,
+  input: {
+    tenantId: string;
+    appointmentId: string;
+    resourceIds: string[];
+    startsAt: string;
+    endsAt: string;
+  },
+): Promise<void> {
+  for (const resourceId of input.resourceIds) {
+    await tx.query(
+      `INSERT INTO scheduling.appointment_resource
+         (tenant_id, appointment_id, resource_id, starts_at, ends_at, status)
+       VALUES ($1,$2,$3,$4,$5,'scheduled')`,
+      [input.tenantId, input.appointmentId, resourceId, input.startsAt, input.endsAt],
+    );
+  }
+}
+
 export async function createAppointment(
   context: SchedulingContext,
   input: CreateAppointmentInput,
@@ -172,6 +249,7 @@ export async function createAppointment(
 ): Promise<{ appointmentId: string; endsAt: string }> {
   assertAppointmentInput({ startsAt: input.startsAt, durationMinutes: input.durationMinutes });
   const fin = endsAt(input.startsAt, input.durationMinutes);
+  const resourceIds = resolveResourceIds(input);
 
   try {
     return await withTenantTx(context, async (tx) => {
@@ -188,10 +266,12 @@ export async function createAppointment(
         });
       }
 
+      await assertResourcesActive(tx, resourceIds);
+
       const conflictos = await conflictContext(tx, {
         branchId: input.branchId,
         professionalId: input.professionalId,
-        ...(input.resourceId ? { resourceId: input.resourceId } : {}),
+        resourceIds,
         startsAt: input.startsAt,
         endsAt: fin,
       });
@@ -199,6 +279,9 @@ export async function createAppointment(
         allowOverbook: options?.allowOverbook ?? false,
         ...(input.overbookReason ? { overbookReason: input.overbookReason } : {}),
       });
+      // el sobrecupo de horario/bloqueo no dispensa de la atomicidad: un recurso ocupado por otro
+      // turno siempre se rechaza, tenga o no permiso de sobrecupo quien pregunta
+      await assertResourcesAvailable(tx, { resourceIds, startsAt: input.startsAt, endsAt: fin });
 
       // servicios habilitados por profesional (HU-030): sin ninguna fila declarada, cualquier
       // servicio se puede agendar — la ausencia de configuración nunca es una restricción sorpresa
@@ -232,7 +315,7 @@ export async function createAppointment(
           input.patientId,
           input.serviceId,
           input.professionalId,
-          input.resourceId ?? null,
+          resourceIds[0] ?? null,
           input.startsAt,
           fin,
           input.priceMinor ?? 0n,
@@ -240,6 +323,17 @@ export async function createAppointment(
           context.userId ?? null,
         ],
       );
+
+      // atómico porque vive en la misma transacción que el INSERT de arriba: si la restricción de
+      // exclusión de `appointment_resource` rechaza cualquiera de los recursos, todo el `INSERT`
+      // del turno se deshace también — nunca queda un turno creado con solo algunos recursos
+      await insertAppointmentResources(tx, {
+        tenantId: context.tenantId,
+        appointmentId,
+        resourceIds,
+        startsAt: input.startsAt,
+        endsAt: fin,
+      });
 
       await tx.query(
         `INSERT INTO scheduling.appointment_status_history
@@ -447,10 +541,22 @@ export async function rescheduleAppointment(
       const original = rows[0];
       if (!original) throw new DomainError("NOT_FOUND", "el turno no existe", { appointmentId });
 
+      // los recursos del turno original son los que figuran en `appointment_resource`, no solo
+      // el primero que quedó en `appointment.resource_id` (AGE-04): reprogramar debe arrastrarlos
+      // a todos, igual que agendar uno nuevo los reserva a todos
+      const { rows: recursosOriginales } = await tx.query(
+        "SELECT resource_id FROM scheduling.appointment_resource WHERE appointment_id = $1",
+        [appointmentId],
+      );
+      const resourceIds = resolveResourceIds({
+        resourceId: original.resource_id ?? undefined,
+        resourceIds: recursosOriginales.map((row: { resource_id: string }) => row.resource_id),
+      });
+
       const conflictos = await conflictContext(tx, {
         branchId: original.branch_id,
         professionalId: original.professional_id,
-        ...(original.resource_id ? { resourceId: original.resource_id } : {}),
+        resourceIds,
         startsAt: input.startsAt,
         endsAt: fin,
       });
@@ -458,6 +564,7 @@ export async function rescheduleAppointment(
         allowOverbook: options?.allowOverbook ?? false,
         ...(input.overbookReason ? { overbookReason: input.overbookReason } : {}),
       });
+      await assertResourcesAvailable(tx, { resourceIds, startsAt: input.startsAt, endsAt: fin });
 
       await tx.query(
         "UPDATE scheduling.appointment SET status = 'rescheduled', updated_at = now(), version = version + 1 WHERE id = $1",
@@ -477,13 +584,21 @@ export async function rescheduleAppointment(
           original.patient_id,
           original.service_id,
           original.professional_id,
-          original.resource_id,
+          resourceIds[0] ?? null,
           input.startsAt,
           fin,
           original.price_minor,
           context.userId ?? null,
         ],
       );
+
+      await insertAppointmentResources(tx, {
+        tenantId: context.tenantId,
+        appointmentId: nuevoId,
+        resourceIds,
+        startsAt: input.startsAt,
+        endsAt: fin,
+      });
 
       await publishEvent(
         tx,

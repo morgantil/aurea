@@ -1330,3 +1330,35 @@ noche. Corregido comparando con la zona horaria de la sucursal (`app.branch.time
 
 → Deuda de documentación `DOC` pendiente: todavía falta versionado de archivo (ver
 `cobertura-requisitos.md`).
+
+**✅ 2026-12-01 · AGE-04/HU-002 — reserva atómica de varios recursos**
+Un turno podía ocupar un solo `resource_id`. Se agregó `scheduling.appointment_resource` (una fila
+por recurso ocupado, con su propia restricción de exclusión `EXCLUDE USING gist`) y
+`createAppointment`/`rescheduleAppointment` ahora reciben `resourceIds?: string[]` (además del
+`resourceId` singular existente, que sigue andando igual). La atomicidad es la de la transacción:
+si cualquier recurso choca, se deshace el turno entero, nunca queda reservado "a medias". Antes de
+escribir nada, una consulta nombra el recurso ocupado en el mensaje de error (en vez del 409
+genérico que da la restricción de la base sola). Un trigger mantiene sincronizados horario y
+estado de `appointment_resource` con el turno (cancelar, por ejemplo, libera todos sus recursos
+sin que cada caso de uso tenga que acordarse de hacerlo).
+
+**Supuesto tomado sin esperar confirmación (regla 2 de AGENTS.md):** el criterio CA-02 de HU-002
+pide, además de nombrar el recurso en conflicto, "sugerir dos horarios alternativos". Eso es un
+algoritmo distinto (buscar el próximo hueco libre simultáneo en N recursos a la vez) y no se
+implementó — bloquear toda la historia por esa única cláusula, cuando el resto es verificable y
+útil ahora, no compensaba la demora de preguntar y esperar. Queda como mejora aparte.
+
+**Lo que no se tocó:** la interfaz web no tiene (y nunca tuvo) selector de recursos al crear un
+turno — ni siquiera uno solo. La API ya soporta varios; falta la pantalla.
+
+5 pruebas de aceptación nuevas en `apps/api/src/scheduling.test.ts` (describe "reserva con varios
+recursos"), incluida una que escribe directo en `appointment_resource` sin pasar por
+`createAppointment`, para probar que la garantía es de la base y no solo de la aplicación.
+
+**Hallazgo al verificar, sin relación con esta historia:** `apps/api/src/reports.test.ts` tiene
+cuatro pruebas que agendan un turno a una hora fija del día de hoy (`${hoy}T16:00`, `T17:00`,
+`T19:00`, `T21:00`, todas en UTC) para después cobrarlo/atenderlo. Si la corrida de pruebas pasa
+de esa hora en UTC, `assertAppointmentInput` las rechaza por "no se puede agendar en el pasado" (la
+tolerancia es de una hora) y las tres primeras fallan — no es un bug de esta historia ni de
+ninguna reciente, es que la fecha de prueba nunca contempló correr después de esas horas. No se
+corrigió acá por no ser parte de AGE-04; queda anotado para quien lo tome.

@@ -1,6 +1,6 @@
 # Cobertura de requisitos: qué está construido y qué no
 
-**Actualizado**: 2026-11-30 · **Fuente**: `docs/source/AUREA-Analisis-Funcional-v1.0.md`
+**Actualizado**: 2026-12-01 · **Fuente**: `docs/source/AUREA-Analisis-Funcional-v1.0.md`
 
 > **Corrección (2026-11-30)**: la fila `CMS` de esta tabla decía por error "CMS — contenido" y la
 > marcaba como 🔴 no existe. En el análisis funcional real, `CMS` = **Comisiones y honorarios**, no
@@ -32,7 +32,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | AUD — auditoría            | 8    | ✅     | auditoría por entidad y usuario, sesiones de soporte                                                                              |
 | CLI — clientes             | 17   | ✅     | alta, búsqueda, duplicados, consentimientos, etiquetas, estado                                                                    |
 | CAT — catálogo y precios   | 10   | ✅     | servicios, duración, precios con vigencia                                                                                         |
-| AGE — agenda               | 20   | 🟡     | agenda, alta, solapamiento, profesionales, estados, horario/bloqueos/feriados/sobrecupo (`HU-027`), reserva online que respeta esas mismas reglas (`AGE-17`), reporte de inasistencias filtrable (`AGE-16`). **Falta**: sala de espera, check-in, pantalla de llamado, reserva atómica de varios recursos, series/recurrencias, lista de espera |
+| AGE — agenda               | 20   | 🟡     | agenda, alta, solapamiento, profesionales, estados, horario/bloqueos/feriados/sobrecupo (`HU-027`), reserva online que respeta esas mismas reglas (`AGE-17`), reporte de inasistencias filtrable (`AGE-16`), reserva atómica de varios recursos (`AGE-04`/`HU-002`, 2026-12-01 — API y base; la pantalla de alta de turno todavía no tiene selector de recursos). **Falta**: sala de espera, check-in, pantalla de llamado, series/recurrencias, lista de espera |
 | VTA — ventas               | 15   | ✅     | presupuesto, líneas, descuento, conversión, recibo                                                                                |
 | PLN — planes y consumo     | 10   | 🟡     | plan, topes, consumo. **Falta**: bloquear el alta al exceder (hoy solo avisa)                                                     |
 | FIN — finanzas y caja      | 20   | ✅     | cuenta corriente, cobros, antigüedad, caja con arqueo                                                                             |

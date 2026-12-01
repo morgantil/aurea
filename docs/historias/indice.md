@@ -7,7 +7,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | ID     | Título                                  | Módulo | Prioridad   | Estado   |
 | ------ | --------------------------------------- | ------ | ----------- | -------- |
 | HU-001 | Alta rápida de paciente                 | CLI    | Must        | borrador |
-| HU-002 | Turno con varios recursos               | AGE    | Must        | borrador |
+| HU-002 | Turno con varios recursos               | AGE    | Must        | lista    |
 | HU-003 | Presupuesto con descuento y conversión  | VTA    | Must        | borrador |
 | HU-004 | Cierre de caja con arqueo               | FIN    | Must        | borrador |
 | HU-005 | Consola de AUREA (superadmin), 6 partes | PLT    | Must        | borrador |

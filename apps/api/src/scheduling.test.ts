@@ -13,6 +13,8 @@ let headers: Record<string, string>;
 const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
 const PROFESSIONAL = "a9e9da00-3333-4333-8333-a9e9da00a9e9";
 const RESOURCE = "a9e9da00-4444-4444-8444-a9e9da00a9e9";
+const RESOURCE_B = "a9e9da00-6666-4666-8666-a9e9da00a9e9";
+const RESOURCE_C = "a9e9da00-dddd-4ddd-8ddd-a9e9da00a9e9";
 
 let patientId = "";
 let serviceId = "";
@@ -52,6 +54,16 @@ beforeAll(async () => {
       `INSERT INTO scheduling.resource (tenant_id, id, branch_id, name)
        VALUES ($1, $2, $3, 'Gabinete 1')`,
       [tenantId, RESOURCE, BRANCH],
+    );
+    await tx.query(
+      `INSERT INTO scheduling.resource (tenant_id, id, branch_id, name, kind)
+       VALUES ($1, $2, $3, 'Equipo HIFU', 'equipment')`,
+      [tenantId, RESOURCE_B, BRANCH],
+    );
+    await tx.query(
+      `INSERT INTO scheduling.resource (tenant_id, id, branch_id, name, kind)
+       VALUES ($1, $2, $3, 'Consultorio 2', 'room')`,
+      [tenantId, RESOURCE_C, BRANCH],
     );
   });
 });
@@ -713,5 +725,164 @@ describe("horario propio del profesional, con excepciones por fecha (HU-032)", (
       headers,
     });
     expect(response.json().slots).toEqual([]);
+  });
+});
+
+describe("reserva con varios recursos (AGE-04, HU-002)", () => {
+  const dia = new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10);
+  const horaMultirecurso = `${dia}T09:00:00.000Z`;
+  let turnoMultirecurso = "";
+
+  it("CA-01: reserva el profesional y los dos recursos en una sola operación", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        resourceIds: [RESOURCE, RESOURCE_B],
+        startsAt: horaMultirecurso,
+        durationMinutes: 60,
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    turnoMultirecurso = response.json().appointmentId;
+
+    const { withTenantTx } = await import("@aurea/db");
+    const ocupados = await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query(
+        "SELECT resource_id FROM scheduling.appointment_resource WHERE appointment_id = $1 ORDER BY resource_id",
+        [turnoMultirecurso],
+      ),
+    );
+    expect(ocupados.rows.map((row: { resource_id: string }) => row.resource_id).sort()).toEqual(
+      [RESOURCE, RESOURCE_B].sort(),
+    );
+  });
+
+  it("CA-03/CA-01: si uno de los recursos ya está ocupado, no se reserva ninguno de los dos", async () => {
+    // RESOURCE ya está ocupado por el turno anterior; RESOURCE_C está completamente libre — si la
+    // reserva fuera "a medias" en vez de atómica, este intento dejaría a RESOURCE_C ocupado igual
+    const otroProfesional = "a9e9da00-bbbb-4bbb-8bbb-a9e9da00a9e9";
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dr. Multirrecurso') ON CONFLICT DO NOTHING`,
+        [tenantId, otroProfesional, BRANCH],
+      ),
+    );
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: otroProfesional,
+        resourceIds: [RESOURCE, RESOURCE_C],
+        startsAt: horaMultirecurso,
+        durationMinutes: 60,
+      },
+    });
+    expect(response.statusCode).toBe(409);
+    // CA-02 (parcial): el error nombra el recurso en conflicto, no un 409 genérico
+    expect(response.json().detail).toContain("Gabinete 1");
+
+    // atomicidad: RESOURCE_C sigue libre después del rechazo — nunca quedó reservado "a medias"
+    const elQueSeguiaLibre = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: otroProfesional,
+        resourceIds: [RESOURCE_C],
+        startsAt: horaMultirecurso,
+        durationMinutes: 60,
+      },
+    });
+    expect(elQueSeguiaLibre.statusCode, JSON.stringify(elQueSeguiaLibre.json())).toBe(201);
+  });
+
+  it("cancelar el turno libera los dos recursos (caso borde)", async () => {
+    const cancelado = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${turnoMultirecurso}/status`,
+      headers,
+      payload: { status: "cancelled", reason: "prueba AGE-04" },
+    });
+    expect(cancelado.statusCode).toBe(200);
+
+    const nuevo = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        resourceIds: [RESOURCE],
+        startsAt: horaMultirecurso,
+        durationMinutes: 60,
+      },
+    });
+    expect(nuevo.statusCode, JSON.stringify(nuevo.json())).toBe(201);
+  });
+
+  it("la base rechaza la superposición de un recurso aunque se la escriba directo, sin pasar por la aplicación (CA-03)", async () => {
+    // prueba de la garantía de la base: ni saltándose `createAppointment` se puede superponer
+    const { withTenantTx } = await import("@aurea/db");
+    const { uuidv7 } = await import("@aurea/kernel");
+    const horaDirecta = `${dia}T18:00:00.000Z`;
+    const finDirecto = `${dia}T19:00:00.000Z`;
+    const recursoDirecto = "a9e9da00-cccc-4ccc-8ccc-a9e9da00a9e9";
+
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.resource (tenant_id, id, branch_id, name)
+         VALUES ($1, $2, $3, 'Directo') ON CONFLICT DO NOTHING`,
+        [tenantId, recursoDirecto, BRANCH],
+      );
+      const idA = uuidv7();
+      await tx.query(
+        `INSERT INTO scheduling.appointment
+           (tenant_id, id, branch_id, patient_id, service_id, professional_id, starts_at, ends_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [tenantId, idA, BRANCH, patientId, serviceId, PROFESSIONAL, horaDirecta, finDirecto],
+      );
+      await tx.query(
+        `INSERT INTO scheduling.appointment_resource
+           (tenant_id, appointment_id, resource_id, starts_at, ends_at, status)
+         VALUES ($1,$2,$3,$4,$5,'scheduled')`,
+        [tenantId, idA, recursoDirecto, horaDirecta, finDirecto],
+      );
+    });
+
+    await expect(
+      withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+        const idB = uuidv7();
+        await tx.query(
+          `INSERT INTO scheduling.appointment
+             (tenant_id, id, branch_id, patient_id, service_id, professional_id, starts_at, ends_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [tenantId, idB, BRANCH, patientId, serviceId, PROFESSIONAL, horaDirecta, finDirecto],
+        );
+        await tx.query(
+          `INSERT INTO scheduling.appointment_resource
+             (tenant_id, appointment_id, resource_id, starts_at, ends_at, status)
+           VALUES ($1,$2,$3,$4,$5,'scheduled')`,
+          [tenantId, idB, recursoDirecto, horaDirecta, finDirecto],
+        );
+      }),
+    ).rejects.toMatchObject({ code: "23P01" });
   });
 });

@@ -6,7 +6,7 @@
 | ---------- | ------------------------------------------ |
 | ID         | `HU-002`                                   |
 | Título     | Turno que reserva varios recursos a la vez |
-| Estado     | `borrador`                                 |
+| Estado     | `lista`                                    |
 | Prioridad  | Must                                       |
 | Dueño      | —                                          |
 | Rama       | `hu/002-turno-multirecurso`                |
@@ -114,11 +114,31 @@ reducido. Semana con un turno ya reservado en el equipo principal.
 - La garantía de no superposición vive en la **base** (restricción de exclusión), no solo en la
   aplicación. Es la única forma de que dos peticiones simultáneas no la violen.
 - Los recursos opcionales no participan de la atomicidad: si faltan, el turno se crea con aviso.
+- **Implementado 2026-12-01.** `scheduling.appointment_resource` es la tabla nueva: una fila por
+  recurso ocupado, con su propia restricción de exclusión (`EXCLUDE USING gist`). El turno sigue
+  guardando un `resource_id` único (el primero de la lista) para no romper las pantallas que ya lo
+  leen; la lista completa vive en la tabla nueva.
+- **Supuesto no confirmado (regla 2 de AGENTS.md):** CA-02 pide que, ante un conflicto, se
+  "sugieran dos horarios alternativos". Se implementó la mitad verificable de la historia — el
+  rechazo nombra el recurso ocupado — pero la sugerencia de horarios alternativos es un algoritmo
+  distinto (buscar un hueco libre simultáneo en N recursos) y queda **fuera de esta entrega**,
+  anotado en `docs/pendientes.md`. Se siguió sin esperar confirmación porque bloquear toda la
+  historia por esa única cláusula, cuando el resto es verificable y de valor inmediato, no
+  compensaba la demora.
+- Reprogramar (`rescheduleAppointment`) arrastra todos los recursos del turno original, leídos de
+  `appointment_resource` (no solo el primero).
 
 ## Definición de terminado
 
-- [ ] CA-01 a CA-06 automatizados, incluida la prueba de concurrencia
-- [ ] Restricción de exclusión en la base, verificada por una prueba que la viola a propósito
-- [ ] Eventos `AppointmentScheduled` y `AppointmentCancelled` documentados
-- [ ] `estado.md` y `pendientes.md` actualizados
-- [ ] QA manual registrado
+- [x] CA-01, CA-03, CA-04, CA-05 y CA-06 automatizados (`apps/api/src/scheduling.test.ts`,
+      describe "reserva con varios recursos")
+- [~] CA-02: el conflicto nombra el recurso ocupado; la sugerencia de dos horarios alternativos
+      queda pendiente (ver nota arriba y `pendientes.md`)
+- [x] Restricción de exclusión en la base, verificada por una prueba que la escribe directo y sin
+      pasar por la aplicación
+- [ ] Eventos `AppointmentScheduled` y `AppointmentCancelled` documentados — ya existían como
+      `scheduling.appointment.created`/`.cancelled` antes de esta historia; no se agregó ninguno
+      nuevo específico para multirrecurso
+- [x] `estado.md` y `pendientes.md` actualizados
+- [ ] QA manual registrado — pendiente de una pasada manual en el navegador; la pantalla de agenda
+      todavía no tiene selector de varios recursos en la interfaz (API lista, UI no)

@@ -3,7 +3,7 @@
 > Único tablero. Se actualiza en cada commit que avance trabajo.
 > Si algo no está acá, no está pasando.
 
-**Última actualización**: 2026-11-30
+**Última actualización**: 2026-12-01
 
 ## Dónde estamos
 
@@ -14,8 +14,8 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **645 de 648** en verde (verificado contra base real el 2026-11-30; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
-| Tablas con aislamiento | **88** verificadas por `check-rls` (verificado 2026-11-30)   |
+| Pruebas                | **649 de 652** en verde (verificado contra base real el 2026-12-01; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
+| Tablas con aislamiento | **89** verificadas por `check-rls` (verificado 2026-12-01)   |
 | Permiso fino           | **79** endpoints de escritura + **37** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-11-30) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
 | Commits                | 41                                                            |
@@ -51,7 +51,7 @@
 | ------------------------------- | ------------------------------------------------------------------------------- |
 | Clientes (fase 1)               | ✅ alta con duplicados, búsqueda con trigramas, etiquetas y consentimiento      |
 | Catálogo y precios (fase 1)     | ✅ servicios, precios con vigencia por sucursal y paquetes                      |
-| Agenda (fase 1)                 | ✅ turnos sin superposición (restricción de exclusión), agenda y disponibilidad que respeta horario de atención, bloqueos y feriados, con sobrecupo por permiso (`HU-027`) |
+| Agenda (fase 1)                 | ✅ turnos sin superposición (restricción de exclusión), agenda y disponibilidad que respeta horario de atención, bloqueos y feriados, con sobrecupo por permiso (`HU-027`), reserva atómica de varios recursos a la vez (`AGE-04`/`HU-002`) |
 | Ventas (fase 2)                 | ✅ presupuesto, descuento con motivo y conversión con prorrateo exacto          |
 | Finanzas (fase 2)               | ✅ libro inmutable de partida doble, cuenta corriente y caja con arqueo         |
 | Cobros (fase 2)                 | ✅ imputación FIFO, recibos numerados y antigüedad de deuda                     |
