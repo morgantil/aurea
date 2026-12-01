@@ -553,4 +553,37 @@ describe("reportes", () => {
     });
     expect(filtrado.json().count).toBe(0);
   });
+
+  it("exporta un reporte tabular a CSV y deja el registro de acceso (REP-03)", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/payments?from=${hoy}&to=${hoy}&format=csv`,
+      headers,
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.headers["content-type"]).toContain("text/csv");
+    expect(response.body).toContain("method");
+    expect(response.body.split("\n").length).toBeGreaterThan(1);
+
+    const { withTenantTx } = await import("@aurea/db");
+    const registro = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query(
+        `SELECT action FROM audit.log
+          WHERE action = 'reports.export' ORDER BY created_at DESC LIMIT 1`,
+      );
+      return rows[0];
+    });
+    expect(registro).toMatchObject({ action: "reports.export" });
+  });
+
+  it("exportar un período sin datos da un archivo vacío, no un error", async () => {
+    const sinDatos = `2020-01-01`;
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/top-services?from=${sinDatos}&to=${sinDatos}&format=csv`,
+      headers,
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.body).toBe("");
+  });
 });

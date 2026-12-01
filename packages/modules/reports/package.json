@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "@aurea/db": "workspace:*",
-    "@aurea/kernel": "workspace:*"
+    "@aurea/kernel": "workspace:*",
+    "@aurea/module-audit": "workspace:*",
+    "@aurea/module-iam": "workspace:*"
   }
 }

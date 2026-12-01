@@ -38,13 +38,13 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | FIN — finanzas y caja      | 20   | ✅     | cuenta corriente, cobros, antigüedad, caja con arqueo                                                                             |
 | COB — cobros y fiscal      | 10   | 🔴     | cobros sí; **factura fiscal no** (adaptador simulado)                                                                             |
 | REG — registros clínicos   | 12   | ✅     | plantillas, borrador, firma, enmienda con versión                                                                                 |
-| DOC — documentos           | 8    | 🟡     | alta, listado, descarga, borrado con motivo. **Falta**: versionado de archivo                                                     |
+| DOC — documentos           | 8    | 🟡     | alta, listado, descarga, borrado con motivo, **registro de acceso** (2026-11-30, `HU-029`). **Falta**: versionado de archivo      |
 | COM — comunicación         | 10   | 🟡     | plantillas, envío, supresiones. **Falta**: adaptador real de correo/WhatsApp                                                      |
 | RET — retención            | 9    | 🟡     | plazos, vencimientos, bitácora. **Falta**: ejecución programada                                                                   |
 | CMS — comisiones/honorarios | 7    | ✅     | reglas, derivador, cálculo por sesión, reversa, liquidación, honorario por categoría, reporte (`HU-013`, `HU-026`)                |
 | INV — inventario           | 8    | ✅     | stock, movimientos, ajuste, receta por tratamiento                                                                                |
 | RRH — personal             | 8    | 🟡     | comisiones y liquidación. **Falta**: legajo, horarios del personal                                                                |
-| REP — reportes             | 12   | 🟡     | tablero, serie, medios de pago, control de caja, primeras consultas, rentabilidad por sesión. **Falta**: exportación              |
+| REP — reportes             | 12   | ✅     | tablero, serie, medios de pago, control de caja, primeras consultas, rentabilidad por sesión, permiso (`reports.read`), exportación a CSV (`REP-03`)             |
 | CPL — copiloto             | 8    | 🟡     | seis consultas determinísticas. **Falta**: modelo real, más intenciones                                                           |
 | POR — portal del paciente  | 8    | 🟡     | reserva, cancelación, reprogramación, saldo. **Falta**: pago online (depende del módulo `payments`, hoy vacío)                    |
 | INT — integraciones        | 7    | 🔴     | puertos definidos, **adaptadores simulados**; webhooks sin consumidores                                                           |

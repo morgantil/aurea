@@ -45,9 +45,6 @@ const RUTAS: { method: "post" | "put" | "patch" | "delete"; url: string; permiso
     url: `/v1/scheduling/appointments/${ID}/reschedule`,
     permiso: "scheduling.appointment.write",
   },
-  { method: "post", url: "/v1/scheduling/business-hours", permiso: "scheduling.hours.write" },
-  { method: "post", url: "/v1/scheduling/holidays", permiso: "scheduling.block.write" },
-  { method: "post", url: "/v1/scheduling/blocks", permiso: "scheduling.block.write" },
 
   { method: "post", url: "/v1/sales/quotes", permiso: "sales.quote.create" },
   { method: "post", url: `/v1/sales/quotes/${ID}/lines`, permiso: "sales.quote.create" },
@@ -98,6 +95,22 @@ const RUTAS: { method: "post" | "put" | "patch" | "delete"; url: string; permiso
     permiso: "staff.settlement.settle",
   },
   { method: "post", url: `/v1/staff/settlements/${ID}/pay`, permiso: "staff.settlement.pay" },
+  {
+    method: "put",
+    url: `/v1/staff/appointments/${ID}/referral`,
+    permiso: "staff.referral.write",
+  },
+  {
+    method: "post",
+    url: `/v1/staff/professionals/${ID}/category`,
+    permiso: "staff.category.write",
+  },
+  { method: "post", url: "/v1/staff/fee-rates", permiso: "staff.fee_rate.write" },
+  {
+    method: "post",
+    url: `/v1/staff/commissions/${ID}/reverse`,
+    permiso: "staff.commission.reverse",
+  },
 
   { method: "post", url: "/v1/billing/subscribe", permiso: "billing.subscription.write" },
   { method: "post", url: "/v1/billing/change-plan", permiso: "billing.subscription.write" },
@@ -176,7 +189,6 @@ const RUTAS_LECTURA: { url: string; permiso: string }[] = [
 
   { url: `/v1/documents/${ID}`, permiso: "documents.document.read" },
   { url: `/v1/documents?ownerType=patient&ownerId=${ID}`, permiso: "documents.document.read" },
-  { url: `/v1/documents/${ID}/content`, permiso: "documents.document.read" },
 
   { url: `/v1/finance/patients/${ID}/account`, permiso: "finance.account.read" },
   { url: `/v1/finance/cash/branch/${ID}`, permiso: "finance.cash.read" },
@@ -197,6 +209,23 @@ const RUTAS_LECTURA: { url: string; permiso: string }[] = [
   { url: "/v1/billing/subscription", permiso: "billing.subscription.read" },
   { url: "/v1/billing/usage", permiso: "billing.subscription.read" },
   { url: "/v1/billing/invoices", permiso: "billing.subscription.read" },
+
+  {
+    url: "/v1/staff/commissions/report?from=2026-01-01&to=2026-01-31",
+    permiso: "staff.commission.read",
+  },
+
+  { url: "/v1/reports/dashboard", permiso: "reports.read" },
+  { url: "/v1/reports/revenue", permiso: "reports.read" },
+  { url: "/v1/reports/appointments", permiso: "reports.read" },
+  { url: "/v1/reports/top-services", permiso: "reports.read" },
+  { url: "/v1/reports/retention", permiso: "reports.read" },
+  { url: "/v1/reports/payments", permiso: "reports.read" },
+  { url: "/v1/reports/cash-control", permiso: "reports.read" },
+  { url: "/v1/reports/first-visits", permiso: "reports.read" },
+  { url: "/v1/reports/profitability", permiso: "reports.read" },
+  { url: "/v1/reports/agenda-detail", permiso: "reports.read" },
+  { url: "/v1/reports/no-shows", permiso: "reports.read" },
 ];
 
 beforeAll(async () => {

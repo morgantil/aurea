@@ -1144,3 +1144,34 @@ después de las 15:00 UTC, porque agendaba un turno de prueba a una hora fija (`
 prueba la que asumía que siempre se la iba a correr antes de esa hora. Se cambió a `new
 Date().toISOString()` (ahora mismo), que nunca está en el pasado.
 
+**✅ 2026-11-30 · HU-027 — horarios de atención, bloqueos, feriados y sobrecupo (AGE-06, AGE-18,
+AGE-19)**
+Sin horario configurado la sucursal estaba abierta siempre: ni un horario de atención por
+sucursal, ni bloqueos (por profesional, recurso o sucursal), ni feriados, existían como concepto.
+`scheduling.business_hours` (por sucursal y día de semana), `scheduling.holiday` y
+`scheduling.block` (flexible: con `professional_id` bloquea solo a esa persona, con `resource_id`
+solo ese recurso, sin ninguno de los dos bloquea toda la sucursal). `createAppointment` y
+`availability` ahora rechazan un turno fuera de horario, sobre un feriado o sobre un bloqueo —
+salvo que quien agenda tenga el permiso nuevo `scheduling.overbook` (`sensitive: true`) y declare
+un motivo, igual que ya exige `billing.assertCanAdd` para otros límites.
+
+Dos permisos más: `scheduling.hours.write` (configurar el horario) y `scheduling.block.write`
+(crear bloqueos y feriados) — antes cualquier usuario con `scheduling.professional.write` podía
+tocar esto sin que existiera un permiso propio.
+
+**✅ 2026-11-30 · REP-01/REP-03 y DOC-07 — permiso en reportes, exportación a CSV y registro de
+acceso**
+Los nueve reportes (`dashboard`, `revenue`, `appointments`, `top-services`, `retention`,
+`payments`, `cash-control`, `first-visits`, `profitability`, `agenda-detail`) no pedían ningún
+permiso: cualquier usuario autenticado, sin importar su rol, podía leer ingresos y agenda completa
+del negocio. Se agregó `reports.read` a los nueve, más al reporte de comisiones de `staff`
+(`staff.commission.read`, que tampoco lo pedía).
+
+`REP-03` (exportar a CSV): `toCsv()` en `packages/modules/reports/src/domain/export.ts`, sin
+dependencias externas — la cabecera sale de las claves de la primera fila. `?format=csv` en
+cualquiera de los reportes devuelve el archivo con `content-disposition: attachment` en vez del
+JSON de siempre, y deja un registro en `audit.log` (`reports.export`, primer uso real de
+`recordAccess` en todo el código: existía desde `HU-017` pero nada lo llamaba todavía).
+
+`check-authz` gana "staff"/"reports" en `GETS_SENSIBLES`. `reports` pasa a depender de `iam`
+(para `requirePermission`) y de `audit` (para `recordAccess`).

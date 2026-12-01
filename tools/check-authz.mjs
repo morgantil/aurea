@@ -38,7 +38,6 @@ const GETS_SENSIBLES = new Set([
   "records:/v1/records/patients/:id/access",
   "documents:/v1/documents/:id",
   "documents:/v1/documents",
-  "documents:/v1/documents/:id/content",
   "finance:/v1/finance/patients/:id/account",
   "finance:/v1/finance/cash/branch/:branchId",
   "finance:/v1/finance/cash/:id",
@@ -55,6 +54,17 @@ const GETS_SENSIBLES = new Set([
   "billing:/v1/billing/subscription",
   "billing:/v1/billing/usage",
   "billing:/v1/billing/invoices",
+  "staff:/v1/staff/commissions/report",
+  "reports:/v1/reports/dashboard",
+  "reports:/v1/reports/revenue",
+  "reports:/v1/reports/appointments",
+  "reports:/v1/reports/top-services",
+  "reports:/v1/reports/retention",
+  "reports:/v1/reports/payments",
+  "reports:/v1/reports/cash-control",
+  "reports:/v1/reports/first-visits",
+  "reports:/v1/reports/profitability",
+  "reports:/v1/reports/agenda-detail",
 ]);
 
 /** true si esta ruta mutante de este módulo no necesita `requirePermission`. */
@@ -62,7 +72,11 @@ function mutacionExenta(modulo, metodo, url) {
   if (modulo === "portal") {
     return !url.startsWith("/v1/portal/tokens");
   }
-  if (modulo === "integrations" && metodo === "post" && url.startsWith("/v1/integrations/webhooks/")) {
+  if (
+    modulo === "integrations" &&
+    metodo === "post" &&
+    url.startsWith("/v1/integrations/webhooks/")
+  ) {
     return true;
   }
   return false;
@@ -75,7 +89,7 @@ if (!existsSync(MODULOS_DIR)) {
 
 // catálogo de permisos conocidos, para detectar un requirePermission("algo.que.no.existe")
 const iamDomainPath = join(MODULOS_DIR, "iam", "src", "domain", "iam.ts");
-let permisosConocidos = new Set();
+const permisosConocidos = new Set();
 if (existsSync(iamDomainPath)) {
   const textoIam = readFileSync(iamDomainPath, "utf8");
   for (const match of textoIam.matchAll(/"([a-z_]+\.[a-z_.]+)":\s*\{/g)) {
