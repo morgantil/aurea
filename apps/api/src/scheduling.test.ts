@@ -584,3 +584,99 @@ describe("desactivar un profesional también lo desvincula de la agenda (RRH-08)
     ]);
   });
 });
+
+describe("horario propio del profesional, con excepciones por fecha (HU-032)", () => {
+  const PROF_PROPIO = "a9e9da00-7777-4777-7777-a9e9da00a9e9";
+  // +9 días: lejos de los otros turnos de prueba del archivo, para no pisar horarios de sucursal
+  const dia = new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10);
+  const weekday = new Date(`${dia}T12:00:00.000Z`).getUTCDay();
+
+  beforeAll(async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Horario Propio') ON CONFLICT DO NOTHING`,
+        [tenantId, PROF_PROPIO, BRANCH],
+      );
+    });
+
+    // la sucursal abre temprano, pero esta profesional solo atiende de tarde
+    await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/business-hours",
+      headers,
+      payload: { branchId: BRANCH, weekday, opensAt: "08:00", closesAt: "20:00" },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/business-hours",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        weekday,
+        opensAt: "14:00",
+        closesAt: "20:00",
+        professionalId: PROF_PROPIO,
+      },
+    });
+  });
+
+  it("la plantilla propia pisa la de la sucursal", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/availability?professionalId=${PROF_PROPIO}&dayStart=${dia}T00:00:00.000Z&dayEnd=${dia}T23:00:00.000Z&durationMinutes=30`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const slots = response.json().slots as string[];
+    expect(slots.length).toBeGreaterThan(0);
+    expect(slots.every((slot) => slot >= `${dia}T14:00` && slot < `${dia}T20:00`)).toBe(true);
+  });
+
+  it("una excepción puntual pisa la plantilla propia", async () => {
+    const excepcion = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/schedule-exceptions",
+      headers,
+      payload: { professionalId: PROF_PROPIO, date: dia, opensAt: "08:00", closesAt: "10:00" },
+    });
+    expect(excepcion.statusCode, JSON.stringify(excepcion.json())).toBe(201);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/availability?professionalId=${PROF_PROPIO}&dayStart=${dia}T00:00:00.000Z&dayEnd=${dia}T23:00:00.000Z&durationMinutes=30`,
+      headers,
+    });
+    const slots = response.json().slots as string[];
+    expect(slots.length).toBeGreaterThan(0);
+    expect(slots.every((slot) => slot >= `${dia}T08:00` && slot < `${dia}T10:00`)).toBe(true);
+
+    const listado = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/schedule-exceptions?professionalId=${PROF_PROPIO}`,
+      headers,
+    });
+    expect(listado.json().exceptions).toEqual([
+      expect.objectContaining({ on_date: dia, closed: false }),
+    ]);
+  });
+
+  it("una excepción de día no laborable deja la disponibilidad en cero", async () => {
+    const diaLibre = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+    const excepcion = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/schedule-exceptions",
+      headers,
+      payload: { professionalId: PROF_PROPIO, date: diaLibre, closed: true },
+    });
+    expect(excepcion.statusCode, JSON.stringify(excepcion.json())).toBe(201);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/availability?professionalId=${PROF_PROPIO}&dayStart=${diaLibre}T00:00:00.000Z&dayEnd=${diaLibre}T23:00:00.000Z&durationMinutes=30`,
+      headers,
+    });
+    expect(response.json().slots).toEqual([]);
+  });
+});

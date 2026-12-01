@@ -1257,3 +1257,20 @@ se había implementado.
 ni ningún otro archivo que probara el alta o la edición de profesionales, a pesar de que `HU-025`
 estaba marcada "lista" desde antes de este proceso. Se escribió ahora, al tocar el código (regla 3
 de `AGENTS.md`: pruebas primero).
+
+**✅ 2026-11-30 · HU-032 — horario propio del profesional, con excepciones por fecha (RRH-03)**
+`HU-027` había resuelto el horario por sucursal; no había forma de que un profesional tuviera el
+suyo. Orden de resolución, de más específico a más general: excepción de fecha puntual → plantilla
+propia del profesional → plantilla de la sucursal → sin restricción (mismo criterio que ya usa
+`AGE-18` para bloqueos). `scheduling.business_hours` ganó una columna `professional_id` opcional
+(con sus propios índices únicos parciales, uno para las filas de sucursal y otro para las propias
+de cada profesional) y se agregó `scheduling.schedule_exception` para el caso puntual.
+
+3 endpoints nuevos (`POST`/`GET /v1/scheduling/schedule-exceptions`, y `GET
+/v1/scheduling/business-hours?professionalId=` para ver la plantilla propia).
+
+**Con esto, los cinco requisitos *Must* de `RRH` (personal) están completos.** Quedan sus tres
+*Should*/*Could* (fichaje, objetivos, evaluación de desempeño) sin tocar — no se marcó el módulo
+como terminado en `cobertura-requisitos.md` por esto, para no sobre-reportar.
+
+→ Sin pantalla propia para cargar horario propio o excepciones: por ahora es API only.

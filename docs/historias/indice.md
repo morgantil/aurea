@@ -32,6 +32,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-030 | Servicios habilitados por profesional   | RRH    | Must        | lista    |
 | HU-031 | Baja y desvinculación                   | RRH    | Must        | lista    |
 | HU-025 | Legajo del profesional (documento, matrícula, alta) | RRH | Must | lista |
+| HU-032 | Horario propio del profesional          | RRH    | Must        | lista    |
 
 
 ## Épicas identificadas (sin desglosar todavía)

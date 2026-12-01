@@ -47,6 +47,11 @@ const RUTAS: { method: "post" | "put" | "patch" | "delete"; url: string; permiso
   },
   {
     method: "post",
+    url: "/v1/scheduling/schedule-exceptions",
+    permiso: "scheduling.hours.write",
+  },
+  {
+    method: "post",
     url: `/v1/scheduling/professionals/${ID}/services`,
     permiso: "scheduling.professional.write",
   },

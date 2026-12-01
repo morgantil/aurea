@@ -60,6 +60,7 @@ async function conflictContext(
   blocks: BlockedInterval[];
   hours: BusinessHours | undefined;
   holiday: boolean;
+  personalDayOff: boolean;
 }> {
   const { rows: bloqueos } = await tx.query(
     `SELECT starts_at, ends_at FROM scheduling.block
@@ -81,24 +82,59 @@ async function conflictContext(
     [input.branchId, input.startsAt.slice(0, 10)],
   );
 
-  const dia = new Date(input.startsAt).getUTCDay();
-  const horario = horasA(
-    (
-      await tx.query(
-        "SELECT opens_at::text AS opens_at, closes_at::text AS closes_at FROM scheduling.business_hours WHERE branch_id = $1 AND weekday = $2",
-        [input.branchId, dia],
-      )
-    ).rows[0],
-  );
+  const { hours, personalDayOff } = await resolveHours(tx, {
+    branchId: input.branchId,
+    ...(input.professionalId ? { professionalId: input.professionalId } : {}),
+    date: input.startsAt.slice(0, 10),
+    weekday: new Date(input.startsAt).getUTCDay(),
+  });
 
   return {
     blocks: bloqueos.map((row: { starts_at: string; ends_at: string }) => ({
       startsAt: new Date(row.starts_at).toISOString(),
       endsAt: new Date(row.ends_at).toISOString(),
     })),
-    hours: horario,
+    hours,
     holiday: feriados.length > 0,
+    personalDayOff,
   };
+}
+
+/**
+ * Horario que aplica para un profesional en una fecha (RRH-03), de más específico a más general:
+ * excepción puntual de esa fecha → plantilla propia del profesional para ese día de semana →
+ * plantilla de la sucursal → sin restricción.
+ */
+async function resolveHours(
+  tx: Tx,
+  input: { branchId: string; professionalId?: string; date: string; weekday: number },
+): Promise<{ hours: BusinessHours | undefined; personalDayOff: boolean }> {
+  if (input.professionalId) {
+    const { rows: excepcion } = await tx.query(
+      `SELECT opens_at::text AS opens_at, closes_at::text AS closes_at, closed
+         FROM scheduling.schedule_exception
+        WHERE professional_id = $1 AND on_date = $2::date`,
+      [input.professionalId, input.date],
+    );
+    if (excepcion[0]) {
+      if (excepcion[0].closed) return { hours: undefined, personalDayOff: true };
+      return { hours: horasA(excepcion[0]), personalDayOff: false };
+    }
+
+    const { rows: propio } = await tx.query(
+      `SELECT opens_at::text AS opens_at, closes_at::text AS closes_at
+         FROM scheduling.business_hours WHERE professional_id = $1 AND weekday = $2`,
+      [input.professionalId, input.weekday],
+    );
+    if (propio[0]) return { hours: horasA(propio[0]), personalDayOff: false };
+  }
+
+  const { rows: sucursal } = await tx.query(
+    `SELECT opens_at::text AS opens_at, closes_at::text AS closes_at
+       FROM scheduling.business_hours WHERE branch_id = $1 AND professional_id IS NULL AND weekday = $2`,
+    [input.branchId, input.weekday],
+  );
+  return { hours: horasA(sucursal[0]), personalDayOff: false };
 }
 
 function horasA(
@@ -329,13 +365,13 @@ export async function availability(
       });
     }
 
-    const { blocks, hours, holiday } = await conflictContext(tx, {
+    const { blocks, hours, holiday, personalDayOff } = await conflictContext(tx, {
       branchId,
       professionalId: input.professionalId,
       startsAt: input.dayStart,
       endsAt: input.dayEnd,
     });
-    if (holiday) return [];
+    if (holiday || personalDayOff) return [];
 
     let dayStart = input.dayStart;
     let dayEnd = input.dayEnd;
@@ -453,22 +489,35 @@ export async function checkAvailability(
 
 // ---------------------------------------------------------------- horarios, bloqueos, feriados
 
-/** Horario de atención semanal de una sucursal. */
+/**
+ * Horario de atención: de la sucursal, o propio de un profesional si se manda `professionalId`
+ * (RRH-03) — la plantilla propia pisa la general, pero son filas distintas (índices parciales
+ * separados), no la misma fila reutilizada.
+ */
 export async function setBusinessHours(
   context: SchedulingContext,
-  input: { branchId: string; weekday: number; opensAt: string; closesAt: string },
+  input: {
+    branchId: string;
+    weekday: number;
+    opensAt: string;
+    closesAt: string;
+    professionalId?: string;
+  },
 ): Promise<{ id: string }> {
   if (!Number.isInteger(input.weekday) || input.weekday < 0 || input.weekday > 6) {
     throw new DomainError("VALIDATION_FAILED", "weekday debe ser 0 (domingo) a 6 (sábado)");
   }
   return withTenantTx(context, async (tx) => {
     const id = uuidv7();
+    const conflictTarget = input.professionalId
+      ? "(tenant_id, professional_id, weekday) WHERE professional_id IS NOT NULL"
+      : "(tenant_id, branch_id, weekday) WHERE professional_id IS NULL";
     const { rows } = await tx.query(
       `INSERT INTO scheduling.business_hours
-         (tenant_id, id, branch_id, weekday, opens_at, closes_at, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)
-       ON CONFLICT (tenant_id, branch_id, weekday)
-       DO UPDATE SET opens_at = $5, closes_at = $6, updated_by = $7, updated_at = now()
+         (tenant_id, id, branch_id, weekday, opens_at, closes_at, professional_id, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT ${conflictTarget}
+       DO UPDATE SET opens_at = $5, closes_at = $6, updated_by = $8, updated_at = now()
        RETURNING id`,
       [
         context.tenantId,
@@ -477,6 +526,7 @@ export async function setBusinessHours(
         input.weekday,
         input.opensAt,
         input.closesAt,
+        input.professionalId ?? null,
         context.userId ?? null,
       ],
     );
@@ -484,14 +534,25 @@ export async function setBusinessHours(
   });
 }
 
-export async function listBusinessHours(context: SchedulingContext, branchId: string) {
+export async function listBusinessHours(
+  context: SchedulingContext,
+  branchId: string,
+  professionalId?: string,
+) {
   return withTenantTx(context, async (tx) => {
-    const { rows } = await tx.query(
-      `SELECT id, weekday, opens_at::text AS opens_at, closes_at::text AS closes_at
-         FROM scheduling.business_hours WHERE branch_id = $1
-        ORDER BY weekday`,
-      [branchId],
-    );
+    const { rows } = professionalId
+      ? await tx.query(
+          `SELECT id, weekday, opens_at::text AS opens_at, closes_at::text AS closes_at
+             FROM scheduling.business_hours WHERE professional_id = $1
+            ORDER BY weekday`,
+          [professionalId],
+        )
+      : await tx.query(
+          `SELECT id, weekday, opens_at::text AS opens_at, closes_at::text AS closes_at
+             FROM scheduling.business_hours WHERE branch_id = $1 AND professional_id IS NULL
+            ORDER BY weekday`,
+          [branchId],
+        );
     return rows;
   });
 }
@@ -637,6 +698,62 @@ export async function listUnassignedAppointments(context: SchedulingContext, bra
           AND a.status NOT IN ('cancelled', 'attended', 'no_show', 'rescheduled')
         ORDER BY a.starts_at`,
       [branchId],
+    );
+    return rows;
+  });
+}
+
+// --------------------------------------------- horario propio y excepciones (HU-032), RRH-08
+
+/** Excepción puntual al horario habitual de un profesional: otro horario, o el día cerrado. */
+export async function createScheduleException(
+  context: SchedulingContext,
+  input: {
+    professionalId: string;
+    date: string;
+    opensAt?: string;
+    closesAt?: string;
+    closed?: boolean;
+  },
+): Promise<{ id: string }> {
+  const closed = input.closed ?? false;
+  if (!closed && (!input.opensAt || !input.closesAt)) {
+    throw new DomainError(
+      "VALIDATION_FAILED",
+      "opensAt y closesAt son obligatorios salvo que closed sea true",
+    );
+  }
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO scheduling.schedule_exception
+         (tenant_id, id, professional_id, on_date, opens_at, closes_at, closed, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT (tenant_id, professional_id, on_date)
+       DO UPDATE SET opens_at = $5, closes_at = $6, closed = $7`,
+      [
+        context.tenantId,
+        id,
+        input.professionalId,
+        input.date,
+        closed ? null : input.opensAt,
+        closed ? null : input.closesAt,
+        closed,
+        context.userId ?? null,
+      ],
+    );
+    return { id };
+  });
+}
+
+export async function listScheduleExceptions(context: SchedulingContext, professionalId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, on_date::text AS on_date, opens_at::text AS opens_at,
+              closes_at::text AS closes_at, closed
+         FROM scheduling.schedule_exception
+        WHERE professional_id = $1 ORDER BY on_date`,
+      [professionalId],
     );
     return rows;
   });

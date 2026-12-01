@@ -17,12 +17,14 @@ import {
   createAppointment,
   createBlock,
   createHoliday,
+  createScheduleException,
   disableService,
   enableService,
   listBlocks,
   listEnabledServices,
   listBusinessHours,
   listHolidays,
+  listScheduleExceptions,
   listUnassignedAppointments,
   rescheduleAppointment,
   type SchedulingContext,
@@ -243,6 +245,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
         weekday?: number;
         opensAt?: string;
         closesAt?: string;
+        professionalId?: string;
       };
       if (!body?.branchId || body.weekday === undefined || !body?.opensAt || !body?.closesAt) {
         throw new DomainError(
@@ -256,6 +259,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
           weekday: Number(body.weekday),
           opensAt: body.opensAt,
           closesAt: body.closesAt,
+          ...(body.professionalId ? { professionalId: body.professionalId } : {}),
         }),
       );
     } catch (error) {
@@ -265,9 +269,15 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/scheduling/business-hours", async (request, reply) => {
     try {
-      const query = request.query as { branchId?: string };
+      const query = request.query as { branchId?: string; professionalId?: string };
       if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
-      reply.send({ businessHours: await listBusinessHours(contexto(request), query.branchId) });
+      reply.send({
+        businessHours: await listBusinessHours(
+          contexto(request),
+          query.branchId,
+          query.professionalId,
+        ),
+      });
     } catch (error) {
       fallo(reply, error);
     }
@@ -384,6 +394,47 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
       reply.send({
         appointments: await listUnassignedAppointments(contexto(request), query.branchId),
+      });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  // ---------------------------------------- horario propio y excepciones (HU-032), RRH-08
+
+  app.post("/v1/scheduling/schedule-exceptions", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.hours.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        professionalId?: string;
+        date?: string;
+        opensAt?: string;
+        closesAt?: string;
+        closed?: boolean;
+      };
+      if (!body?.professionalId || !body?.date) {
+        throw new DomainError("VALIDATION_FAILED", "professionalId y date son obligatorios");
+      }
+      reply.code(201).send(
+        await createScheduleException(contexto(request), {
+          professionalId: body.professionalId,
+          date: body.date,
+          ...(body.opensAt ? { opensAt: body.opensAt } : {}),
+          ...(body.closesAt ? { closesAt: body.closesAt } : {}),
+          ...(body.closed !== undefined ? { closed: body.closed } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/scheduling/schedule-exceptions", async (request, reply) => {
+    try {
+      const query = request.query as { professionalId?: string };
+      if (!query.professionalId) throw new DomainError("VALIDATION_FAILED", "indicá ?professionalId=");
+      reply.send({
+        exceptions: await listScheduleExceptions(contexto(request), query.professionalId),
       });
     } catch (error) {
       fallo(reply, error);
