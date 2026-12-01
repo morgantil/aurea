@@ -51,7 +51,7 @@
 | ------------------------------- | ------------------------------------------------------------------------------- |
 | Clientes (fase 1)               | ✅ alta con duplicados, búsqueda con trigramas, etiquetas y consentimiento      |
 | Catálogo y precios (fase 1)     | ✅ servicios, precios con vigencia por sucursal y paquetes                      |
-| Agenda (fase 1)                 | ✅ turnos sin superposición (restricción de exclusión), agenda y disponibilidad |
+| Agenda (fase 1)                 | ✅ turnos sin superposición (restricción de exclusión), agenda y disponibilidad que respeta horario de atención, bloqueos y feriados, con sobrecupo por permiso (`HU-027`) |
 | Ventas (fase 2)                 | ✅ presupuesto, descuento con motivo y conversión con prorrateo exacto          |
 | Finanzas (fase 2)               | ✅ libro inmutable de partida doble, cuenta corriente y caja con arqueo         |
 | Cobros (fase 2)                 | ✅ imputación FIFO, recibos numerados y antigüedad de deuda                     |

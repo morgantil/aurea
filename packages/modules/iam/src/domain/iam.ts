@@ -159,6 +159,19 @@ export const PERMISSIONS: Record<
     description: "Agendar, cambiar estado y reprogramar turnos",
     scope: "cartera",
   },
+  "scheduling.hours.write": {
+    description: "Configurar el horario de atención de una sucursal",
+    scope: "tenant",
+  },
+  "scheduling.block.write": {
+    description: "Crear bloqueos y feriados de agenda",
+    scope: "tenant",
+  },
+  "scheduling.overbook": {
+    description: "Agendar sobre un bloqueo, feriado o fuera de horario",
+    scope: "tenant",
+    sensitive: true,
+  },
 
   "finance.charge.write": {
     description: "Cargar una venta a la cuenta corriente",

@@ -110,6 +110,7 @@ export function freeSlots(input: {
   dayEnd: string;
   slotMinutes: number;
   busy: BusyInterval[];
+  blocked?: BlockedInterval[];
   durationMinutes: number;
 }): string[] {
   const libres: string[] = [];
@@ -122,9 +123,109 @@ export function freeSlots(input: {
       startsAt: new Date(cursor).toISOString(),
       endsAt: new Date(cursor + input.durationMinutes * 60_000).toISOString(),
     };
-    if (!findConflict(propuesta, input.busy)) libres.push(propuesta.startsAt);
+    if (!findConflict(propuesta, input.busy) && !findBlock(propuesta, input.blocked ?? [])) {
+      libres.push(propuesta.startsAt);
+    }
     cursor += paso;
   }
 
   return libres;
+}
+
+// ---------------------------------------------------------------- horarios, bloqueos y feriados
+
+export interface BlockedInterval {
+  startsAt: string;
+  endsAt: string;
+}
+
+function overlapsRange(
+  a: { startsAt: string; endsAt: string },
+  b: { startsAt: string; endsAt: string },
+): boolean {
+  const aInicio = new Date(a.startsAt).getTime();
+  const aFin = new Date(a.endsAt).getTime();
+  const bInicio = new Date(b.startsAt).getTime();
+  const bFin = new Date(b.endsAt).getTime();
+  return aInicio < bFin && bInicio < aFin;
+}
+
+/** ¿El candidato cae sobre algún bloqueo? */
+export function findBlock(
+  candidate: { startsAt: string; endsAt: string },
+  blocks: BlockedInterval[],
+): BlockedInterval | undefined {
+  return blocks.find((bloqueo) => overlapsRange(candidate, bloqueo));
+}
+
+export interface BusinessHours {
+  opensAt: string; // "HH:MM"
+  closesAt: string; // "HH:MM"
+}
+
+/**
+ * ¿El candidato entra dentro del horario de atención? Sin horario configurado, siempre entra: la
+ * ausencia de configuración nunca es una restricción sorpresa.
+ *
+ * Simplificación deliberada: no cruza medianoche. Un horario de atención que pasa la medianoche
+ * no es el caso común de un consultorio y queda fuera de esta historia.
+ */
+export function isWithinHours(
+  candidate: { startsAt: string; endsAt: string },
+  hours: BusinessHours | undefined,
+): boolean {
+  if (!hours) return true;
+  const inicio = new Date(candidate.startsAt);
+  const fin = new Date(candidate.endsAt);
+  const minutosDesdeMedianoche = (fecha: Date) => fecha.getUTCHours() * 60 + fecha.getUTCMinutes();
+  const aMinutos = (hora: string) => {
+    const [h, m] = hora.split(":").map(Number);
+    return (h ?? 0) * 60 + (m ?? 0);
+  };
+  return (
+    minutosDesdeMedianoche(inicio) >= aMinutos(hours.opensAt) &&
+    minutosDesdeMedianoche(fin) <= aMinutos(hours.closesAt)
+  );
+}
+
+/**
+ * Decide si un turno se puede agendar, considerando bloqueos, horario, feriado y día no laborable
+ * del profesional (RRH-03: una excepción puntual también exige sobrecupo, igual que un feriado).
+ *
+ * Sin conflicto, se agenda sin pedir nada especial. Con conflicto, hace falta el permiso de
+ * sobrecupo *y* un motivo — el permiso solo no alcanza, porque un sobrecupo sin motivo es
+ * indistinguible de un error.
+ */
+export function assertBookable(
+  candidate: { startsAt: string; endsAt: string },
+  context: {
+    blocks: BlockedInterval[];
+    hours: BusinessHours | undefined;
+    holiday: boolean;
+    personalDayOff?: boolean;
+  },
+  overbook?: { allowOverbook: boolean; overbookReason?: string },
+): void {
+  const bloqueo = findBlock(candidate, context.blocks);
+  const motivoConflicto = context.holiday
+    ? "la sucursal tiene un feriado cargado ese día"
+    : context.personalDayOff
+      ? "el profesional no atiende ese día"
+      : bloqueo
+        ? "el horario elegido tiene un bloqueo"
+        : !isWithinHours(candidate, context.hours)
+          ? "el horario elegido está fuera del horario de atención"
+          : null;
+
+  if (!motivoConflicto) return;
+
+  if (!overbook?.allowOverbook) {
+    throw new DomainError("PRECONDITION_FAILED", motivoConflicto, { conflict: true });
+  }
+  if (!overbook.overbookReason?.trim()) {
+    throw new DomainError(
+      "VALIDATION_FAILED",
+      "agendar sobre un conflicto necesita el motivo del sobrecupo",
+    );
+  }
 }

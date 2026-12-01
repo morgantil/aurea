@@ -4,15 +4,21 @@ import { changeProfessionalStatus, createProfessional } from "../application/pro
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
-import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
+import { type AuthedRequest, authorizeForUser, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   agendaForDay,
   availability,
   changeAppointmentStatus,
   createAppointment,
+  createBlock,
+  createHoliday,
+  listBlocks,
+  listBusinessHours,
+  listHolidays,
   rescheduleAppointment,
   type SchedulingContext,
+  setBusinessHours,
 } from "../application/appointment.ts";
 import type { AppointmentStatus } from "../domain/appointment.ts";
 
@@ -80,6 +86,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
         resourceId?: string;
         startsAt?: string;
         durationMinutes?: number;
+        overbookReason?: string;
       };
       if (
         !body?.branchId ||
@@ -90,16 +97,28 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       ) {
         throw new DomainError("VALIDATION_FAILED", "faltan datos del turno");
       }
+      const contexto_ = contexto(request);
+      const iamUserId = (request as AuthedRequest).iamUserId;
+      // el sobrecupo se verifica como un hecho, no como un gate de toda la ruta: solo importa si
+      // de verdad hay un conflicto, y eso lo decide `createAppointment`
+      const sobrecupo = iamUserId
+        ? await authorizeForUser({ tenantId: contexto_.tenantId }, iamUserId, "scheduling.overbook")
+        : { allowed: false };
       reply.code(201).send(
-        await createAppointment(contexto(request), {
-          branchId: body.branchId,
-          patientId: body.patientId,
-          serviceId: body.serviceId,
-          professionalId: body.professionalId,
-          ...(body.resourceId ? { resourceId: body.resourceId } : {}),
-          startsAt: body.startsAt,
-          durationMinutes: Number(body.durationMinutes ?? 60),
-        }),
+        await createAppointment(
+          contexto_,
+          {
+            branchId: body.branchId,
+            patientId: body.patientId,
+            serviceId: body.serviceId,
+            professionalId: body.professionalId,
+            ...(body.resourceId ? { resourceId: body.resourceId } : {}),
+            startsAt: body.startsAt,
+            durationMinutes: Number(body.durationMinutes ?? 60),
+            ...(body.overbookReason ? { overbookReason: body.overbookReason } : {}),
+          },
+          { allowOverbook: sobrecupo.allowed },
+        ),
       );
     } catch (error) {
       fallo(reply, error);
@@ -171,6 +190,115 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
           durationMinutes: Number(query.durationMinutes ?? 60),
         }),
       });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/scheduling/business-hours", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.hours.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        branchId?: string;
+        weekday?: number;
+        opensAt?: string;
+        closesAt?: string;
+      };
+      if (!body?.branchId || body.weekday === undefined || !body?.opensAt || !body?.closesAt) {
+        throw new DomainError(
+          "VALIDATION_FAILED",
+          "branchId, weekday, opensAt y closesAt son obligatorios",
+        );
+      }
+      reply.code(201).send(
+        await setBusinessHours(contexto(request), {
+          branchId: body.branchId,
+          weekday: Number(body.weekday),
+          opensAt: body.opensAt,
+          closesAt: body.closesAt,
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/scheduling/business-hours", async (request, reply) => {
+    try {
+      const query = request.query as { branchId?: string };
+      if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
+      reply.send({ businessHours: await listBusinessHours(contexto(request), query.branchId) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/scheduling/holidays", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.block.write")(request as AuthedRequest, reply);
+      const body = request.body as { branchId?: string; date?: string; name?: string };
+      if (!body?.branchId || !body?.date || !body?.name) {
+        throw new DomainError("VALIDATION_FAILED", "branchId, date y name son obligatorios");
+      }
+      reply.code(201).send(
+        await createHoliday(contexto(request), {
+          branchId: body.branchId,
+          date: body.date,
+          name: body.name,
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/scheduling/holidays", async (request, reply) => {
+    try {
+      const query = request.query as { branchId?: string };
+      if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
+      reply.send({ holidays: await listHolidays(contexto(request), query.branchId) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/scheduling/blocks", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.block.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        branchId?: string;
+        professionalId?: string;
+        resourceId?: string;
+        startsAt?: string;
+        endsAt?: string;
+        reason?: string;
+      };
+      if (!body?.branchId || !body?.startsAt || !body?.endsAt || !body?.reason) {
+        throw new DomainError(
+          "VALIDATION_FAILED",
+          "branchId, startsAt, endsAt y reason son obligatorios",
+        );
+      }
+      reply.code(201).send(
+        await createBlock(contexto(request), {
+          branchId: body.branchId,
+          ...(body.professionalId ? { professionalId: body.professionalId } : {}),
+          ...(body.resourceId ? { resourceId: body.resourceId } : {}),
+          startsAt: body.startsAt,
+          endsAt: body.endsAt,
+          reason: body.reason,
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/scheduling/blocks", async (request, reply) => {
+    try {
+      const query = request.query as { branchId?: string };
+      if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
+      reply.send({ blocks: await listBlocks(contexto(request), query.branchId) });
     } catch (error) {
       fallo(reply, error);
     }

@@ -2,11 +2,14 @@ import { DomainError } from "@aurea/kernel";
 import { describe, expect, it } from "vitest";
 import {
   assertAppointmentInput,
+  assertBookable,
   assertTransition,
   canTransition,
   endsAt,
+  findBlock,
   findConflict,
   freeSlots,
+  isWithinHours,
   occupiesSlot,
 } from "./appointment.ts";
 
@@ -108,5 +111,98 @@ describe("huecos libres", () => {
       busy: [],
     });
     expect(libres).toEqual([]);
+  });
+
+  it("tampoco ofrece un hueco que caiga sobre un bloqueo", () => {
+    const libres = freeSlots({
+      dayStart: "2026-06-16T09:00:00Z",
+      dayEnd: "2026-06-16T12:00:00Z",
+      slotMinutes: 60,
+      durationMinutes: 60,
+      busy: [],
+      blocked: [{ startsAt: "2026-06-16T10:00:00Z", endsAt: "2026-06-16T11:00:00Z" }],
+    });
+    expect(libres).toEqual(["2026-06-16T09:00:00.000Z", "2026-06-16T11:00:00.000Z"]);
+  });
+});
+
+describe("bloqueos (AGE-18)", () => {
+  const bloqueos = [{ startsAt: "2026-06-16T10:00:00Z", endsAt: "2026-06-16T12:00:00Z" }];
+
+  it("detecta superposición total y parcial con un bloqueo", () => {
+    expect(
+      findBlock({ startsAt: "2026-06-16T10:30:00Z", endsAt: "2026-06-16T11:00:00Z" }, bloqueos),
+    ).toBeDefined();
+    expect(
+      findBlock({ startsAt: "2026-06-16T09:30:00Z", endsAt: "2026-06-16T10:30:00Z" }, bloqueos),
+    ).toBeDefined();
+  });
+
+  it("un turno que termina justo cuando empieza el bloqueo no superpone", () => {
+    expect(
+      findBlock({ startsAt: "2026-06-16T09:00:00Z", endsAt: "2026-06-16T10:00:00Z" }, bloqueos),
+    ).toBeUndefined();
+  });
+});
+
+describe("horario de atención (AGE-06)", () => {
+  it("sin horario configurado, siempre está dentro de horario", () => {
+    expect(
+      isWithinHours(
+        { startsAt: "2026-06-16T03:00:00Z", endsAt: "2026-06-16T04:00:00Z" },
+        undefined,
+      ),
+    ).toBe(true);
+  });
+
+  it("rechaza fuera del rango configurado y acepta dentro", () => {
+    const horario = { opensAt: "09:00", closesAt: "18:00" };
+    expect(
+      isWithinHours({ startsAt: "2026-06-16T08:00:00Z", endsAt: "2026-06-16T09:00:00Z" }, horario),
+    ).toBe(false);
+    expect(
+      isWithinHours({ startsAt: "2026-06-16T10:00:00Z", endsAt: "2026-06-16T11:00:00Z" }, horario),
+    ).toBe(true);
+    expect(
+      isWithinHours({ startsAt: "2026-06-16T17:30:00Z", endsAt: "2026-06-16T18:30:00Z" }, horario),
+    ).toBe(false);
+  });
+});
+
+describe("sobrecupo (AGE-19)", () => {
+  const candidato = { startsAt: "2026-06-16T10:30:00Z", endsAt: "2026-06-16T11:00:00Z" };
+  const conBloqueo = {
+    blocks: [{ startsAt: "2026-06-16T10:00:00Z", endsAt: "2026-06-16T12:00:00Z" }],
+    hours: undefined,
+    holiday: false,
+  };
+
+  it("sin conflicto, se puede agendar sin pedir nada especial", () => {
+    expect(() =>
+      assertBookable(candidato, { blocks: [], hours: undefined, holiday: false }),
+    ).not.toThrow();
+  });
+
+  it("con conflicto y sin permiso de sobrecupo, se rechaza", () => {
+    expect(() => assertBookable(candidato, conBloqueo)).toThrow(/bloque/);
+  });
+
+  it("con conflicto, permiso pero sin motivo, se rechaza", () => {
+    expect(() => assertBookable(candidato, conBloqueo, { allowOverbook: true })).toThrow(/motivo/);
+  });
+
+  it("con conflicto, permiso y motivo, se acepta", () => {
+    expect(() =>
+      assertBookable(candidato, conBloqueo, {
+        allowOverbook: true,
+        overbookReason: "pedido urgente",
+      }),
+    ).not.toThrow();
+  });
+
+  it("un feriado también exige sobrecupo", () => {
+    expect(() =>
+      assertBookable(candidato, { blocks: [], hours: undefined, holiday: true }),
+    ).toThrow(/feriado/);
   });
 });

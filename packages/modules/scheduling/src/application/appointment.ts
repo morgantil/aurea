@@ -10,7 +10,10 @@ import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@a
 import {
   type AppointmentStatus,
   assertAppointmentInput,
+  assertBookable,
   assertTransition,
+  type BlockedInterval,
+  type BusinessHours,
   endsAt,
   findConflict,
   freeSlots,
@@ -40,11 +43,75 @@ export interface CreateAppointmentInput {
   startsAt: string;
   durationMinutes: number;
   priceMinor?: bigint;
+  overbookReason?: string;
+}
+
+/** Bloqueos, horario y feriado que aplican a una franja de una sucursal/profesional/recurso. */
+async function conflictContext(
+  tx: Tx,
+  input: {
+    branchId: string;
+    professionalId?: string;
+    resourceId?: string;
+    startsAt: string;
+    endsAt: string;
+  },
+): Promise<{
+  blocks: BlockedInterval[];
+  hours: BusinessHours | undefined;
+  holiday: boolean;
+}> {
+  const { rows: bloqueos } = await tx.query(
+    `SELECT starts_at, ends_at FROM scheduling.block
+      WHERE branch_id = $1
+        AND (professional_id IS NULL OR professional_id = $2)
+        AND (resource_id IS NULL OR resource_id = $3)
+        AND starts_at < $5 AND ends_at > $4`,
+    [
+      input.branchId,
+      input.professionalId ?? null,
+      input.resourceId ?? null,
+      input.startsAt,
+      input.endsAt,
+    ],
+  );
+
+  const { rows: feriados } = await tx.query(
+    "SELECT 1 FROM scheduling.holiday WHERE branch_id = $1 AND on_date = $2::date LIMIT 1",
+    [input.branchId, input.startsAt.slice(0, 10)],
+  );
+
+  const dia = new Date(input.startsAt).getUTCDay();
+  const horario = horasA(
+    (
+      await tx.query(
+        "SELECT opens_at::text AS opens_at, closes_at::text AS closes_at FROM scheduling.business_hours WHERE branch_id = $1 AND weekday = $2",
+        [input.branchId, dia],
+      )
+    ).rows[0],
+  );
+
+  return {
+    blocks: bloqueos.map((row: { starts_at: string; ends_at: string }) => ({
+      startsAt: new Date(row.starts_at).toISOString(),
+      endsAt: new Date(row.ends_at).toISOString(),
+    })),
+    hours: horario,
+    holiday: feriados.length > 0,
+  };
+}
+
+function horasA(
+  row: { opens_at: string; closes_at: string } | undefined,
+): BusinessHours | undefined {
+  if (!row) return undefined;
+  return { opensAt: row.opens_at.slice(0, 5), closesAt: row.closes_at.slice(0, 5) };
 }
 
 export async function createAppointment(
   context: SchedulingContext,
   input: CreateAppointmentInput,
+  options?: { allowOverbook?: boolean; allowServiceOverride?: boolean },
 ): Promise<{ appointmentId: string; endsAt: string }> {
   assertAppointmentInput({ startsAt: input.startsAt, durationMinutes: input.durationMinutes });
   const fin = endsAt(input.startsAt, input.durationMinutes);
@@ -64,12 +131,24 @@ export async function createAppointment(
         });
       }
 
+      const conflictos = await conflictContext(tx, {
+        branchId: input.branchId,
+        professionalId: input.professionalId,
+        ...(input.resourceId ? { resourceId: input.resourceId } : {}),
+        startsAt: input.startsAt,
+        endsAt: fin,
+      });
+      assertBookable({ startsAt: input.startsAt, endsAt: fin }, conflictos, {
+        allowOverbook: options?.allowOverbook ?? false,
+        ...(input.overbookReason ? { overbookReason: input.overbookReason } : {}),
+      });
+
       const appointmentId = uuidv7();
       await tx.query(
         `INSERT INTO scheduling.appointment
            (tenant_id, id, branch_id, patient_id, service_id, professional_id, resource_id,
-            starts_at, ends_at, price_minor, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            starts_at, ends_at, price_minor, overbook_reason, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [
           context.tenantId,
           appointmentId,
@@ -81,6 +160,7 @@ export async function createAppointment(
           input.startsAt,
           fin,
           input.priceMinor ?? 0n,
+          input.overbookReason ?? null,
           context.userId ?? null,
         ],
       );
@@ -182,7 +262,13 @@ export async function agendaForDay(
   });
 }
 
-/** Huecos libres de un profesional en una jornada. */
+/**
+ * Huecos libres de un profesional en una jornada.
+ *
+ * Nunca ofrece un hueco fuera del horario de atención de su sucursal, sobre un bloqueo, o en un
+ * feriado (AGE-06). La sucursal se resuelve del profesional: quien pide disponibilidad no
+ * necesita saber a qué sucursal pertenece.
+ */
 export async function availability(
   context: SchedulingContext,
   input: {
@@ -209,21 +295,61 @@ export async function availability(
       }),
     );
 
+    const { rows: profesional } = await tx.query(
+      "SELECT branch_id FROM scheduling.professional WHERE id = $1",
+      [input.professionalId],
+    );
+    const branchId = profesional[0]?.branch_id as string | undefined;
+    if (!branchId) {
+      return freeSlots({
+        dayStart: input.dayStart,
+        dayEnd: input.dayEnd,
+        slotMinutes: input.slotMinutes ?? 15,
+        durationMinutes: input.durationMinutes,
+        busy: ocupados,
+      });
+    }
+
+    const { blocks, hours, holiday } = await conflictContext(tx, {
+      branchId,
+      professionalId: input.professionalId,
+      startsAt: input.dayStart,
+      endsAt: input.dayEnd,
+    });
+    if (holiday) return [];
+
+    let dayStart = input.dayStart;
+    let dayEnd = input.dayEnd;
+    if (hours) {
+      const fecha = input.dayStart.slice(0, 10);
+      const apertura = `${fecha}T${hours.opensAt}:00.000Z`;
+      const cierre = `${fecha}T${hours.closesAt}:00.000Z`;
+      if (apertura > dayStart) dayStart = apertura;
+      if (cierre < dayEnd) dayEnd = cierre;
+    }
+
     return freeSlots({
-      dayStart: input.dayStart,
-      dayEnd: input.dayEnd,
+      dayStart,
+      dayEnd,
       slotMinutes: input.slotMinutes ?? 15,
       durationMinutes: input.durationMinutes,
       busy: ocupados,
+      blocked: blocks,
     });
   });
 }
 
 /** Reprograma un turno: cancela el original y crea uno nuevo enlazado. */
+/**
+ * Reprograma un turno respetando las mismas reglas que agendar uno nuevo (horario, bloqueos,
+ * feriados): antes de esta historia, reprogramar no verificaba ninguna — se podía mover un turno
+ * a un horario bloqueado o fuera de atención sin que nada lo frenara.
+ */
 export async function rescheduleAppointment(
   context: SchedulingContext,
   appointmentId: string,
-  input: { startsAt: string; durationMinutes: number; reason?: string },
+  input: { startsAt: string; durationMinutes: number; reason?: string; overbookReason?: string },
+  options?: { allowOverbook?: boolean },
 ) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
@@ -234,13 +360,25 @@ export async function rescheduleAppointment(
     const original = rows[0];
     if (!original) throw new DomainError("NOT_FOUND", "el turno no existe", { appointmentId });
 
+    const fin = endsAt(input.startsAt, input.durationMinutes);
+    const conflictos = await conflictContext(tx, {
+      branchId: original.branch_id,
+      professionalId: original.professional_id,
+      ...(original.resource_id ? { resourceId: original.resource_id } : {}),
+      startsAt: input.startsAt,
+      endsAt: fin,
+    });
+    assertBookable({ startsAt: input.startsAt, endsAt: fin }, conflictos, {
+      allowOverbook: options?.allowOverbook ?? false,
+      ...(input.overbookReason ? { overbookReason: input.overbookReason } : {}),
+    });
+
     await tx.query(
       "UPDATE scheduling.appointment SET status = 'rescheduled', updated_at = now(), version = version + 1 WHERE id = $1",
       [appointmentId],
     );
 
     const nuevoId = uuidv7();
-    const fin = endsAt(input.startsAt, input.durationMinutes);
     await tx.query(
       `INSERT INTO scheduling.appointment
          (tenant_id, id, branch_id, patient_id, service_id, professional_id, resource_id,
@@ -292,4 +430,130 @@ export async function checkAvailability(
     }),
   );
   return !findConflict({ startsAt: input.startsAt, endsAt: input.endsAt }, ocupados);
+}
+
+// ---------------------------------------------------------------- horarios, bloqueos, feriados
+
+/** Horario de atención semanal de una sucursal. */
+export async function setBusinessHours(
+  context: SchedulingContext,
+  input: { branchId: string; weekday: number; opensAt: string; closesAt: string },
+): Promise<{ id: string }> {
+  if (!Number.isInteger(input.weekday) || input.weekday < 0 || input.weekday > 6) {
+    throw new DomainError("VALIDATION_FAILED", "weekday debe ser 0 (domingo) a 6 (sábado)");
+  }
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    const { rows } = await tx.query(
+      `INSERT INTO scheduling.business_hours
+         (tenant_id, id, branch_id, weekday, opens_at, closes_at, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (tenant_id, branch_id, weekday)
+       DO UPDATE SET opens_at = $5, closes_at = $6, updated_by = $7, updated_at = now()
+       RETURNING id`,
+      [
+        context.tenantId,
+        id,
+        input.branchId,
+        input.weekday,
+        input.opensAt,
+        input.closesAt,
+        context.userId ?? null,
+      ],
+    );
+    return { id: rows[0].id as string };
+  });
+}
+
+export async function listBusinessHours(context: SchedulingContext, branchId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, weekday, opens_at::text AS opens_at, closes_at::text AS closes_at
+         FROM scheduling.business_hours WHERE branch_id = $1
+        ORDER BY weekday`,
+      [branchId],
+    );
+    return rows;
+  });
+}
+
+export async function createHoliday(
+  context: SchedulingContext,
+  input: { branchId: string; date: string; name: string },
+): Promise<{ id: string }> {
+  if (!input.name?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "el feriado necesita un nombre");
+  }
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO scheduling.holiday (tenant_id, id, branch_id, on_date, name, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (tenant_id, branch_id, on_date) DO UPDATE SET name = $5`,
+      [context.tenantId, id, input.branchId, input.date, input.name.trim(), context.userId ?? null],
+    );
+    return { id };
+  });
+}
+
+export async function listHolidays(context: SchedulingContext, branchId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, on_date::text AS on_date, name
+         FROM scheduling.holiday WHERE branch_id = $1 ORDER BY on_date`,
+      [branchId],
+    );
+    return rows;
+  });
+}
+
+export async function createBlock(
+  context: SchedulingContext,
+  input: {
+    branchId: string;
+    professionalId?: string;
+    resourceId?: string;
+    startsAt: string;
+    endsAt: string;
+    reason: string;
+  },
+): Promise<{ id: string }> {
+  if (!input.reason?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "el bloqueo necesita un motivo");
+  }
+  if (new Date(input.endsAt).getTime() <= new Date(input.startsAt).getTime()) {
+    throw new DomainError("VALIDATION_FAILED", "el fin del bloqueo debe ser posterior al inicio");
+  }
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO scheduling.block
+         (tenant_id, id, branch_id, professional_id, resource_id, starts_at, ends_at, reason, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [
+        context.tenantId,
+        id,
+        input.branchId,
+        input.professionalId ?? null,
+        input.resourceId ?? null,
+        input.startsAt,
+        input.endsAt,
+        input.reason.trim(),
+        context.userId ?? null,
+      ],
+    );
+    return { id };
+  });
+}
+
+export async function listBlocks(context: SchedulingContext, branchId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, professional_id, resource_id, starts_at::text AS starts_at,
+              ends_at::text AS ends_at, reason
+         FROM scheduling.block WHERE branch_id = $1 ORDER BY starts_at DESC`,
+      [branchId],
+    );
+    return rows;
+  });
 }

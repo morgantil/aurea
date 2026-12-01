@@ -45,6 +45,9 @@ const RUTAS: { method: "post" | "put" | "patch" | "delete"; url: string; permiso
     url: `/v1/scheduling/appointments/${ID}/reschedule`,
     permiso: "scheduling.appointment.write",
   },
+  { method: "post", url: "/v1/scheduling/business-hours", permiso: "scheduling.hours.write" },
+  { method: "post", url: "/v1/scheduling/holidays", permiso: "scheduling.block.write" },
+  { method: "post", url: "/v1/scheduling/blocks", permiso: "scheduling.block.write" },
 
   { method: "post", url: "/v1/sales/quotes", permiso: "sales.quote.create" },
   { method: "post", url: `/v1/sales/quotes/${ID}/lines`, permiso: "sales.quote.create" },

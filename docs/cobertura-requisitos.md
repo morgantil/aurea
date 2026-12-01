@@ -32,7 +32,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | AUD — auditoría            | 8    | ✅     | auditoría por entidad y usuario, sesiones de soporte                                                                              |
 | CLI — clientes             | 17   | ✅     | alta, búsqueda, duplicados, consentimientos, etiquetas, estado                                                                    |
 | CAT — catálogo y precios   | 10   | ✅     | servicios, duración, precios con vigencia                                                                                         |
-| AGE — agenda               | 20   | 🟡     | agenda, alta, solapamiento, profesionales, estados. **Falta**: horario de atención validado                                       |
+| AGE — agenda               | 20   | 🟡     | agenda, alta, solapamiento, profesionales, estados, horario/bloqueos/feriados/sobrecupo (`HU-027`). **Falta**: reserva online, inasistencias filtrable          |
 | VTA — ventas               | 15   | ✅     | presupuesto, líneas, descuento, conversión, recibo                                                                                |
 | PLN — planes y consumo     | 10   | 🟡     | plan, topes, consumo. **Falta**: bloquear el alta al exceder (hoy solo avisa)                                                     |
 | FIN — finanzas y caja      | 20   | ✅     | cuenta corriente, cobros, antigüedad, caja con arqueo                                                                             |
