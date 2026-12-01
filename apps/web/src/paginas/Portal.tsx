@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { pesos } from "../api.ts";
+import { instanteDesde, pesos } from "../api.ts";
 import {
   cancelar,
   type PortalDatos,
@@ -83,7 +83,7 @@ export function Portal({ token }: { token: string }) {
     setError(null);
     setAviso(null);
     try {
-      const inicio = new Date(`${fecha}T${hora}:00`).toISOString();
+      const inicio = instanteDesde(fecha, hora);
       await reservar(token, {
         branchId: sucursal.id,
         serviceId: servicio,
@@ -129,7 +129,7 @@ export function Portal({ token }: { token: string }) {
     setError(null);
     setAviso(null);
     try {
-      const inicio = new Date(`${nuevaFecha}T${nuevaHora}:00`).toISOString();
+      const inicio = instanteDesde(nuevaFecha, nuevaHora);
       await reprogramar(token, id, inicio);
       setAviso("Turno reprogramado.");
       setReprogramando(null);

@@ -1175,3 +1175,13 @@ JSON de siempre, y deja un registro en `audit.log` (`reports.export`, primer uso
 
 `check-authz` gana "staff"/"reports" en `GETS_SENSIBLES`. `reports` pasa a depender de `iam`
 (para `requirePermission`) y de `audit` (para `recordAccess`).
+
+**✅ 2026-11-30 · Bug de interfaz encontrado por `pnpm e2e`: hora sin cero a la izquierda rompía
+el alta de turno con un error críptico**
+`new Date(\`${dia}T${hora}:00\`)` revienta en silencio cuando `hora` llega mal formada (el campo
+nativo de hora puede devolver algo sin cero a la izquierda ante ciertas interacciones), y
+`.toISOString()` sobre un `Date` inválido tira un `RangeError: Invalid time value` que no dice
+nada útil a quien está agendando. `instanteDesde(dia, horaDelDia)` en `apps/web/src/api.ts`
+valida antes de convertir y tira un mensaje entendible ("Elegí una fecha y una hora válidas.").
+Usado en `NuevoTurno.tsx` (alta de turno) y `Portal.tsx` (reserva y reprogramación del paciente),
+los tres lugares que armaban el instante a mano.

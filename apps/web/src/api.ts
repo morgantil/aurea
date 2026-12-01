@@ -61,6 +61,21 @@ export function hora(iso: string): string {
   return new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
 }
 
+/**
+ * Arma el instante ISO de un formulario de fecha + hora separados.
+ *
+ * Un campo de hora nativo puede quedar vacío si el navegador rechaza un valor mal formado (sin
+ * cero a la izquierda, por ejemplo): sin esta validación, `toISOString()` revienta con un
+ * `RangeError` críptico en vez de un aviso que la persona entienda.
+ */
+export function instanteDesde(dia: string, horaDelDia: string): string {
+  const candidato = new Date(`${dia}T${horaDelDia}:00`);
+  if (Number.isNaN(candidato.getTime())) {
+    throw new Error("Elegí una fecha y una hora válidas.");
+  }
+  return candidato.toISOString();
+}
+
 export function hoy(): string {
   const ahora = new Date();
   const local = new Date(ahora.getTime() - ahora.getTimezoneOffset() * 60_000);

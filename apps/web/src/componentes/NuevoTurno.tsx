@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { buscarPacientes, type Paciente, pedir } from "../api.ts";
+import { buscarPacientes, instanteDesde, type Paciente, pedir } from "../api.ts";
 import { profesionales } from "../api-comisiones.ts";
 import { type Servicio, servicios } from "../api-ventas.ts";
 import type { Sesion } from "../sesion.ts";
@@ -97,7 +97,7 @@ export function NuevoTurno({
     setAviso(null);
     try {
       // el horario se arma en hora local y se envía como instante absoluto
-      const inicio = new Date(`${dia}T${hora}:00`);
+      const inicio = instanteDesde(dia, hora);
       await pedir<{ appointmentId: string }>(sesion, "/v1/scheduling/appointments", {
         method: "POST",
         body: JSON.stringify({
@@ -105,7 +105,7 @@ export function NuevoTurno({
           patientId: paciente.id,
           serviceId: servicio,
           professionalId: profesional,
-          startsAt: inicio.toISOString(),
+          startsAt: inicio,
           durationMinutes: Number(duracion),
         }),
       });
