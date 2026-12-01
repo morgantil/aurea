@@ -112,3 +112,46 @@ admitir la acción nueva). 5 pruebas de aceptación nuevas, verificadas contra P
 - Sin contraseña: el enlace es la credencial y vence.
 - El paciente nunca ve datos de otro paciente.
 - `pnpm e2e` abre el enlace en otra pestaña y verifica la reserva o el límite.
+
+## Ampliación (agregado 2026-11-30): la reserva y la reprogramación pasan a respetar las reglas del negocio (AGE-17)
+
+**Hallazgo serio**: `portal.book()` insertaba el turno directo contra la base, sin pasar por
+`scheduling.createAppointment`. Eso significaba que un paciente podía reservar **fuera del
+horario de atención, sobre un bloqueo o un feriado, o para un servicio que el profesional no
+tiene habilitado** — ninguna de las reglas de `HU-027`/`HU-030`/`HU-032` lo frenaba, aunque esas
+mismas reglas sí se exigían del lado del negocio. `AGE-17` pide explícitamente "reserva por el
+cliente final... **respetando reglas del negocio**": no se cumplía.
+
+`portal.reschedule()` tenía el mismo problema, y al corregirlo apareció un segundo bug, más viejo
+y sin relación con el portal: `scheduling.rescheduleAppointment` (el que usa el negocio también)
+**nunca atrapaba la superposición de horario** al insertar el turno nuevo — a diferencia de
+`createAppointment`, que sí lo hace. Reprogramar a un horario ya ocupado tiraba un error crudo de
+Postgres (500), no un `409` entendible. Corregido en la raíz, beneficia a los dos caminos.
+
+### Supuestos (regla 2 de `AGENTS.md`)
+
+- **El paciente nunca tiene `allowOverbook` ni `allowServiceOverride`**: esos permisos son para
+  cuando el propio negocio decide romper una regla a propósito; un paciente no tiene ese criterio
+  ni ese permiso, así que cualquier conflicto se rechaza siempre, sin excepción posible.
+- **`book()` ya no corre en una sola transacción**: delega la creación en
+  `scheduling.createAppointment`, que abre la suya propia (anidar transacciones sobre conexiones
+  distintas no es seguro). Queda una ventana de carrera muy chica entre el chequeo del cupo de
+  turnos activos y el alta — aceptada a propósito: es un riesgo menor comparado con no validar
+  nada de lo anterior, que es lo que había.
+- **`reschedule()` sigue conservando el `id` del turno** (decisión de la ampliación anterior): en
+  vez de delegar en `rescheduleAppointment` (que cambia el `id`), se agregó
+  `scheduling.assertAppointmentBookable` — la misma validación, exportada para reusar sin heredar
+  ese cambio de contrato.
+
+### Criterios de aceptación
+
+- Reservar o reprogramar sobre un bloqueo, un feriado, fuera de horario o para un servicio no
+  habilitado se rechaza, sin ninguna excepción para el paciente.
+- Reprogramar a un horario ya ocupado devuelve `409`, no un error interno.
+
+### Estado: ✅ terminado 2026-11-30
+
+`scheduling.createAppointment` ganó `assertAppointmentBookable` en su puerta pública, para reuso
+desde otros módulos. 2 pruebas de aceptación nuevas en `apps/api/src/portal.test.ts` más 1 en
+`apps/api/src/scheduling.test.ts` (para la reprogramación del lado del negocio), todas contra
+Postgres real. 656 de 659 en verde.

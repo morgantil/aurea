@@ -251,6 +251,61 @@ describe("portal del paciente", () => {
     expect(actualizado?.starts_at).toContain(`${manana}T20:00`);
   });
 
+  it("no puede reservar sobre un bloqueo del profesional (AGE-17: respeta las reglas del negocio)", async () => {
+    const otroDia = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    const bloqueo = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/blocks",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        professionalId: PROFESSIONAL,
+        startsAt: `${otroDia}T10:00:00.000Z`,
+        endsAt: `${otroDia}T12:00:00.000Z`,
+        reason: "licencia",
+      },
+    });
+    expect(bloqueo.statusCode, JSON.stringify(bloqueo.json())).toBe(201);
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/portal/appointments",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        branchId: BRANCH,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        startsAt: `${otroDia}T10:30:00.000Z`,
+      },
+    });
+    // antes de esta historia, el portal no verificaba bloqueos y esto se aceptaba (201)
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(412);
+    expect(response.json().detail).toContain("bloque");
+  });
+
+  it("no puede reprogramar sobre el mismo bloqueo", async () => {
+    const otroDia = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/portal/appointments/${appointmentId}/reschedule`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { startsAt: `${otroDia}T10:30:00.000Z` },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(412);
+    expect(response.json().detail).toContain("bloque");
+
+    // el turno sigue en el horario del paso anterior, intacto
+    const propios = await app.inject({
+      method: "GET",
+      url: "/v1/portal/appointments",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const actual = (propios.json().upcoming as { id: string; starts_at: string }[]).find(
+      (a) => a.id === appointmentId,
+    );
+    expect(actual?.starts_at).toContain(`${manana}T20:00`);
+  });
+
   it("no puede cancelar el turno de otra persona", async () => {
     const otroToken = await app.inject({
       method: "POST",

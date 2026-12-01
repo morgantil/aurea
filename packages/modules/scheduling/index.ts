@@ -4,6 +4,7 @@
 
 export {
   agendaForDay,
+  assertAppointmentBookable,
   availability,
   type CreateAppointmentInput,
   changeAppointmentStatus,

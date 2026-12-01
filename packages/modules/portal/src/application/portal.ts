@@ -7,7 +7,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { publishEvent, withPlatformTx, withTenantTx } from "@aurea/db";
 import type { TenantId, UserId } from "@aurea/kernel";
-import { createEvent, DomainError, uuidv7 } from "@aurea/kernel";
+import { createEvent, DomainError } from "@aurea/kernel";
+import { assertAppointmentBookable, createAppointment } from "@aurea/module-scheduling";
 import {
   assertActiveLimit,
   assertBookable,
@@ -132,7 +133,7 @@ export async function appointments(session: PortalSession) {
               pr.full_name AS professional, b.name AS branch
          FROM scheduling.appointment a
          JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
-         JOIN scheduling.professional pr ON pr.tenant_id = a.tenant_id AND pr.id = a.professional_id
+         LEFT JOIN scheduling.professional pr ON pr.tenant_id = a.tenant_id AND pr.id = a.professional_id
          JOIN app.branch b ON b.tenant_id = a.tenant_id AND b.id = a.branch_id
         WHERE a.patient_id = $1
         ORDER BY a.starts_at DESC LIMIT 50`,
@@ -169,14 +170,30 @@ export async function bookableServices(session: PortalSession, branchId: string)
   });
 }
 
-/** Reserva un turno desde el portal. */
+/**
+ * Reserva un turno desde el portal (AGE-17: "respetando reglas del negocio").
+ *
+ * Hasta esta historia, el portal insertaba el turno directo, pasando por alto todo lo que
+ * `scheduling.createAppointment` ya validaba para el alta del lado del negocio: horario de
+ * atención, bloqueos, feriados y qué servicios tiene habilitados el profesional. Un paciente
+ * podía reservar fuera de horario, sobre un bloqueo o un servicio que ese profesional no hace —
+ * ninguna de las reglas de `HU-027`/`HU-030`/`HU-032` lo frenaba. Ahora el portal delega la
+ * creación en `createAppointment`, sin `allowOverbook` ni `allowServiceOverride`: un paciente
+ * nunca tiene ese permiso, así que cualquier conflicto se rechaza siempre, sin excepción.
+ *
+ * No corre en una sola transacción con las validaciones previas (estado del paciente, cupo de
+ * turnos activos): `createAppointment` abre la suya propia, y anidar transacciones sobre
+ * conexiones distintas no es seguro. El cupo de turnos activos queda con una ventana de carrera
+ * muy chica entre el chequeo y el alta — aceptado a propósito, documentado en `pendientes.md`: es
+ * un riesgo menor comparado con no validar nada de lo anterior, que es lo que había antes.
+ */
 export async function book(
   session: PortalSession,
   input: { branchId: string; serviceId: string; professionalId: string; startsAt: string },
 ) {
   assertBookable({ startsAt: input.startsAt });
 
-  return withTenantTx(session, async (tx) => {
+  const { duracion, precioMinor } = await withTenantTx(session, async (tx) => {
     const paciente = await tx.query("SELECT status FROM crm.patient WHERE id = $1", [
       session.patientId,
     ]);
@@ -198,9 +215,6 @@ export async function book(
     );
     if (!servicio.rows[0]) throw new DomainError("NOT_FOUND", "el servicio no existe");
 
-    const duracion = Number(servicio.rows[0].duration_minutes);
-    const fin = new Date(new Date(input.startsAt).getTime() + duracion * 60_000).toISOString();
-
     // precio vigente para la sucursal
     const precio = await tx.query(
       `SELECT amount_minor FROM catalog.service_price
@@ -210,49 +224,30 @@ export async function book(
       [input.serviceId, input.branchId],
     );
 
-    const appointmentId = uuidv7();
-    try {
-      await tx.query(
-        `INSERT INTO scheduling.appointment
-           (tenant_id, id, branch_id, patient_id, service_id, professional_id, starts_at, ends_at, price_minor, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [
-          session.tenantId,
-          appointmentId,
-          input.branchId,
-          session.patientId,
-          input.serviceId,
-          input.professionalId,
-          input.startsAt,
-          fin,
-          precio.rows[0]?.amount_minor ?? 0n,
-          null,
-        ],
-      );
-    } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        (error as { code?: string }).code === "23P01"
-      ) {
-        throw new DomainError("CONFLICT", "ese horario ya está tomado", {
-          startsAt: input.startsAt,
-        });
-      }
-      throw error;
-    }
+    return {
+      duracion: Number(servicio.rows[0].duration_minutes),
+      precioMinor: BigInt(precio.rows[0]?.amount_minor ?? 0n),
+    };
+  });
 
-    await tx.query(
-      `INSERT INTO scheduling.appointment_status_history
-         (tenant_id, appointment_id, from_status, to_status, reason)
-       VALUES ($1,$2,NULL,'scheduled','reservado desde el portal')`,
-      [session.tenantId, appointmentId],
-    );
+  const creado = await createAppointment(
+    { tenantId: session.tenantId },
+    {
+      branchId: input.branchId,
+      patientId: session.patientId,
+      serviceId: input.serviceId,
+      professionalId: input.professionalId,
+      startsAt: input.startsAt,
+      durationMinutes: duracion,
+      priceMinor: precioMinor,
+    },
+  );
 
+  await withTenantTx(session, async (tx) => {
     await tx.query(
       `INSERT INTO portal.activity (tenant_id, patient_id, action, detail)
        VALUES ($1,$2,'book',$3)`,
-      [session.tenantId, session.patientId, appointmentId],
+      [session.tenantId, session.patientId, creado.appointmentId],
     );
 
     await publishEvent(
@@ -260,12 +255,16 @@ export async function book(
       createEvent({
         type: "portal.appointment.booked",
         tenantId: session.tenantId,
-        payload: { appointmentId, patientId: session.patientId, startsAt: input.startsAt },
+        payload: {
+          appointmentId: creado.appointmentId,
+          patientId: session.patientId,
+          startsAt: input.startsAt,
+        },
       }),
     );
-
-    return { appointmentId, startsAt: input.startsAt, endsAt: fin };
   });
+
+  return { appointmentId: creado.appointmentId, startsAt: input.startsAt, endsAt: creado.endsAt };
 }
 
 /** Cancela un turno propio, con la anticipación mínima. */
@@ -314,6 +313,12 @@ export async function cancel(session: PortalSession, appointmentId: string, reas
  * Reprograma un turno propio: mismo turno, horario nuevo. No se cancela uno y se crea otro, para
  * que la traza del historial cuente qué pasó.
  */
+/**
+ * Reprograma un turno propio, conservando su `id` (decisión de `HU-021`: no se trata como
+ * cancelar y crear uno nuevo). Antes de esta historia no verificaba horario, bloqueos ni
+ * feriados — se agrega aquí, vía `assertAppointmentBookable`, sin tocar esa decisión de diseño
+ * (si usara `scheduling.rescheduleAppointment` en cambio, el turno cambiaría de `id`).
+ */
 export async function reschedule(
   session: PortalSession,
   appointmentId: string,
@@ -321,32 +326,48 @@ export async function reschedule(
 ) {
   assertBookable({ startsAt: newStartsAt });
 
-  return withTenantTx(session, async (tx) => {
+  const turno = await withTenantTx(session, async (tx) => {
     const { rows } = await tx.query(
-      "SELECT patient_id, starts_at, ends_at, status FROM scheduling.appointment WHERE id = $1",
+      `SELECT patient_id, branch_id, professional_id, resource_id, starts_at, ends_at, status
+         FROM scheduling.appointment WHERE id = $1`,
       [appointmentId],
     );
-    const turno = rows[0];
-    if (!turno) throw new DomainError("NOT_FOUND", "el turno no existe", { appointmentId });
-    if (turno.patient_id !== session.patientId) {
+    const fila = rows[0];
+    if (!fila) throw new DomainError("NOT_FOUND", "el turno no existe", { appointmentId });
+    if (fila.patient_id !== session.patientId) {
       throw new DomainError("FORBIDDEN", "ese turno no es tuyo");
     }
-    if (!["scheduled", "confirmed"].includes(turno.status as string)) {
+    if (!["scheduled", "confirmed"].includes(fila.status as string)) {
       throw new DomainError("PRECONDITION_FAILED", "ese turno ya no se puede reprogramar", {
-        status: turno.status,
+        status: fila.status,
       });
     }
 
-    const decision = canCancelFromPortal(new Date(turno.starts_at).toISOString());
+    const decision = canCancelFromPortal(new Date(fila.starts_at).toISOString());
     if (!decision.allowed) {
       throw new DomainError("PRECONDITION_FAILED", decision.reason ?? "no se puede reprogramar", {
         appointmentId,
       });
     }
 
-    const duracionMs = new Date(turno.ends_at).getTime() - new Date(turno.starts_at).getTime();
-    const nuevoFin = new Date(new Date(newStartsAt).getTime() + duracionMs).toISOString();
+    return fila;
+  });
 
+  const duracionMs = new Date(turno.ends_at).getTime() - new Date(turno.starts_at).getTime();
+  const nuevoFin = new Date(new Date(newStartsAt).getTime() + duracionMs).toISOString();
+
+  await assertAppointmentBookable(
+    { tenantId: session.tenantId },
+    {
+      branchId: turno.branch_id,
+      professionalId: turno.professional_id,
+      ...(turno.resource_id ? { resourceId: turno.resource_id } : {}),
+      startsAt: newStartsAt,
+      endsAt: nuevoFin,
+    },
+  );
+
+  return withTenantTx(session, async (tx) => {
     try {
       await tx.query(
         `UPDATE scheduling.appointment

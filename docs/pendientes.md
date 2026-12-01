@@ -1274,3 +1274,25 @@ de cada profesional) y se agregó `scheduling.schedule_exception` para el caso p
 como terminado en `cobertura-requisitos.md` por esto, para no sobre-reportar.
 
 → Sin pantalla propia para cargar horario propio o excepciones: por ahora es API only.
+
+**✅ 2026-11-30 · AGE-17 — la reserva online no respetaba las reglas del negocio, y un bug de
+`rescheduleAppointment` encontrado en el camino**
+Hallazgo serio: `portal.book()` insertaba el turno directo contra la base, **sin pasar por
+`scheduling.createAppointment`**. Un paciente podía reservar fuera de horario, sobre un bloqueo o
+un feriado, o para un servicio que el profesional no tiene habilitado — ninguna de las reglas de
+`HU-027`/`HU-030`/`HU-032` lo frenaba, aunque el lado del negocio sí las exige. `portal.book()`
+ahora delega en `createAppointment` (sin `allowOverbook` ni `allowServiceOverride`: un paciente
+nunca tiene esos permisos). `portal.reschedule()` tenía el mismo problema; se agregó
+`scheduling.assertAppointmentBookable` (exportado desde la puerta pública del módulo) para que
+reusara la misma validación sin heredar el cambio de `id` que tiene `rescheduleAppointment`.
+
+**Bug más viejo, sin relación con el portal, encontrado al escribir la prueba de lo anterior**:
+`scheduling.rescheduleAppointment` nunca atrapaba la superposición de horario al insertar el
+turno nuevo — a diferencia de `createAppointment`, que sí lo hace desde el principio. Reprogramar
+el lado del negocio a un horario ya ocupado por el mismo profesional tiraba un error crudo de
+Postgres (500), no un `409` entendible. Corregido con el mismo `try/catch` que ya usa
+`createAppointment`.
+
+3 pruebas de aceptación nuevas contra Postgres real (2 en `apps/api/src/portal.test.ts`, 1 en
+`apps/api/src/scheduling.test.ts` — la de "con permiso y motivo, el sobrecupo se acepta" ya
+cubría el camino feliz de `rescheduleAppointment`; la nueva prueba este `try/catch`).

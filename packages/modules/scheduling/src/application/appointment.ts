@@ -144,6 +144,27 @@ function horasA(
   return { opensAt: row.opens_at.slice(0, 5), closesAt: row.closes_at.slice(0, 5) };
 }
 
+/**
+ * Valida horario, bloqueos y feriados (HU-027) para quien no tiene — ni puede tener — el permiso
+ * de sobrecupo: usada por `portal.reschedule`, donde el paciente reprograma su propio turno sin
+ * ninguna sesión interna de por medio.
+ */
+export async function assertAppointmentBookable(
+  context: SchedulingContext,
+  input: {
+    branchId: string;
+    professionalId?: string;
+    resourceId?: string;
+    startsAt: string;
+    endsAt: string;
+  },
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    const conflictos = await conflictContext(tx, input);
+    assertBookable({ startsAt: input.startsAt, endsAt: input.endsAt }, conflictos);
+  });
+}
+
 export async function createAppointment(
   context: SchedulingContext,
   input: CreateAppointmentInput,
@@ -406,65 +427,79 @@ export async function rescheduleAppointment(
   input: { startsAt: string; durationMinutes: number; reason?: string; overbookReason?: string },
   options?: { allowOverbook?: boolean },
 ) {
-  return withTenantTx(context, async (tx) => {
-    const { rows } = await tx.query(
-      `SELECT branch_id, patient_id, service_id, professional_id, resource_id, price_minor
+  const fin = endsAt(input.startsAt, input.durationMinutes);
+  try {
+    return await withTenantTx(context, async (tx) => {
+      const { rows } = await tx.query(
+        `SELECT branch_id, patient_id, service_id, professional_id, resource_id, price_minor
          FROM scheduling.appointment WHERE id = $1`,
-      [appointmentId],
-    );
-    const original = rows[0];
-    if (!original) throw new DomainError("NOT_FOUND", "el turno no existe", { appointmentId });
+        [appointmentId],
+      );
+      const original = rows[0];
+      if (!original) throw new DomainError("NOT_FOUND", "el turno no existe", { appointmentId });
 
-    const fin = endsAt(input.startsAt, input.durationMinutes);
-    const conflictos = await conflictContext(tx, {
-      branchId: original.branch_id,
-      professionalId: original.professional_id,
-      ...(original.resource_id ? { resourceId: original.resource_id } : {}),
-      startsAt: input.startsAt,
-      endsAt: fin,
-    });
-    assertBookable({ startsAt: input.startsAt, endsAt: fin }, conflictos, {
-      allowOverbook: options?.allowOverbook ?? false,
-      ...(input.overbookReason ? { overbookReason: input.overbookReason } : {}),
-    });
+      const conflictos = await conflictContext(tx, {
+        branchId: original.branch_id,
+        professionalId: original.professional_id,
+        ...(original.resource_id ? { resourceId: original.resource_id } : {}),
+        startsAt: input.startsAt,
+        endsAt: fin,
+      });
+      assertBookable({ startsAt: input.startsAt, endsAt: fin }, conflictos, {
+        allowOverbook: options?.allowOverbook ?? false,
+        ...(input.overbookReason ? { overbookReason: input.overbookReason } : {}),
+      });
 
-    await tx.query(
-      "UPDATE scheduling.appointment SET status = 'rescheduled', updated_at = now(), version = version + 1 WHERE id = $1",
-      [appointmentId],
-    );
+      await tx.query(
+        "UPDATE scheduling.appointment SET status = 'rescheduled', updated_at = now(), version = version + 1 WHERE id = $1",
+        [appointmentId],
+      );
 
-    const nuevoId = uuidv7();
-    await tx.query(
-      `INSERT INTO scheduling.appointment
+      const nuevoId = uuidv7();
+      await tx.query(
+        `INSERT INTO scheduling.appointment
          (tenant_id, id, branch_id, patient_id, service_id, professional_id, resource_id,
           starts_at, ends_at, price_minor, created_by)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [
-        context.tenantId,
-        nuevoId,
-        original.branch_id,
-        original.patient_id,
-        original.service_id,
-        original.professional_id,
-        original.resource_id,
-        input.startsAt,
-        fin,
-        original.price_minor,
-        context.userId ?? null,
-      ],
-    );
+        [
+          context.tenantId,
+          nuevoId,
+          original.branch_id,
+          original.patient_id,
+          original.service_id,
+          original.professional_id,
+          original.resource_id,
+          input.startsAt,
+          fin,
+          original.price_minor,
+          context.userId ?? null,
+        ],
+      );
 
-    await publishEvent(
-      tx,
-      createEvent({
-        type: "scheduling.appointment.rescheduled",
-        tenantId: context.tenantId,
-        payload: { from: appointmentId, to: nuevoId, reason: input.reason ?? null },
-      }),
-    );
+      await publishEvent(
+        tx,
+        createEvent({
+          type: "scheduling.appointment.rescheduled",
+          tenantId: context.tenantId,
+          payload: { from: appointmentId, to: nuevoId, reason: input.reason ?? null },
+        }),
+      );
 
-    return { appointmentId: nuevoId, replaced: appointmentId };
-  });
+      return { appointmentId: nuevoId, replaced: appointmentId };
+    });
+  } catch (error) {
+    // bug real, encontrado al cerrar HU-021/AGE-17: a diferencia de `createAppointment`, esta
+    // función nunca atrapaba la superposición de horario — un 500 crudo de Postgres en vez de un
+    // 409 entendible al reprogramar a un horario ya ocupado.
+    if (esSuperposicion(error)) {
+      throw new DomainError(
+        "CONFLICT",
+        "el horario ya está ocupado para ese recurso o profesional",
+        { startsAt: input.startsAt, endsAt: fin },
+      );
+    }
+    throw error;
+  }
 }
 
 /** Consulta si un horario está libre, sin escribir nada. */
