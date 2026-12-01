@@ -1185,3 +1185,21 @@ nada útil a quien está agendando. `instanteDesde(dia, horaDelDia)` en `apps/we
 valida antes de convertir y tira un mensaje entendible ("Elegí una fecha y una hora válidas.").
 Usado en `NuevoTurno.tsx` (alta de turno) y `Portal.tsx` (reserva y reprogramación del paciente),
 los tres lugares que armaban el instante a mano.
+
+**✅ 2026-11-30 · PLN — cerrado el cupo de usuarios (`seats`), el único que había quedado afuera**
+Quedaba documentado como pendiente: `iam` no puede importar `billing` sin cerrar un ciclo
+(`billing` ya depende de `iam` para `requirePermission`). Se resolvió donde ya conviven las dos
+dependencias sin ese problema: un `preHandler` más en `apps/api/src/server.ts`, igual que el
+guardián de sesión. No se aplica al primer usuario del negocio (`isFirst`, vía `countUsers`): ese
+alta es el arranque, no una invitación de más que pueda exceder el cupo.
+
+**Tres pruebas de `apps/api/src/reports.test.ts` encontradas rotas por el mismo motivo que la de
+`scheduling`**: fechas fijas de un día concreto, que quedan en el pasado apenas pasa esa fecha.
+Corregidas con el mismo criterio: relativas a "ahora", no a un día fijo.
+
+**El mismo bug, una cuarta vez, bloqueando `pnpm e2e` directamente**: `scripts/datos-demo.mjs`
+armaba los cuatro turnos de la demo con una hora fija del día (`10:00`, `12:00`, ...). Corrido de
+noche, esas horas ya pasaron y el alta se rechaza en silencio (`turno.ok` queda `false`, nadie se
+entera). Igual que las pruebas: ahora es relativo a "ahora" (`Date.now() + offset`). También se
+ajustó `tools/e2e/circuito.mjs` para que la hora armada siempre tenga el cero a la izquierda
+(`09:00`, no `9:00`) — el mismo problema que el bug de interfaz de más arriba, pero en la prueba.

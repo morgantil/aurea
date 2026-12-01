@@ -110,7 +110,7 @@ try {
   const ahora = Date.now();
   const desplazamiento = 40 + (Math.floor(ahora / 60000) % 60);
   const enDias = new Date(ahora + desplazamiento * 86400000);
-  const horaTurno = `${9 + (Math.floor(ahora / 1000) % 8)}:${["00", "15", "30", "45"][Math.floor(ahora / 60000) % 4]}`;
+  const horaTurno = `${String(9 + (Math.floor(ahora / 1000) % 8)).padStart(2, "0")}:${["00", "15", "30", "45"][Math.floor(ahora / 60000) % 4]}`;
   const diaFuturo = enDias.toISOString().slice(0, 10);
   await escribir(pagina, "#dia", diaFuturo);
   await pagina.waitForTimeout(1800);
@@ -223,7 +223,7 @@ try {
   const diaPortal = new Date(ahoraPortal + (30 + (Math.floor(ahoraPortal / 60000) % 60)) * 86400000)
     .toISOString()
     .slice(0, 10);
-  const horaPortal = `${9 + (Math.floor(ahoraPortal / 1000) % 8)}:${["00", "15", "30", "45"][Math.floor(ahoraPortal / 60000) % 4]}`;
+  const horaPortal = `${String(9 + (Math.floor(ahoraPortal / 1000) % 8)).padStart(2, "0")}:${["00", "15", "30", "45"][Math.floor(ahoraPortal / 60000) % 4]}`;
   await escribir(portal, "#portal-fecha", diaPortal);
   await escribir(portal, "#portal-hora", horaPortal);
   await clic(portal, "Reservar");

@@ -7,6 +7,7 @@ export {
   authorizeForUser,
   type CreateUserInput,
   confirmTotp,
+  countUsers,
   createRole,
   createUser,
   enrollTotp,

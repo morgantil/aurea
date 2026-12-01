@@ -172,7 +172,6 @@ export const PERMISSIONS: Record<
     scope: "tenant",
     sensitive: true,
   },
-
   "finance.charge.write": {
     description: "Cargar una venta a la cuenta corriente",
     scope: "tenant",
@@ -269,6 +268,11 @@ export const PERMISSIONS: Record<
   },
   "staff.commission.read": {
     description: "Ver el reporte de comisiones",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "reports.read": {
+    description: "Ver los reportes del negocio",
     scope: "tenant",
     sensitive: true,
   },

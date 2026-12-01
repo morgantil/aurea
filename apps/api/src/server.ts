@@ -4,16 +4,16 @@
  * Registra observabilidad, salud, el guardián de sesión y las rutas de cada módulo.
  */
 
-import type { TenantId } from "@aurea/kernel";
+import { type TenantId, toProblem } from "@aurea/kernel";
 import { auditRoutes } from "@aurea/module-audit";
-import { billingRoutes } from "@aurea/module-billing";
+import { assertCanAdd, billingRoutes } from "@aurea/module-billing";
 import { catalogRoutes } from "@aurea/module-catalog";
 import { commsRoutes } from "@aurea/module-comms";
 import { copilotRoutes } from "@aurea/module-copilot";
 import { crmRoutes } from "@aurea/module-crm";
 import { documentsRoutes } from "@aurea/module-documents";
 import { collectionsRoutes, financeRoutes } from "@aurea/module-finance";
-import { iamRoutes, sessionUser } from "@aurea/module-iam";
+import { countUsers, iamRoutes, sessionUser } from "@aurea/module-iam";
 import { integrationsRoutes } from "@aurea/module-integrations";
 import { inventoryRoutes } from "@aurea/module-inventory";
 import { orgRoutes } from "@aurea/module-org";
@@ -99,6 +99,32 @@ export function buildServer() {
     }
 
     request.headers["x-user-id"] = usuario.userId;
+  });
+
+  /**
+   * Cupo de usuarios del plan (métrica `seats`, pendiente desde el cierre de `PLN` del
+   * 2026-11-30).
+   *
+   * `billing.assertCanAdd` no puede vivir dentro de `iam` sin cerrar un ciclo: `billing` ya
+   * depende de `iam` para `requirePermission`. El cruce se resuelve aquí arriba, donde ya conviven
+   * las dos dependencias sin problema. No se aplica al primer usuario del negocio (`isFirst`): ese
+   * alta es el arranque, no una invitación de más que pueda exceder un cupo.
+   */
+  app.addHook("preHandler", async (request, reply) => {
+    if (request.method !== "POST" || request.url.split("?")[0] !== "/v1/iam/users") return;
+    const tenantId = request.headers["x-tenant-id"];
+    if (typeof tenantId !== "string" || !tenantId) return; // el guardián de abajo ya lo rechaza
+
+    const context = { tenantId: tenantId as TenantId };
+    const esPrimero = (await countUsers(context)) === 0;
+    if (esPrimero) return;
+
+    try {
+      await assertCanAdd(context, "seats");
+    } catch (error) {
+      const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
+      reply.code(problema.status).type("application/problem+json").send(problema);
+    }
   });
 
   // un POST sin cuerpo es válido (por ejemplo, convertir un presupuesto). Fastify lo rechaza por

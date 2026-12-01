@@ -83,7 +83,6 @@ const profesional = crypto.randomUUID();
 }
 
 const pacientes = ["Ana Gómez", "Bruno Pérez", "Carla Ruiz", "Diego Sosa"];
-const hoy = new Date().toISOString().slice(0, 10);
 let creados = 0;
 
 for (const [indice, nombre] of pacientes.entries()) {
@@ -97,7 +96,9 @@ for (const [indice, nombre] of pacientes.entries()) {
   });
   if (!paciente.ok) continue;
 
-  const hora = `${hoy}T${String(10 + indice * 2).padStart(2, "0")}:00:00.000Z`;
+  // instante relativo a "ahora", no a una hora fija del día: una hora fija del tipo "10:00" queda
+  // en el pasado apenas se corre el script después de esa hora, y entonces no se crea nada.
+  const hora = new Date(Date.now() + (5 + indice * 70) * 60_000).toISOString();
   const turno = await json("/v1/scheduling/appointments", {
     method: "POST",
     headers: auth,
