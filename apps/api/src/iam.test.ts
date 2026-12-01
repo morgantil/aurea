@@ -338,4 +338,33 @@ describe("roles predefinidos", () => {
     });
     expect(rechazada.statusCode).toBe(403);
   });
+
+  it("el admin usa un permiso agregado al catálogo después de su alta, sin que nadie lo reconceda", async () => {
+    // reproduce el bug real del 2026-11-30: `bootstrapAdmin` corre una sola vez, al alta del
+    // primer usuario, y copia el catálogo de ESE momento a `role_permission`. Un negocio dado de
+    // alta antes de agregar un permiso nuevo se quedaba sin poder usarlo para siempre, porque
+    // nada lo volvía a conceder. Se simula borrando la fila como si nunca se hubiera insertado.
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `DELETE FROM iam.role_permission
+          WHERE tenant_id = $1 AND permission = 'staff.rule.write'
+            AND role_id = (SELECT id FROM iam.role WHERE tenant_id = $1 AND key = 'admin')`,
+        [tenantId],
+      );
+    });
+
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/staff/rules",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: {
+        professionalId: "00000000-0000-4000-8000-000000000000",
+        kind: "percent",
+        value: 1000,
+      },
+    });
+    // el admin sigue pudiendo: el permiso vive en el catálogo vigente, no en la foto congelada
+    expect(respuesta.statusCode).not.toBe(403);
+  });
 });

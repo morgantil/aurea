@@ -1092,3 +1092,23 @@ con el turno que la originó. Conectarlo es trabajo nuevo, no de esta historia.
 → Sin pantalla en `#/comisiones` para asignar derivador, fijar categoría/tarifa o ver el reporte:
 por ahora es API only (ver "Fuera de alcance" de `HU-026-comisiones-derivador-honorarios-y-reversa.md`).
 
+**✅ 2026-11-30 · Pantalla de `#/comisiones` para HU-026, y un bug real encontrado en el camino**
+Se agregaron las cuatro secciones que faltaban: derivador de un turno, categoría y honorario,
+comisiones pendientes con botón de reversa (con motivo), y reporte del mes. Probado en el
+navegador contra el tenant demo real, sin errores en consola.
+
+**Bug real encontrado y corregido**: el usuario administrador del tenant demo (dado de alta hace
+tiempo, antes de `HU-026`) recibió `403` al usar `staff.category.write` — un permiso que no existía
+cuando se lo bootstrapeó. Causa: `bootstrapAdmin` copia el catálogo de permisos a
+`iam.role_permission` **una sola vez**, al alta del primer usuario. Cualquier negocio dado de alta
+antes de agregar un permiso nuevo al catálogo queda **para siempre** sin poder usarlo, porque nada
+lo vuelve a conceder — no es un problema solo de este tenant de prueba, es un defecto de diseño que
+iba a repetirse cada vez que se agregue una función nueva a cualquier negocio real ya existente.
+
+Corregido en la raíz: `getGrants` (`packages/modules/iam/src/application/iam.ts`) ahora detecta si
+el usuario tiene el rol `admin` y, en ese caso, devuelve **todo el catálogo vigente** calculado en
+el momento, sin pasar por `iam.role_permission`. El rol admin deja de depender de una foto
+congelada. Prueba de regresión en `apps/api/src/iam.test.ts`: borra a mano la fila de un permiso
+del admin (simulando que se agregó después de su alta) y confirma que igual puede usarlo.
+585 de 588 en verde (sin cambios en el recuento de los 3 de siempre).
+

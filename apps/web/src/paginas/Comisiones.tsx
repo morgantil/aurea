@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 import { pesos } from "../api.ts";
 import {
+  asignarDerivador,
   type ComisionPendiente,
   comisionesPendientes,
   crearRegla,
+  crearTarifa,
+  ETIQUETA_CONCEPTO,
+  type FilaReporte,
+  fijarCategoria,
   type Liquidacion,
   liquidaciones,
   liquidar,
@@ -14,6 +19,10 @@ import {
   profesionales,
   type Regla,
   reglas,
+  reporteComisiones,
+  revertirComision,
+  type TarifaHonorario,
+  tarifasDe,
 } from "../api-comisiones.ts";
 import { mesActual, nombreMes } from "../api-reportes.ts";
 import { servicios } from "../api-ventas.ts";
@@ -41,6 +50,14 @@ export function Comisiones({ sesion, branchId }: { sesion: Sesion; branchId: str
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [refresco, setRefresco] = useState(0);
+
+  const [categoria, setCategoria] = useState("");
+  const [tarifas, setTarifas] = useState<TarifaHonorario[]>([]);
+  const [valorTarifa, setValorTarifa] = useState("5000");
+  const [turnoDerivado, setTurnoDerivado] = useState("");
+  const [derivadorElegido, setDerivadorElegido] = useState("");
+  const [motivoReversa, setMotivoReversa] = useState<Record<string, string>>({});
+  const [reporte, setReporte] = useState<{ rows: FilaReporte[]; totalMinor: string } | null>(null);
 
   useEffect(() => {
     profesionales(sesion)
@@ -91,6 +108,22 @@ export function Comisiones({ sesion, branchId }: { sesion: Sesion; branchId: str
 
   const totalPendiente = pendientes.reduce((suma, fila) => suma + BigInt(fila.amountMinor), 0n);
 
+  useEffect(() => {
+    const actual = lista.find((profesional) => profesional.id === elegido);
+    setCategoria(actual?.category ?? "");
+  }, [elegido, lista]);
+
+  useEffect(() => {
+    void refresco;
+    if (!categoria.trim()) {
+      setTarifas([]);
+      return;
+    }
+    tarifasDe(sesion, categoria)
+      .then((datos) => setTarifas(datos.feeRates))
+      .catch(() => setTarifas([]));
+  }, [sesion, categoria, refresco]);
+
   async function agregarRegla() {
     if (!elegido) return;
     setError(null);
@@ -139,6 +172,77 @@ export function Comisiones({ sesion, branchId }: { sesion: Sesion; branchId: str
       setRefresco((valor) => valor + 1);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos registrar el pago.");
+    }
+  }
+
+  async function guardarCategoriaYTarifa() {
+    if (!elegido || !categoria.trim()) return;
+    setError(null);
+    setAviso(null);
+    try {
+      await fijarCategoria(sesion, elegido, categoria.trim());
+      const puntos = Math.round(Number(valorTarifa) * 100);
+      if (puntos > 0) {
+        await crearTarifa(sesion, { category: categoria.trim(), valueMinor: puntos });
+      }
+      setAviso(`Categoría "${categoria.trim()}" guardada con su tarifa.`);
+      setLista((actual) =>
+        actual.map((profesional) =>
+          profesional.id === elegido ? { ...profesional, category: categoria.trim() } : profesional,
+        ),
+      );
+      setRefresco((valor) => valor + 1);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos guardar la categoría.");
+    }
+  }
+
+  async function derivarTurno() {
+    if (!turnoDerivado.trim() || !derivadorElegido) return;
+    setError(null);
+    setAviso(null);
+    try {
+      await asignarDerivador(sesion, turnoDerivado.trim(), derivadorElegido);
+      setAviso("Derivador asignado: su comisión se devenga al marcar el turno atendido.");
+      setTurnoDerivado("");
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos asignar el derivador.");
+    }
+  }
+
+  async function revertir(entryId: string) {
+    const motivo = motivoReversa[entryId]?.trim();
+    if (!motivo) {
+      setError("Para revertir una comisión hace falta el motivo.");
+      return;
+    }
+    setError(null);
+    setAviso(null);
+    try {
+      await revertirComision(sesion, entryId, motivo);
+      setAviso("Comisión revertida.");
+      setRefresco((valor) => valor + 1);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos revertir la comisión.");
+    }
+  }
+
+  async function verReporte() {
+    if (!elegido) return;
+    setError(null);
+    try {
+      const desde = `${mes}-01`;
+      const hasta = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)
+        .toISOString()
+        .slice(0, 10);
+      const resultado = await reporteComisiones(sesion, {
+        from: desde,
+        to: hasta,
+        professionalId: elegido,
+      });
+      setReporte(resultado);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos leer el reporte.");
     }
   }
 
@@ -198,6 +302,131 @@ export function Comisiones({ sesion, branchId }: { sesion: Sesion; branchId: str
               <p className="kpi-detalle">se aplica la más específica</p>
             </div>
           </div>
+
+          <section className="tarjeta" aria-labelledby="pendientes-titulo">
+            <h2 id="pendientes-titulo" className="titulo-seccion">
+              Comisiones pendientes
+            </h2>
+            {pendientes.length === 0 ? (
+              <p className="ayuda">Sin comisiones pendientes para este profesional.</p>
+            ) : (
+              <ul className="lista-simple">
+                {pendientes.map((fila) => (
+                  <li key={fila.id} className="barra">
+                    <span>
+                      {pesos(fila.amountMinor)} · {ETIQUETA_CONCEPTO[fila.concept]} ·{" "}
+                      {fila.earned_on}
+                    </span>
+                    <span className="campo campo-inline">
+                      <input
+                        aria-label={`Motivo para revertir la comisión del ${fila.earned_on}`}
+                        placeholder="Motivo de la reversa"
+                        value={motivoReversa[fila.id] ?? ""}
+                        onChange={(evento) =>
+                          setMotivoReversa((actual) => ({
+                            ...actual,
+                            [fila.id]: evento.target.value,
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="secundario"
+                        onClick={() => void revertir(fila.id)}
+                      >
+                        Revertir
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="tarjeta" aria-labelledby="derivador-titulo">
+            <h2 id="derivador-titulo" className="titulo-seccion">
+              Derivador de un turno
+            </h2>
+            <p className="ayuda">
+              Quien derivó la venta cobra su propia comisión, distinta de la de quien atendió.
+            </p>
+            <div className="barra">
+              <div className="campo campo-inline">
+                <label htmlFor="turno-derivado">ID del turno</label>
+                <input
+                  id="turno-derivado"
+                  value={turnoDerivado}
+                  onChange={(evento) => setTurnoDerivado(evento.target.value)}
+                />
+              </div>
+              <div className="campo campo-inline">
+                <label htmlFor="derivador-profesional">Quién derivó</label>
+                <select
+                  id="derivador-profesional"
+                  value={derivadorElegido}
+                  onChange={(evento) => setDerivadorElegido(evento.target.value)}
+                >
+                  <option value="">Elegir…</option>
+                  {lista.map((profesional) => (
+                    <option key={profesional.id} value={profesional.id}>
+                      {profesional.full_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button type="button" className="secundario" onClick={() => void derivarTurno()}>
+                Asignar derivador
+              </button>
+            </div>
+          </section>
+
+          <section className="tarjeta" aria-labelledby="honorario-titulo">
+            <h2 id="honorario-titulo" className="titulo-seccion">
+              Categoría y honorario por sesión
+            </h2>
+            <p className="ayuda">
+              Un honorario fijo por categoría se devenga aparte de la comisión, lo tenga o no.
+            </p>
+            <div className="barra">
+              <div className="campo campo-inline">
+                <label htmlFor="categoria-profesional">Categoría</label>
+                <input
+                  id="categoria-profesional"
+                  value={categoria}
+                  onChange={(evento) => setCategoria(evento.target.value)}
+                  placeholder="junior, senior…"
+                />
+              </div>
+              <div className="campo campo-inline">
+                <label htmlFor="valor-tarifa">Honorario por sesión</label>
+                <input
+                  id="valor-tarifa"
+                  type="number"
+                  min={0}
+                  value={valorTarifa}
+                  onChange={(evento) => setValorTarifa(evento.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="secundario"
+                onClick={() => void guardarCategoriaYTarifa()}
+              >
+                Guardar
+              </button>
+            </div>
+            {tarifas.length === 0 ? (
+              <p className="ayuda">Sin tarifas vigentes para esta categoría.</p>
+            ) : (
+              <ul className="lista-simple">
+                {tarifas.map((tarifa) => (
+                  <li key={tarifa.id}>
+                    {pesos(tarifa.valueMinor)} · {tarifa.category} · desde {tarifa.valid_from}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
           <section className="tarjeta" aria-labelledby="reglas-titulo">
             <h2 id="reglas-titulo" className="titulo-seccion">
@@ -346,6 +575,35 @@ export function Comisiones({ sesion, branchId }: { sesion: Sesion; branchId: str
                 ))}
               </ul>
             )}
+          </section>
+
+          <section className="tarjeta" aria-labelledby="reporte-titulo">
+            <h2 id="reporte-titulo" className="titulo-seccion">
+              Reporte de comisiones del mes
+            </h2>
+            <div className="barra">
+              <button type="button" className="secundario" onClick={() => void verReporte()}>
+                Ver reporte de {nombreMes(mes)}
+              </button>
+            </div>
+            {reporte ? (
+              reporte.rows.length === 0 ? (
+                <p className="ayuda">Sin comisiones en ese período.</p>
+              ) : (
+                <>
+                  <ul className="lista-simple">
+                    {reporte.rows.map((fila) => (
+                      <li key={fila.id}>
+                        {pesos(fila.amountMinor)} · {ETIQUETA_CONCEPTO[fila.concept]} ·{" "}
+                        {fila.professional_name} · {fila.earned_on} ·{" "}
+                        {fila.status === "settled" ? "liquidada" : "pendiente"}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="kpi-detalle">Total: {pesos(reporte.totalMinor)}</p>
+                </>
+              )
+            ) : null}
           </section>
         </>
       )}

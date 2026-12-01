@@ -306,7 +306,32 @@ export async function confirmTotp(
 
 // ---------------------------------------------------------------- autorización
 
+/**
+ * El administrador tiene siempre **todo el catálogo vigente**, no una foto congelada del día en
+ * que se creó: si no fuera así, cada permiso nuevo que se agrega dejaría a todo negocio existente
+ * sin poder usarlo hasta que alguien lo repare a mano (bug real, encontrado el 2026-11-30: el
+ * admin de un negocio ya existente no veía `staff.category.write` ni los otros cuatro permisos de
+ * `HU-026`, porque `bootstrapAdmin` solo corre una vez, al alta del primer usuario).
+ */
+async function esAdmin(tx: Tx, userId: string): Promise<boolean> {
+  const { rows } = await tx.query(
+    `SELECT 1 FROM iam.role_assignment ra
+       JOIN iam.role r ON r.tenant_id = ra.tenant_id AND r.id = ra.role_id
+      WHERE ra.user_id = $1 AND r.key = 'admin' LIMIT 1`,
+    [userId],
+  );
+  return rows.length > 0;
+}
+
 export async function getGrants(tx: Tx, userId: string): Promise<PermissionGrant[]> {
+  if (await esAdmin(tx, userId)) {
+    return Object.entries(PERMISSIONS).map(([permission, definicion]) => ({
+      permission,
+      scope: "tenant" as Scope,
+      needsReauth: definicion.sensitive ?? false,
+    }));
+  }
+
   const { rows } = await tx.query(
     `SELECT rp.permission, rp.scope, ra.branch_id, rp.needs_reauth
        FROM iam.role_assignment ra

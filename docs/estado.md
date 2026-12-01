@@ -14,7 +14,7 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **584 de 587** en verde (verificado contra base real el 2026-11-30; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
+| Pruebas                | **585 de 588** en verde (verificado contra base real el 2026-11-30; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
 | Tablas con aislamiento | **83** verificadas por `check-rls` (verificado 2026-11-30)   |
 | Permiso fino           | **73** endpoints de escritura + **27** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-11-30) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
@@ -60,7 +60,7 @@
 | Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora                 |
 | Reportes (fase 4)               | ✅ los 6 reportes esenciales de `02-alcance-v1.md`: tablero/ingresos, turnos, servicios, saldos (en Cobros), control de caja, primeras consultas y rentabilidad por sesión |
 | Planes y suscripciones (fase 4) | ✅ catálogo, límites por uso, cambio prorrateado y factura inmutable            |
-| Comisiones y personal (fase 4)  | ✅ devengo automático, derivador, honorario por categoría, reversa, liquidación quincenal y pago con asiento contable, con reporte — verificado contra base real (`HU-013`, `HU-026`) |
+| Comisiones y personal (fase 4)  | ✅ devengo automático, derivador, honorario por categoría, reversa, liquidación quincenal, pago con asiento contable, reporte y pantalla propia — verificado contra base real (`HU-013`, `HU-026`) |
 
 ## En curso
 

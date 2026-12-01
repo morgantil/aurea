@@ -8,6 +8,7 @@ export interface Profesional {
   id: string;
   full_name: string;
   branch_id: string;
+  category: string | null;
 }
 
 export interface Regla {
@@ -21,11 +22,34 @@ export interface Regla {
   category_id: string | null;
 }
 
+export type Concepto = "commission" | "referral" | "fee";
+
 export interface ComisionPendiente {
   id: string;
   appointment_id: string;
+  concept: Concepto;
   baseMinor: string;
   amountMinor: string;
+  earned_on: string;
+}
+
+export interface TarifaHonorario {
+  id: string;
+  category: string;
+  valueMinor: string;
+  valid_from: string;
+  valid_to: string | null;
+}
+
+export interface FilaReporte {
+  id: string;
+  professional_id: string;
+  professional_name: string;
+  appointment_id: string;
+  concept: Concepto;
+  baseMinor: string;
+  amountMinor: string;
+  status: string;
   earned_on: string;
 }
 
@@ -98,4 +122,63 @@ export function pagarLiquidacion(sesion: Sesion, settlementId: string, method: M
 /** Puntos básicos a porcentaje legible: 3000 → "30 %". */
 export function porcentaje(valor: string): string {
   return `${(Number(valor) / 100).toFixed(0)} %`;
+}
+
+export const ETIQUETA_CONCEPTO: Record<Concepto, string> = {
+  commission: "comisión",
+  referral: "derivador",
+  fee: "honorario",
+};
+
+export function asignarDerivador(sesion: Sesion, appointmentId: string, referredById: string) {
+  return pedir<{ appointmentId: string; referredById: string }>(
+    sesion,
+    `/v1/staff/appointments/${appointmentId}/referral`,
+    { method: "PUT", body: JSON.stringify({ referredById }) },
+  );
+}
+
+export function fijarCategoria(sesion: Sesion, professionalId: string, category: string) {
+  return pedir<{ professionalId: string; category: string }>(
+    sesion,
+    `/v1/staff/professionals/${professionalId}/category`,
+    { method: "POST", body: JSON.stringify({ category }) },
+  );
+}
+
+export function crearTarifa(
+  sesion: Sesion,
+  input: { category: string; valueMinor: number; validFrom?: string },
+) {
+  return pedir<{ feeRateId: string }>(sesion, "/v1/staff/fee-rates", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function tarifasDe(sesion: Sesion, category: string) {
+  return pedir<{ feeRates: TarifaHonorario[] }>(
+    sesion,
+    `/v1/staff/fee-rates?category=${encodeURIComponent(category)}`,
+  );
+}
+
+export function revertirComision(sesion: Sesion, entryId: string, reason: string) {
+  return pedir<{ entryId: string; status: "reversed" }>(
+    sesion,
+    `/v1/staff/commissions/${entryId}/reverse`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  );
+}
+
+export function reporteComisiones(
+  sesion: Sesion,
+  input: { from: string; to: string; professionalId?: string },
+) {
+  const query = new URLSearchParams({ from: input.from, to: input.to });
+  if (input.professionalId) query.set("professionalId", input.professionalId);
+  return pedir<{ rows: FilaReporte[]; totalMinor: string; count: number }>(
+    sesion,
+    `/v1/staff/commissions/report?${query.toString()}`,
+  );
 }
