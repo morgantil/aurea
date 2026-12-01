@@ -255,7 +255,9 @@ describe("reportes", () => {
     });
     const pacienteNuevoId = nuevoPaciente.json().patientId;
 
-    // turno de hoy, atendido: cuenta como primera consulta
+    // turno de hoy, atendido: cuenta como primera consulta. La hora es "ahora", no un horario fijo
+    // (15:00 UTC): un horario fijo queda en el pasado para la regla de "no agendar en el pasado"
+    // apenas la corrida pasa de esa hora, y la prueba se vuelve flaky según cuándo se la corra.
     const turno = await app.inject({
       method: "POST",
       url: "/v1/scheduling/appointments",
@@ -265,7 +267,7 @@ describe("reportes", () => {
         patientId: pacienteNuevoId,
         serviceId,
         professionalId,
-        startsAt: `${hoy}T15:00:00.000Z`,
+        startsAt: new Date().toISOString(),
         durationMinutes: 30,
       },
     });

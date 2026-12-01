@@ -7,6 +7,7 @@
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { assertCanAdd } from "@aurea/module-billing";
 import {
   assertPatientContactUpdate,
   assertPatientInput,
@@ -37,6 +38,7 @@ export async function createPatient(
   input: PatientInput,
 ): Promise<CreatePatientResult> {
   assertPatientInput(input);
+  await assertCanAdd(context, "patients");
 
   const documento = normalizeDocument(input.document);
   const telefono = normalizePhone(input.phone);

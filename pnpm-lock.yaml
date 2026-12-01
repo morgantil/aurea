@@ -422,6 +422,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-billing':
+        specifier: workspace:*
+        version: link:../billing
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam
@@ -446,6 +449,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-billing':
+        specifier: workspace:*
+        version: link:../billing
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam
@@ -458,6 +464,12 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@aurea/module-billing':
+        specifier: workspace:*
+        version: link:../billing
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam
@@ -525,6 +537,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-billing':
+        specifier: workspace:*
+        version: link:../billing
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam
@@ -562,6 +577,9 @@ importers:
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam
+      '@aurea/module-scheduling':
+        specifier: workspace:*
+        version: link:../scheduling
 
   packages/modules/records:
     dependencies:
@@ -585,6 +603,12 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/retention:
     dependencies:

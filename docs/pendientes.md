@@ -1112,3 +1112,35 @@ congelada. Prueba de regresión en `apps/api/src/iam.test.ts`: borra a mano la f
 del admin (simulando que se agregó después de su alta) y confirma que igual puede usarlo.
 585 de 588 en verde (sin cambios en el recuento de los 3 de siempre).
 
+**✅ 2026-11-30 · PLN — el cupo del plan bloquea de verdad, no solo avisa**
+`billing.assertCanAdd` ya existía ("Control de límite para usar desde otros módulos", con su propio
+comentario explícito) pero **nadie lo llamaba**: mismo patrón que el `status='reversed'` de
+`CMS-04` y la foto congelada del admin — la pieza se construye y nunca se conecta. Se conectó en
+los cuatro puntos de alta reales: `crm.createPatient` (métrica `patients`), `org.createBranch`
+(`branches`), `comms.enqueueMessage` (`messages_month`) y `documents.uploadDocument`
+(`storage_mb`, calculado del tamaño real del archivo). Un negocio sin suscripción activa sigue sin
+tope, a propósito (`assertCanAdd` no hace nada si no hay plan).
+
+Las cuatro llamadas agregan `@aurea/module-billing` como dependencia nueva de `crm`, `org`, `comms`
+y `documents` — seguro porque `billing` no depende de ninguno de los cuatro (solo de `iam`), así
+que no se cierra ningún ciclo.
+
+**Queda pendiente, documentado para no repetir el mismo olvido**: la métrica `seats` (usuarios) no
+se conectó. Haría falta que `iam` llamara a `billing` para frenar una invitación de usuario, pero
+`billing` ya depende de `iam` (para `requirePermission`) — conectarlo así cerraría un ciclo.
+Conectarlo bien requiere un hook a nivel de `apps/api` (como el guardián de sesión de ADR-011), no
+un import directo entre módulos. Tampoco se conectó la métrica `documents` (cantidad de archivos,
+distinta de `storage_mb`): `usage()` nunca la calculó, por lo que su límite nunca tuvo un número
+real con el que compararse.
+
+5 pruebas nuevas en `apps/api/src/billing.test.ts` contra Postgres real: tope de pacientes
+(permite hasta el límite, bloquea el siguiente con `412` y el motivo), sucursales, mensajes,
+archivos, y un negocio sin plan sin tope. 590 de 593 en verde.
+
+**Bug de test encontrado y corregido en el camino, sin relación con lo anterior**: 
+`apps/api/src/reports.test.ts` ("primeras consultas") fallaba de forma determinística al correrlo
+después de las 15:00 UTC, porque agendaba un turno de prueba a una hora fija (`15:00:00.000Z`) y
+`scheduling` rechaza agendar más de una hora en el pasado. No era un bug del producto — era la
+prueba la que asumía que siempre se la iba a correr antes de esa hora. Se cambió a `new
+Date().toISOString()` (ahora mismo), que nunca está en el pasado.
+

@@ -4,6 +4,7 @@
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { assertCanAdd } from "@aurea/module-billing";
 import {
   adjustForQuietHours,
   type Channel,
@@ -81,6 +82,7 @@ export async function enqueueMessage(
     scheduledAt?: string;
   },
 ): Promise<{ messageId: string; status: string; reason?: string | undefined }> {
+  await assertCanAdd(context, "messages_month");
   return withTenantTx(context, async (tx) => {
     const plantilla = await tx.query(
       "SELECT id, channel, kind, subject, body FROM comms.template WHERE code = $1 AND channel = $2 AND active LIMIT 1",

@@ -6,6 +6,7 @@
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { assertCanAdd } from "@aurea/module-billing";
 import {
   assertBranchInput,
   assertCanDeleteBranch,
@@ -86,6 +87,7 @@ export async function createBranch(
   input: BranchInput & { fiscalPoint?: string },
 ): Promise<{ id: string }> {
   assertBranchInput(input);
+  await assertCanAdd(context, "branches");
   return withTenantTx(context, async (tx) => {
     const entity = await tx.query("SELECT 1 FROM app.legal_entity WHERE id = $1 AND active", [
       input.legalEntityId,

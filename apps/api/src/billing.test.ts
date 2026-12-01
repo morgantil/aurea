@@ -123,3 +123,123 @@ describe("suscripciones", () => {
     expect(error, "una factura emitida no se edita").not.toBeNull();
   });
 });
+
+describe("el cupo del plan bloquea el alta, no solo avisa", () => {
+  // `assertCanAdd` (billing) existía desde que se construyeron los límites, pero ningún módulo lo
+  // llamaba antes de crear el recurso: un negocio podía superar su tope sin que nada lo frenara.
+  const tenantCupo = `b1111000-2222-4222-8222-${Date.now().toString().slice(-12)}`;
+  let headersCupo: Record<string, string>;
+
+  beforeAll(async () => {
+    headersCupo = (await crearSesionDePrueba(app, tenantCupo)).headers;
+    const { withPlatformTx } = await import("@aurea/db");
+    await withPlatformTx(async (tx) => {
+      await tx.query(
+        `INSERT INTO platform.plan (id, code, name, price_minor, currency)
+         VALUES (gen_random_uuid(), 'cupo-chico', 'Cupo chico', 100000, 'ARS')
+         ON CONFLICT (code) DO NOTHING`,
+      );
+      await tx.query(
+        `INSERT INTO platform.plan_limit (plan_code, metric, limit_value) VALUES
+           ('cupo-chico', 'patients', 1),
+           ('cupo-chico', 'branches', 0),
+           ('cupo-chico', 'messages_month', 0),
+           ('cupo-chico', 'storage_mb', 0),
+           ('cupo-chico', 'seats', 1)
+         ON CONFLICT (plan_code, metric) DO UPDATE SET limit_value = excluded.limit_value`,
+      );
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/billing/subscribe",
+      headers: headersCupo,
+      payload: { planCode: "cupo-chico", price: "100.00", seats: 1 },
+    });
+  });
+
+  it("deja crear pacientes hasta el tope y bloquea el siguiente con 412 y el motivo", async () => {
+    const primero = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersCupo,
+      payload: { fullName: "Paciente Uno", document: `U${Date.now().toString().slice(-8)}` },
+    });
+    expect(primero.statusCode, JSON.stringify(primero.json())).toBe(201);
+
+    const segundo = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersCupo,
+      payload: { fullName: "Paciente Dos", document: `D${Date.now().toString().slice(-8)}` },
+    });
+    expect(segundo.statusCode, JSON.stringify(segundo.json())).toBe(412);
+    expect(segundo.json().detail).toContain("patients");
+  });
+
+  it("también bloquea una sucursal nueva al llegar al tope", async () => {
+    const entidad = await app.inject({
+      method: "POST",
+      url: "/v1/org/legal-entities",
+      headers: headersCupo,
+      payload: {
+        legalName: "Cupo SRL",
+        taxId: `${Date.now()}`,
+        taxCondition: "monotributo",
+      },
+    });
+    expect(entidad.statusCode, JSON.stringify(entidad.json())).toBe(201);
+
+    const sucursal = await app.inject({
+      method: "POST",
+      url: "/v1/org/branches",
+      headers: headersCupo,
+      payload: { legalEntityId: entidad.json().id, name: "Sede única", address: "Calle 1" },
+    });
+    expect(sucursal.statusCode, JSON.stringify(sucursal.json())).toBe(412);
+    expect(sucursal.json().detail).toContain("branches");
+  });
+
+  it("también bloquea un mensaje nuevo al llegar al tope", async () => {
+    const mensaje = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers: headersCupo,
+      payload: {
+        patientId: "00000000-0000-4000-8000-000000000000",
+        channel: "email",
+        templateCode: "x",
+      },
+    });
+    expect(mensaje.statusCode, JSON.stringify(mensaje.json())).toBe(412);
+    expect(mensaje.json().detail).toContain("messages_month");
+  });
+
+  it("también bloquea un archivo nuevo al llegar al tope de almacenamiento", async () => {
+    const archivo = await app.inject({
+      method: "POST",
+      url: "/v1/documents",
+      headers: headersCupo,
+      payload: {
+        ownerType: "tenant",
+        ownerId: "00000000-0000-4000-8000-000000000000",
+        filename: "cupo.pdf",
+        contentType: "application/pdf",
+        content: Buffer.from("%PDF-1.4 contenido de prueba").toString("base64"),
+      },
+    });
+    expect(archivo.statusCode, JSON.stringify(archivo.json())).toBe(412);
+    expect(archivo.json().detail).toContain("storage_mb");
+  });
+
+  it("un negocio sin suscripción no tiene tope", async () => {
+    const tenantLibre = `b1111000-3333-4333-8333-${Date.now().toString().slice(-12)}`;
+    const headersLibre = (await crearSesionDePrueba(app, tenantLibre)).headers;
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersLibre,
+      payload: { fullName: "Sin Plan", document: `S${Date.now().toString().slice(-8)}` },
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(201);
+  });
+});

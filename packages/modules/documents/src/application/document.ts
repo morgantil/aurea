@@ -4,6 +4,7 @@
 
 import { publishEvent, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { assertCanAdd } from "@aurea/module-billing";
 import { canServe, checkUpload, storageKey } from "../domain/document.ts";
 import { getStorage, sha256Hex } from "./storage.ts";
 
@@ -53,6 +54,8 @@ export async function uploadDocument(
     });
     throw new DomainError("VALIDATION_FAILED", chequeo.reason ?? "archivo no aceptado");
   }
+
+  await assertCanAdd(context, "storage_mb", Math.ceil(bytes.byteLength / (1024 * 1024)));
 
   const documentId = uuidv7();
   const key = storageKey({
