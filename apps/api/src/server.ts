@@ -187,11 +187,14 @@ export function buildServer() {
 }
 
 if (process.env.NODE_ENV !== "test") {
-  const port = Number(process.env.API_PORT ?? 4000);
+  // 0.0.0.0 por defecto: un contenedor (Render, Docker) solo expone el puerto si el proceso
+  // escucha en todas las interfaces, no solo en loopback. PORT es la variable que Render asigna.
+  const port = Number(process.env.PORT ?? process.env.API_PORT ?? 4000);
+  const host = process.env.HOST ?? "0.0.0.0";
   const app = buildServer();
   app
-    .listen({ port, host: "127.0.0.1" })
-    .then(() => console.log(`api escuchando en http://127.0.0.1:${port}`))
+    .listen({ port, host })
+    .then(() => console.log(`api escuchando en http://${host}:${port}`))
     .catch((error) => {
       console.error(error);
       process.exit(1);

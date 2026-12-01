@@ -53,3 +53,20 @@ run().catch((error) => {
   console.error(error);
   process.exit(1);
 });
+
+// El worker no responde HTTP: es un proceso que despacha eventos en loop. Pero Render (igual que
+// la mayoría de los free tiers) solo ofrece el plan gratis a un "web service", que exige escuchar
+// un puerto y responder algo. Este endpoint no cumple ningún propósito de negocio — existe
+// únicamente para que la plataforma de despliegue considere el proceso "vivo".
+if (process.env.PORT) {
+  const { createServer } = await import("node:http");
+  const port = Number(process.env.PORT);
+  createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ ok: true, service: "worker" }));
+  }).listen(port, "0.0.0.0", () => {
+    console.log(
+      JSON.stringify({ nivel: "info", evento: "worker.http_placeholder_listening", port }),
+    );
+  });
+}
