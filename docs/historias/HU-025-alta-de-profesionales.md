@@ -88,3 +88,62 @@ Escenario: nombre repetido
 - Horarios por profesional.
 - Especialidades y matrícula.
 - Usuario del sistema asociado al profesional (hoy son cosas separadas).
+
+## Ampliación (agregado 2026-11-30): la baja también desvincula los turnos futuros (RRH-08)
+
+El caso límite de arriba ("se avisa cuántos turnos quedan asignados") se quedaba corto: avisaba,
+pero no hacía nada con ellos — quedaban asignados a alguien que ya no se ofrece para agendar. Al
+cerrar `HU-031` (baja de un usuario) con la misma necesidad, se unificó el comportamiento: un
+profesional no siempre tiene una cuenta de ingreso propia, así que esta ruta
+(`PATCH /v1/scheduling/professionals/:id`) es la única vía real para ese caso.
+
+### Escenario
+
+```gherkin
+Escenario: desactivar libera los turnos futuros abiertos
+  Dado un profesional con turnos futuros en estado agendado o confirmado
+  Cuando lo desactivo
+  Entonces esos turnos quedan sin profesional asignado
+  Y aparecen en `GET /v1/scheduling/appointments/unassigned`
+  Y un turno ya atendido o cancelado no se toca
+```
+
+### Estado: ✅ terminado 2026-11-30
+
+La respuesta cambió de `{ turnosFuturos }` (solo un conteo informativo) a
+`{ unassignedAppointments }` (la cantidad efectivamente desasignada). 1 prueba de aceptación nueva
+contra Postgres real.
+
+## Ampliación (agregado 2026-11-30): legajo — documento, matrícula y fecha de alta (RRH-01)
+
+Esta misma historia había puesto "especialidades y matrícula" como fuera de alcance. La categoría
+(de la que depende el honorario) ya se cerró en `HU-026`, en `staff` — es un dato de cómo se le
+paga a alguien, no de quién es. Lo que faltaba del cuerpo de RRH-01 era el dato personal/laboral:
+documento, matrícula profesional y fecha de alta.
+
+### Escenario
+
+```gherkin
+Escenario: alta con legajo completo
+  Cuando doy de alta a un profesional con documento, matrícula y fecha de alta
+  Entonces esos datos quedan guardados y se listan junto al resto
+
+Escenario: editar el legajo sin tocar lo que no se manda
+  Dado un profesional ya existente
+  Cuando edito solo la especialidad y la matrícula
+  Entonces el nombre y el documento quedan como estaban
+```
+
+### Supuesto (regla 2 de `AGENTS.md`)
+
+Ninguno de los tres campos es obligatorio: `document`, `licenseNumber` y `hireDate` son opcionales
+tanto al alta como a la edición — no toda profesión exige matrícula, y el documento puede cargarse
+después.
+
+### Estado: ✅ terminado 2026-11-30
+
+`PATCH /v1/scheduling/professionals/:id` ahora edita legajo (`fullName`, `specialty`, `document`,
+`licenseNumber`, `hireDate`) además de `active`, y `POST` los acepta al alta.
+`GET /v1/staff/professionals` los expone. No existía ningún archivo de pruebas para esta historia
+a pesar de estar marcada "lista" — se escribió ahora (`apps/api/src/professionals.test.ts`, 4
+pruebas contra Postgres real), al tocar el código para esta ampliación.

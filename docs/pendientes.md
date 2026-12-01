@@ -1245,3 +1245,15 @@ desaparecía del reporte en vez de aparecer con el campo vacío.
 pacientes habituales de ese profesional a otro) queda afuera — ninguna parte del análisis
 funcional define a qué profesional reasignar ni con qué criterio, y no es dato que se pueda
 adivinar.
+
+**✅ 2026-11-30 · HU-025 — legajo del profesional: documento, matrícula y fecha de alta (RRH-01)**
+Completa lo que la propia `HU-025` había puesto "fuera de alcance". Se agregaron `document`,
+`license_number` y `hire_date` a `scheduling.professional` (la categoría ya estaba en `staff`
+desde `HU-026`). `PATCH /v1/scheduling/professionals/:id` ahora edita legajo completo, no solo
+`active` — el contrato original de la historia ya prometía editar `fullName` por esta vía y nunca
+se había implementado.
+
+**Deuda de pruebas encontrada y pagada en el camino**: no existía `apps/api/src/professionals.test.ts`
+ni ningún otro archivo que probara el alta o la edición de profesionales, a pesar de que `HU-025`
+estaba marcada "lista" desde antes de este proceso. Se escribió ahora, al tocar el código (regla 3
+de `AGENTS.md`: pruebas primero).

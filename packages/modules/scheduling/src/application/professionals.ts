@@ -18,9 +18,16 @@ export interface ProfessionalCreado {
   active: boolean;
 }
 
+export interface LegajoInput {
+  specialty?: string;
+  document?: string;
+  licenseNumber?: string;
+  hireDate?: string;
+}
+
 export async function createProfessional(
   context: SchedulingContext,
-  input: { fullName: string; branchId: string; specialty?: string },
+  input: { fullName: string; branchId: string } & LegajoInput,
 ): Promise<ProfessionalCreado> {
   const nombre = input.fullName?.trim() ?? "";
   if (nombre.length < 5 || !nombre.includes(" ")) {
@@ -52,14 +59,17 @@ export async function createProfessional(
     const id = uuidv7();
     await tx.query(
       `INSERT INTO scheduling.professional
-         (tenant_id, id, branch_id, full_name, specialty, active, created_by)
-       VALUES ($1,$2,$3,$4,$5,true,$6)`,
+         (tenant_id, id, branch_id, full_name, specialty, document, license_number, hire_date, active, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,$9)`,
       [
         context.tenantId,
         id,
         input.branchId,
         nombre,
         input.specialty?.trim() || null,
+        input.document?.trim() || null,
+        input.licenseNumber?.trim() || null,
+        input.hireDate || null,
         (context.userId ?? null) as UserId | null,
       ],
     );
@@ -119,5 +129,59 @@ export async function changeProfessionalStatus(
     }
 
     return { professionalId, active, unassignedAppointments };
+  });
+}
+
+/**
+ * Edita el legajo de un profesional (RRH-01): nombre, especialidad, documento y matrícula. La
+ * categoría (de la que depende el honorario) se administra aparte, en `staff` — es un dato de
+ * cómo se le paga, no de quién es.
+ */
+export async function updateProfessional(
+  context: SchedulingContext,
+  professionalId: string,
+  input: { fullName?: string } & LegajoInput,
+): Promise<{ professionalId: string }> {
+  const campos: string[] = [];
+  const valores: unknown[] = [];
+  let indice = 2;
+
+  if (input.fullName !== undefined) {
+    const nombre = input.fullName.trim();
+    if (nombre.length < 5 || !nombre.includes(" ")) {
+      throw new DomainError("VALIDATION_FAILED", "indicá nombre y apellido del profesional");
+    }
+    campos.push(`full_name = $${indice++}`);
+    valores.push(nombre);
+  }
+  if (input.specialty !== undefined) {
+    campos.push(`specialty = $${indice++}`);
+    valores.push(input.specialty.trim() || null);
+  }
+  if (input.document !== undefined) {
+    campos.push(`document = $${indice++}`);
+    valores.push(input.document.trim() || null);
+  }
+  if (input.licenseNumber !== undefined) {
+    campos.push(`license_number = $${indice++}`);
+    valores.push(input.licenseNumber.trim() || null);
+  }
+  if (input.hireDate !== undefined) {
+    campos.push(`hire_date = $${indice++}`);
+    valores.push(input.hireDate || null);
+  }
+
+  if (campos.length === 0) return { professionalId };
+
+  return withTenantTx(context, async (tx) => {
+    const { rowCount } = await tx.query(
+      `UPDATE scheduling.professional SET ${campos.join(", ")}, updated_at = now(), version = version + 1
+        WHERE id = $1`,
+      [professionalId, ...valores],
+    );
+    if (!rowCount) {
+      throw new DomainError("NOT_FOUND", "el profesional no existe", { professionalId });
+    }
+    return { professionalId };
   });
 }

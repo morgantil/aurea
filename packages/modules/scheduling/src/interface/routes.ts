@@ -1,4 +1,8 @@
-import { changeProfessionalStatus, createProfessional } from "../application/professionals.ts";
+import {
+  changeProfessionalStatus,
+  createProfessional,
+  updateProfessional,
+} from "../application/professionals.ts";
 /**
  * Rutas de agenda.
  */
@@ -48,7 +52,14 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/scheduling/professionals", async (request, reply) => {
     try {
       await requirePermission("scheduling.professional.write")(request as AuthedRequest, reply);
-      const body = request.body as { fullName?: string; branchId?: string; specialty?: string };
+      const body = request.body as {
+        fullName?: string;
+        branchId?: string;
+        specialty?: string;
+        document?: string;
+        licenseNumber?: string;
+        hireDate?: string;
+      };
       if (!body?.fullName || !body?.branchId) {
         throw new DomainError("VALIDATION_FAILED", "nombre y sucursal son obligatorios");
       }
@@ -57,6 +68,9 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
           fullName: body.fullName,
           branchId: body.branchId,
           ...(body.specialty ? { specialty: body.specialty } : {}),
+          ...(body.document ? { document: body.document } : {}),
+          ...(body.licenseNumber ? { licenseNumber: body.licenseNumber } : {}),
+          ...(body.hireDate ? { hireDate: body.hireDate } : {}),
         }),
       );
     } catch (error) {
@@ -64,16 +78,31 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  /** Alta o baja: la baja no borra, solo deja de ofrecerlo. */
+  /**
+   * Alta o baja (la baja no borra, solo deja de ofrecerlo y desvincula sus turnos, RRH-08), o
+   * edición del legajo (RRH-01) si no se manda `active`.
+   */
   app.patch("/v1/scheduling/professionals/:id", async (request, reply) => {
     try {
       await requirePermission("scheduling.professional.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      const body = request.body as { active?: boolean };
-      if (typeof body?.active !== "boolean") {
-        throw new DomainError("VALIDATION_FAILED", "active es obligatorio");
+      const body = request.body as {
+        active?: boolean;
+        fullName?: string;
+        specialty?: string;
+        document?: string;
+        licenseNumber?: string;
+        hireDate?: string;
+      };
+      if (typeof body?.active === "boolean") {
+        reply.send(await changeProfessionalStatus(contexto(request), id, body.active));
+        return;
       }
-      reply.send(await changeProfessionalStatus(contexto(request), id, body.active));
+      const { active: _active, ...legajo } = body ?? {};
+      if (Object.keys(legajo).length === 0) {
+        throw new DomainError("VALIDATION_FAILED", "nada para cambiar");
+      }
+      reply.send(await updateProfessional(contexto(request), id, legajo));
     } catch (error) {
       fallo(reply, error);
     }
