@@ -5,3 +5,11 @@ packages:
   - "packages/modules/*"
   - "packages/packs/*"
   - "tools/*"
+
+# pnpm 12 ya no lee "pnpm.onlyBuiltDependencies" de package.json, y tampoco es una lista acá:
+# ahora es un mapa "allowBuilds". Sin esto, una instalación nueva (la primera vez en un entorno
+# de despliegue) la rechaza con ERR_PNPM_IGNORED_BUILDS en vez de correr estos scripts de build.
+allowBuilds:
+  sharp: true
+  "@node-rs/argon2": true
+  esbuild: true
