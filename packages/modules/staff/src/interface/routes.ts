@@ -7,16 +7,22 @@ import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   accrueForAppointment,
+  commissionsReport,
+  createFeeRate,
   createRule,
+  listFeeRates,
   listRules,
   listSettlements,
   paySettlement,
   pendingCommissions,
+  reverseCommission,
   type SettlementPaymentMethod,
   type StaffContext,
+  setAppointmentReferral,
+  setProfessionalCategory,
   settle,
 } from "../application/commission.ts";
-import type { RuleKind, RuleScope } from "../domain/commission.ts";
+import type { Concept, RuleKind, RuleScope } from "../domain/commission.ts";
 
 function contexto(request: FastifyRequest): StaffContext {
   const tenantId = request.headers["x-tenant-id"];
@@ -42,7 +48,12 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
       const { withTenantTx } = await import("@aurea/db");
       const filas = await withTenantTx(contexto(request), async (tx) => {
         const { rows } = await tx.query(
-          "SELECT id, full_name, branch_id, active FROM scheduling.professional WHERE active ORDER BY full_name",
+          `SELECT p.id, p.full_name, p.branch_id, p.active, pc.category,
+                  p.specialty, p.document, p.license_number, p.hire_date::text AS hire_date
+             FROM scheduling.professional p
+             LEFT JOIN staff.professional_category pc
+               ON pc.tenant_id = p.tenant_id AND pc.professional_id = p.id
+            WHERE p.active ORDER BY p.full_name`,
         );
         return rows;
       });
@@ -151,6 +162,105 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
         );
       }
       reply.code(201).send(await paySettlement(contexto(request), id, { method: body.method }));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Asigna quién derivó un turno (CMS-02): su comisión se devenga aparte, al mismo tiempo. */
+  app.put("/v1/staff/appointments/:id/referral", async (request, reply) => {
+    try {
+      await requirePermission("staff.referral.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { referredById?: string };
+      if (!body?.referredById) {
+        throw new DomainError("VALIDATION_FAILED", "referredById es obligatorio");
+      }
+      reply.send(await setAppointmentReferral(contexto(request), id, body.referredById));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Fija la categoría de un profesional, de la que depende su honorario por sesión (CMS-06). */
+  app.post("/v1/staff/professionals/:id/category", async (request, reply) => {
+    try {
+      await requirePermission("staff.category.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { category?: string };
+      if (!body?.category?.trim()) {
+        throw new DomainError("VALIDATION_FAILED", "category es obligatoria");
+      }
+      reply.send(await setProfessionalCategory(contexto(request), id, body.category));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/staff/fee-rates", async (request, reply) => {
+    try {
+      await requirePermission("staff.fee_rate.write")(request as AuthedRequest, reply);
+      const body = request.body as { category?: string; valueMinor?: number; validFrom?: string };
+      if (!body?.category || body.valueMinor === undefined) {
+        throw new DomainError("VALIDATION_FAILED", "category y valueMinor son obligatorios");
+      }
+      reply.code(201).send(
+        await createFeeRate(contexto(request), {
+          category: body.category,
+          valueMinor: BigInt(body.valueMinor),
+          ...(body.validFrom ? { validFrom: body.validFrom } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/staff/fee-rates", async (request, reply) => {
+    try {
+      const query = request.query as { category?: string };
+      reply.send({ feeRates: await listFeeRates(contexto(request), query.category) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Revierte una comisión devengada (CMS-04): queda con su motivo, no desaparece. */
+  app.post("/v1/staff/commissions/:entryId/reverse", async (request, reply) => {
+    try {
+      await requirePermission("staff.commission.reverse")(request as AuthedRequest, reply);
+      const { entryId } = request.params as { entryId: string };
+      const body = request.body as { reason?: string };
+      if (!body?.reason?.trim()) {
+        throw new DomainError("VALIDATION_FAILED", "reason es obligatorio");
+      }
+      reply.send(await reverseCommission(contexto(request), entryId, body.reason));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Reporte de comisiones por período, persona y concepto (CMS-07). Lectura sensible: dinero. */
+  app.get("/v1/staff/commissions/report", async (request, reply) => {
+    try {
+      await requirePermission("staff.commission.read")(request as AuthedRequest, reply);
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        professionalId?: string;
+        concept?: Concept;
+      };
+      if (!query.from || !query.to) {
+        throw new DomainError("VALIDATION_FAILED", "from y to son obligatorios");
+      }
+      reply.send(
+        await commissionsReport(contexto(request), {
+          from: query.from,
+          to: query.to,
+          ...(query.professionalId ? { professionalId: query.professionalId } : {}),
+          ...(query.concept ? { concept: query.concept } : {}),
+        }),
+      );
     } catch (error) {
       fallo(reply, error);
     }

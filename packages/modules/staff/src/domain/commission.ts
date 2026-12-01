@@ -187,6 +187,58 @@ export function assertSettlementPayable(yaPagada: boolean): void {
   }
 }
 
+export type Concept = "commission" | "referral" | "fee";
+
+export interface FeeRate {
+  id: string;
+  category: string;
+  valueMinor: bigint;
+  validFrom: string;
+  validTo?: string | null;
+}
+
+/** ¿La tarifa estaba vigente en esa fecha? */
+export function feeRateApplies(rate: FeeRate, onDate: string): boolean {
+  return rate.validFrom <= onDate && (!rate.validTo || rate.validTo >= onDate);
+}
+
+/** Tarifa vigente de una categoría. Sin categoría o sin tarifa vigente, no hay honorario. */
+export function resolveFeeRate(
+  rates: FeeRate[],
+  input: { onDate: string; category: string | null },
+): FeeRate | undefined {
+  if (!input.category) return undefined;
+  return rates
+    .filter((rate) => rate.category === input.category && feeRateApplies(rate, input.onDate))
+    .sort((a, b) => (a.validFrom < b.validFrom ? 1 : -1))[0];
+}
+
+/** Valida una tarifa antes de guardarla. */
+export function assertFeeRate(input: { category: string; valueMinor: bigint }): void {
+  if (!input.category?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "la categoría es obligatoria");
+  }
+  if (input.valueMinor < 0n) {
+    throw new DomainError("VALIDATION_FAILED", "el honorario no puede ser negativo");
+  }
+}
+
+/**
+ * Una comisión devengada se puede revertir. Una ya revertida no se revierte otra vez, y una ya
+ * liquidada necesita un ajuste posterior, no esta vía: la liquidación es inmutable (HU-013).
+ */
+export function assertReversible(status: string): void {
+  if (status === "reversed") {
+    throw new DomainError("CONFLICT", "la comisión ya fue revertida");
+  }
+  if (status === "settled") {
+    throw new DomainError(
+      "CONFLICT",
+      "una comisión liquidada no se revierte por esta vía: hace falta un ajuste posterior",
+    );
+  }
+}
+
 /** Período de liquidación quincenal, que es como se paga en la mayoría de los consultorios. */
 export function settlementPeriod(reference: string, half: 1 | 2): { start: string; end: string } {
   const [anio, mes] = reference.split("-").map(Number);

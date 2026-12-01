@@ -279,3 +279,195 @@ describe("comisiones", () => {
     expect(listaPagada.json().settlements[0].status).toBe("paid");
   });
 });
+
+describe("derivador, honorario y reversa (HU-026)", () => {
+  const DERIVADOR = "57aff000-6666-4666-8666-57aff00057af";
+  const SENIOR = "57aff000-7777-4777-8777-57aff00057af";
+  let turnoDerivado = "";
+  let turnoSenior = "";
+
+  beforeAll(async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Derivadora'), ($1, $4, $3, 'Dra. Senior')
+         ON CONFLICT DO NOTHING`,
+        [tenantId, DERIVADOR, BRANCH, SENIOR],
+      );
+    });
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/staff/rules",
+      headers,
+      payload: { professionalId: DERIVADOR, kind: "percent", value: 1000 },
+    });
+
+    const derivado = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        startsAt: `${fecha}T16:00:00.000Z`,
+        durationMinutes: 60,
+      },
+    });
+    turnoDerivado = derivado.json().appointmentId;
+    const { withTenantTx: tx2 } = await import("@aurea/db");
+    await tx2({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query("UPDATE scheduling.appointment SET price_minor = 50000 WHERE id = $1", [
+        turnoDerivado,
+      ]);
+    });
+
+    const conSenior = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: SENIOR,
+        startsAt: `${fecha}T17:00:00.000Z`,
+        durationMinutes: 60,
+      },
+    });
+    turnoSenior = conSenior.json().appointmentId;
+
+    for (const turno of [turnoDerivado, turnoSenior]) {
+      await app.inject({
+        method: "POST",
+        url: `/v1/scheduling/appointments/${turno}/status`,
+        headers,
+        payload: { status: "in_room" },
+      });
+      await app.inject({
+        method: "POST",
+        url: `/v1/scheduling/appointments/${turno}/status`,
+        headers,
+        payload: { status: "attended" },
+      });
+    }
+  });
+
+  it("CMS-02: una misma venta genera comisión para quien atendió y para su derivador", async () => {
+    const referido = await app.inject({
+      method: "PUT",
+      url: `/v1/staff/appointments/${turnoDerivado}/referral`,
+      headers,
+      payload: { referredById: DERIVADOR },
+    });
+    expect(referido.statusCode, JSON.stringify(referido.json())).toBe(200);
+
+    const devengo = await app.inject({
+      method: "POST",
+      url: `/v1/staff/appointments/${turnoDerivado}/accrue`,
+      headers,
+    });
+    expect(devengo.statusCode, JSON.stringify(devengo.json())).toBe(200);
+    expect(devengo.json().amountMinor).toBe("15000");
+    expect(devengo.json().referral.amountMinor).toBe("5000");
+
+    const pendientesDerivador = await app.inject({
+      method: "GET",
+      url: `/v1/staff/professionals/${DERIVADOR}/commissions`,
+      headers,
+    });
+    expect(pendientesDerivador.json().commissions).toEqual([
+      expect.objectContaining({ concept: "referral", amountMinor: "5000" }),
+    ]);
+  });
+
+  it("CMS-06: un profesional con categoría y tarifa vigente devenga su honorario", async () => {
+    const categoria = await app.inject({
+      method: "POST",
+      url: `/v1/staff/professionals/${SENIOR}/category`,
+      headers,
+      payload: { category: "senior" },
+    });
+    expect(categoria.statusCode, JSON.stringify(categoria.json())).toBe(200);
+
+    const tarifa = await app.inject({
+      method: "POST",
+      url: "/v1/staff/fee-rates",
+      headers,
+      payload: { category: "senior", valueMinor: 8000 },
+    });
+    expect(tarifa.statusCode, JSON.stringify(tarifa.json())).toBe(201);
+
+    const devengo = await app.inject({
+      method: "POST",
+      url: `/v1/staff/appointments/${turnoSenior}/accrue`,
+      headers,
+    });
+    expect(devengo.statusCode, JSON.stringify(devengo.json())).toBe(200);
+    expect(devengo.json().fee.amountMinor).toBe("8000");
+
+    const pendientesSenior = await app.inject({
+      method: "GET",
+      url: `/v1/staff/professionals/${SENIOR}/commissions`,
+      headers,
+    });
+    expect(pendientesSenior.json().commissions).toEqual(
+      expect.arrayContaining([expect.objectContaining({ concept: "fee", amountMinor: "8000" })]),
+    );
+  });
+
+  it("CMS-04: una comisión devengada se revierte y deja de contar como pendiente", async () => {
+    const pendientes = await app.inject({
+      method: "GET",
+      url: `/v1/staff/professionals/${DERIVADOR}/commissions`,
+      headers,
+    });
+    const entryId = pendientes.json().commissions[0].id;
+
+    const reversa = await app.inject({
+      method: "POST",
+      url: `/v1/staff/commissions/${entryId}/reverse`,
+      headers,
+      payload: { reason: "la venta se anuló" },
+    });
+    expect(reversa.statusCode, JSON.stringify(reversa.json())).toBe(200);
+    expect(reversa.json().status).toBe("reversed");
+
+    const otraVez = await app.inject({
+      method: "POST",
+      url: `/v1/staff/commissions/${entryId}/reverse`,
+      headers,
+      payload: { reason: "intento repetido" },
+    });
+    expect(otraVez.statusCode, JSON.stringify(otraVez.json())).toBe(409);
+
+    const pendientesLuego = await app.inject({
+      method: "GET",
+      url: `/v1/staff/professionals/${DERIVADOR}/commissions`,
+      headers,
+    });
+    expect(pendientesLuego.json().commissions).toEqual([]);
+  });
+
+  it("CMS-07: el reporte suma los devengados no revertidos de un período", async () => {
+    const reporte = await app.inject({
+      method: "GET",
+      url: `/v1/staff/commissions/report?from=${fecha}&to=${fecha}&professionalId=${SENIOR}`,
+      headers,
+    });
+    expect(reporte.statusCode, JSON.stringify(reporte.json())).toBe(200);
+    const total = reporte
+      .json()
+      .rows.reduce(
+        (suma: number, fila: { amountMinor: string }) => suma + Number(fila.amountMinor),
+        0,
+      );
+    expect(String(total)).toBe(reporte.json().totalMinor);
+    expect(reporte.json().rows.some((fila: { concept: string }) => fila.concept === "fee")).toBe(
+      true,
+    );
+  });
+});

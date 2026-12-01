@@ -1067,3 +1067,28 @@ verificadas contra Postgres real (542 → 569 de 572 en verde). Detalle completo
 real, permiso fino de escritura, permiso fino de lectura (acotado) y roles predefinidos. Queda
 `check:boundaries` sin poder correr por la versión de Node (ver arriba), y CI/GitOps
 explícitamente pospuesto hasta tener cuenta de Vercel/Render.
+
+**✅ 2026-11-30 · HU-026 — comisión al derivador, honorario por categoría y reversa (cierra CMS-02,
+CMS-04, CMS-06, CMS-07)**
+Se había etiquetado por error una fila "CMS — contenido" como no construida en
+`docs/cobertura-requisitos.md`; en el análisis funcional real `CMS` es **comisiones y honorarios**,
+no un gestor de contenido (que no es parte del alcance de AUREA). Sobre lo ya construido en
+`HU-013`, había dos huecos **Must** genuinos: la comisión al derivador (CMS-02) nunca existió, y la
+reversa (CMS-04) tenía su `CHECK` de estado admitiendo `'reversed'` desde `0019-staff.sql` sin que
+ningún código la usara jamás. Se cerraron junto con dos `Should`: honorario fijo por categoría
+profesional (CMS-06) y el reporte de comisiones (CMS-07).
+
+Todo quedó dentro del esquema `staff` (`staff.appointment_referral`, `staff.professional_category`,
+`staff.fee_rate`), sin tocar el esquema de `scheduling`: el derivador y la categoría son datos de
+cómo se paga, no de la agenda. 5 permisos nuevos (`staff.referral.write`, `staff.category.write`,
+`staff.fee_rate.write`, `staff.commission.reverse`, `staff.commission.read` como lectura sensible).
+4 pruebas de dominio más 6 de aceptación contra Postgres real, y `check-authz`/`check-rls`
+actualizados (69→73 escrituras, 26→27 lecturas sensibles, 80→83 tablas aisladas).
+584 de 587 en verde (las 3 de siempre son `check:boundaries`, por Node).
+
+→ La reversa es una acción explícita (`POST /v1/staff/commissions/:id/reverse`), no automática al
+anular una venta o cancelar un turno: no existe hoy un evento que conecte `sales.sale.cancelled`
+con el turno que la originó. Conectarlo es trabajo nuevo, no de esta historia.
+→ Sin pantalla en `#/comisiones` para asignar derivador, fijar categoría/tarifa o ver el reporte:
+por ahora es API only (ver "Fuera de alcance" de `HU-026-comisiones-derivador-honorarios-y-reversa.md`).
+

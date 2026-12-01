@@ -3,7 +3,7 @@
 > Único tablero. Se actualiza en cada commit que avance trabajo.
 > Si algo no está acá, no está pasando.
 
-**Última actualización**: 2026-11-29
+**Última actualización**: 2026-11-30
 
 ## Dónde estamos
 
@@ -14,9 +14,9 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **569 de 572** en verde (verificado contra base real el 2026-11-30; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
-| Tablas con aislamiento | **80** verificadas por `check-rls` (verificado 2026-11-30)   |
-| Permiso fino           | **69** endpoints de escritura + **26** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-11-30) |
+| Pruebas                | **584 de 587** en verde (verificado contra base real el 2026-11-30; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
+| Tablas con aislamiento | **83** verificadas por `check-rls` (verificado 2026-11-30)   |
+| Permiso fino           | **73** endpoints de escritura + **27** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-11-30) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
 | Commits                | 41                                                            |
 
@@ -60,7 +60,7 @@
 | Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora                 |
 | Reportes (fase 4)               | ✅ los 6 reportes esenciales de `02-alcance-v1.md`: tablero/ingresos, turnos, servicios, saldos (en Cobros), control de caja, primeras consultas y rentabilidad por sesión |
 | Planes y suscripciones (fase 4) | ✅ catálogo, límites por uso, cambio prorrateado y factura inmutable            |
-| Comisiones y personal (fase 4)  | ✅ devengo automático, liquidación quincenal y pago con asiento contable — verificado contra base real          |
+| Comisiones y personal (fase 4)  | ✅ devengo automático, derivador, honorario por categoría, reversa, liquidación quincenal y pago con asiento contable, con reporte — verificado contra base real (`HU-013`, `HU-026`) |
 
 ## En curso
 
@@ -88,6 +88,14 @@ negocio sigue abierto, a propósito) y dos roles predefinidos (`recepción`, `pr
 siembran solos en cada negocio nuevo.
 
 **Con esto, los cuatro hallazgos de esta auditoría están cerrados.**
+
+**Corrección de documentación y cierre de CMS (2026-11-30)**: `docs/cobertura-requisitos.md` tenía
+un error — citaba una fila "CMS — contenido" como no construida, pero en el análisis funcional
+`CMS` es **Comisiones y honorarios**, no un gestor de contenido (que no es parte del alcance de
+AUREA). El módulo real tenía dos huecos genuinos sobre lo construido en `HU-013`: no existía la
+comisión al derivador (CMS-02), ni la reversa (CMS-04, el `CHECK` de la columna admitía
+`'reversed'` desde el inicio pero ningún código la usaba nunca). Se cerraron junto con dos mejoras
+`Should` (honorario por categoría, CMS-06; reporte de comisiones, CMS-07) en `HU-026`.
 
 También encontrado: no hay CI/CD (`.github/` solo tiene la plantilla de PR). `pnpm verify` nunca
 corrió automáticamente en ningún commit. Se decide esperar a tener cuenta de Vercel/Render antes de

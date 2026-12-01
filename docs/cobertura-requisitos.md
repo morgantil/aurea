@@ -1,6 +1,11 @@
 # Cobertura de requisitos: qué está construido y qué no
 
-**Actualizado**: 2026-11-29 · **Fuente**: `docs/source/AUREA-Analisis-Funcional-v1.0.md`
+**Actualizado**: 2026-11-30 · **Fuente**: `docs/source/AUREA-Analisis-Funcional-v1.0.md`
+
+> **Corrección (2026-11-30)**: la fila `CMS` de esta tabla decía por error "CMS — contenido" y la
+> marcaba como 🔴 no existe. En el análisis funcional real, `CMS` = **Comisiones y honorarios**, no
+> un gestor de contenido — un gestor de contenido **no es parte del alcance de AUREA**. El módulo
+> real ya estaba construido desde `HU-013` y se completó en `HU-026`. Queda corregido abajo.
 
 ## El número real
 
@@ -22,7 +27,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | -------------------------- | ---- | ------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | RT — reglas transversales  | 14   | ✅     | RLS forzado, dinero en centavos, idempotencia, eventos, auditoría                                                                 |
 | PLT — plataforma SaaS      | 12   | 🟡     | alta, ruta, resolución por host, estados, límites, flags, consola, suspensión. **Falta**: cierre de cuenta y exportación (PLT-11) |
-| IAM — identidad y permisos | 14   | 🟡     | usuarios, contraseña, permisos por acción. **Falta**: segundo factor, passkeys                                                    |
+| IAM — identidad y permisos | 14   | 🟡     | usuarios, contraseña, segundo factor (TOTP), permisos por acción. **Falta**: passkeys                                                    |
 | ORG — organización         | 10   | ✅     | entidades legales, sucursales, ajustes con origen, terminología                                                                   |
 | AUD — auditoría            | 8    | ✅     | auditoría por entidad y usuario, sesiones de soporte                                                                              |
 | CLI — clientes             | 17   | ✅     | alta, búsqueda, duplicados, consentimientos, etiquetas, estado                                                                    |
@@ -36,7 +41,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | DOC — documentos           | 8    | 🟡     | alta, listado, descarga, borrado con motivo. **Falta**: versionado de archivo                                                     |
 | COM — comunicación         | 10   | 🟡     | plantillas, envío, supresiones. **Falta**: adaptador real de correo/WhatsApp                                                      |
 | RET — retención            | 9    | 🟡     | plazos, vencimientos, bitácora. **Falta**: ejecución programada                                                                   |
-| CMS — contenido            | 7    | 🔴     | **no existe**                                                                                                                     |
+| CMS — comisiones/honorarios | 7    | ✅     | reglas, derivador, cálculo por sesión, reversa, liquidación, honorario por categoría, reporte (`HU-013`, `HU-026`)                |
 | INV — inventario           | 8    | ✅     | stock, movimientos, ajuste, receta por tratamiento                                                                                |
 | RRH — personal             | 8    | 🟡     | comisiones y liquidación. **Falta**: legajo, horarios del personal                                                                |
 | REP — reportes             | 12   | 🟡     | tablero, serie, medios de pago, control de caja, primeras consultas, rentabilidad por sesión. **Falta**: exportación              |
@@ -48,11 +53,11 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 
 | Estado         | Módulos | Reqs |
 | -------------- | ------- | ---- |
-| ✅ Cumplido    | 8       | 96   |
+| ✅ Cumplido    | 9       | 103  |
 | 🟡 Parcial     | 12      | 126  |
-| 🔴 No iniciado | 3       | 35   |
+| 🔴 No iniciado | 2       | 28   |
 
-**96 de 257 completos (37 %). 222 tienen algo construido (86 %).**
+**103 de 257 completos (40 %). 229 tienen algo construido (89 %).**
 
 > Nota (2026-11-29): se corrigió el texto de las filas POR y REP contra el código real (ver
 > `docs/pendientes.md`), pero esta tabla cuenta por **módulo**, no por requisito individual, así

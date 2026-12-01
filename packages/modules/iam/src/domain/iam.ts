@@ -237,6 +237,28 @@ export const PERMISSIONS: Record<
     scope: "tenant",
     sensitive: true,
   },
+  "staff.referral.write": {
+    description: "Asignar el derivador de un turno",
+    scope: "tenant",
+  },
+  "staff.category.write": {
+    description: "Fijar la categoría profesional de alguien",
+    scope: "tenant",
+  },
+  "staff.fee_rate.write": {
+    description: "Crear una tarifa de honorario por categoría",
+    scope: "tenant",
+  },
+  "staff.commission.reverse": {
+    description: "Revertir una comisión devengada",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "staff.commission.read": {
+    description: "Ver el reporte de comisiones",
+    scope: "tenant",
+    sensitive: true,
+  },
 
   "billing.subscription.write": {
     description: "Suscribir o cambiar el plan del negocio",

@@ -1,13 +1,17 @@
 import { DomainError } from "@aurea/kernel";
 import { describe, expect, it } from "vitest";
 import {
+  assertFeeRate,
   assertNotSettled,
   assertPeriodNotSettled,
+  assertReversible,
   assertRule,
   assertSettleable,
   assertSettlementPayable,
   type CommissionRule,
   computeCommission,
+  type FeeRate,
+  resolveFeeRate,
   resolveRule,
   ruleApplies,
   settlementPeriod,
@@ -170,5 +174,52 @@ describe("liquidación", () => {
   it("no se paga una liquidación dos veces", () => {
     expect(() => assertSettlementPayable(true)).toThrow(/ya fue pagada/);
     expect(() => assertSettlementPayable(false)).not.toThrow();
+  });
+});
+
+describe("honorario por categoría (CMS-06)", () => {
+  const tarifa = (overrides: Partial<FeeRate> & { id: string }): FeeRate => ({
+    id: overrides.id,
+    category: overrides.category ?? "senior",
+    valueMinor: overrides.valueMinor ?? 5_000n,
+    validFrom: overrides.validFrom ?? "2026-01-01",
+    validTo: overrides.validTo ?? null,
+  });
+
+  it("elige la tarifa vigente de la categoría", () => {
+    const tarifas = [
+      tarifa({ id: "vieja", validFrom: "2026-01-01", validTo: "2026-05-31", valueMinor: 4_000n }),
+      tarifa({ id: "nueva", validFrom: "2026-06-01", valueMinor: 5_500n }),
+    ];
+    expect(resolveFeeRate(tarifas, { onDate: "2026-07-01", category: "senior" })?.id).toBe("nueva");
+    expect(resolveFeeRate(tarifas, { onDate: "2026-02-01", category: "senior" })?.id).toBe("vieja");
+  });
+
+  it("sin categoría o sin tarifa vigente, no hay honorario", () => {
+    const tarifas = [tarifa({ id: "a" })];
+    expect(resolveFeeRate(tarifas, { onDate: "2026-07-01", category: null })).toBeUndefined();
+    expect(resolveFeeRate(tarifas, { onDate: "2026-07-01", category: "junior" })).toBeUndefined();
+    expect(resolveFeeRate([], { onDate: "2026-07-01", category: "senior" })).toBeUndefined();
+  });
+
+  it("valida la tarifa antes de guardarla", () => {
+    expect(() => assertFeeRate({ category: "", valueMinor: 1_000n })).toThrow(/categoría/);
+    expect(() => assertFeeRate({ category: "senior", valueMinor: -1n })).toThrow(/negativo/);
+    expect(() => assertFeeRate({ category: "senior", valueMinor: 0n })).not.toThrow();
+  });
+});
+
+describe("reversa de una comisión (CMS-04)", () => {
+  it("una comisión devengada se puede revertir", () => {
+    expect(() => assertReversible("accrued")).not.toThrow();
+  });
+
+  it("una comisión ya revertida no se revierte otra vez", () => {
+    expect(() => assertReversible("reversed")).toThrow(DomainError);
+    expect(() => assertReversible("reversed")).toThrow(/ya fue revertida/);
+  });
+
+  it("una comisión liquidada no se revierte por esta vía", () => {
+    expect(() => assertReversible("settled")).toThrow(/ajuste posterior/);
   });
 });
