@@ -1216,3 +1216,32 @@ primero activa la restricción para esa persona. `POST`/`DELETE
 → Nota de proceso: las pruebas de aceptación de `HU-027` (`apps/api/src/scheduling.test.ts`) se
 habían quedado afuera de ese commit por un olvido al reconstruir el historial de esta sesión;
 quedaron en este mismo commit junto con las de `HU-030`, en el mismo archivo.
+
+**✅ 2026-11-30 · HU-031 — baja y desvinculación (RRH-08), con un bug de seguridad real
+encontrado al escribir la prueba**
+`POST /v1/iam/users/:id/offboard`, con `reason` obligatorio. No se puede dar de baja al último
+administrador (reusa `assertNotLastAdmin`, ya existía para otro caso).
+
+**Bug real**: `sessionUser` (la función que valida el token de cada request) nunca miraba el
+`status` del usuario — solo si la sesión no estaba revocada y no había expirado. Dar de baja a
+alguien no cortaba la sesión que ya tenía abierta: seguía pudiendo operar hasta 12 horas más, la
+duración de la sesión. Corregido agregando `AND u.status = 'active'` al `JOIN` con
+`iam.app_user`. Probado explícitamente: la prueba abre sesión, da de baja, y confirma que esa
+misma sesión ya no sirve (401) y que un login nuevo se rechaza (403).
+
+**Cambio de esquema con efecto en cascada**: un profesional no siempre tiene una cuenta de
+ingreso propia (`iam.offboardUser` no alcanza para todos los casos reales), así que la baja
+también tiene su propio camino del lado de `scheduling`: `PATCH /v1/scheduling/professionals/:id`
+con `active: false` ahora libera (`professional_id = NULL`) los turnos futuros y abiertos de esa
+persona en vez de dejarlos apuntando a alguien que ya no está. Esto exigió que
+`scheduling.appointment.professional_id` dejara de ser `NOT NULL` — un cambio de esquema que
+nunca había hecho falta porque antes no existía ningún camino para que un turno quedara sin
+profesional. Nuevo endpoint `GET /v1/scheduling/appointments/unassigned?branchId=` para que
+mostrador pueda reasignarlos a mano. `reports.agendaDetail` también pasó su `JOIN` con
+`scheduling.professional` a `LEFT JOIN`: con la columna ahora nullable, un turno sin profesional
+desaparecía del reporte en vez de aparecer con el campo vacío.
+
+**Supuesto explícito, no resuelto**: "reasigna cartera" (la otra mitad de RRH-08: mover los
+pacientes habituales de ese profesional a otro) queda afuera — ninguna parte del análisis
+funcional define a qué profesional reasignar ni con qué criterio, y no es dato que se pueda
+adivinar.

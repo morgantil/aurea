@@ -18,6 +18,7 @@ import {
   enrollTotp,
   type IamContext,
   login,
+  offboardUser,
   revokeSession,
   seedDefaultRoles,
   sessionUser,
@@ -169,6 +170,22 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
         await seedDefaultRoles(context);
       }
       reply.code(201).send({ ...result, bootstrap: isFirst });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Baja y desvinculación (RRH-08): corta el acceso de verdad, no solo impide uno nuevo. */
+  app.post("/v1/iam/users/:id/offboard", async (request, reply) => {
+    try {
+      await requirePermission("iam.user.offboard")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { reason?: string };
+      if (!body?.reason?.trim()) {
+        throw new DomainError("VALIDATION_FAILED", "reason es obligatorio");
+      }
+      const context: IamContext = { tenantId: tenantOf(request) };
+      reply.send(await offboardUser(context, id, body.reason));
     } catch (error) {
       fail(reply, error);
     }

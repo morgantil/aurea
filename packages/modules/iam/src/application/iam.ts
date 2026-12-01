@@ -244,17 +244,25 @@ export async function revokeSession(context: IamContext, token: string): Promise
   });
 }
 
-/** Devuelve el usuario de una sesión válida, o `undefined`. */
+/**
+ * Devuelve el usuario de una sesión válida, o `undefined`.
+ *
+ * Mira también el `status` del usuario (bug real, HU-031): antes de esta historia, dar de baja a
+ * alguien no cortaba la sesión que ya tenía abierta — seguía pudiendo operar hasta 12 horas, la
+ * duración de la sesión, porque esta función nunca miraba si el usuario seguía `'active'`.
+ */
 export async function sessionUser(
   context: IamContext,
   token: string,
 ): Promise<{ userId: string } | undefined> {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT user_id FROM iam.session
-        WHERE token_hash = $1
-          AND revoked_at IS NULL
-          AND last_seen_at > now() - interval '12 hours'`,
+      `SELECT s.user_id FROM iam.session s
+         JOIN iam.app_user u ON u.tenant_id = s.tenant_id AND u.id = s.user_id
+        WHERE s.token_hash = $1
+          AND s.revoked_at IS NULL
+          AND s.last_seen_at > now() - interval '12 hours'
+          AND u.status = 'active'`,
       [hashToken(token)],
     );
     const row = rows[0];
@@ -447,6 +455,73 @@ export async function assertNotLastAdminForTenant(
       targetIsAdmin: (target.rows[0]?.n ?? 0) > 0,
       nextIsAdmin,
     });
+  });
+}
+
+// ---------------------------------------------------------------- baja y desvinculación
+
+/**
+ * Baja y desvinculación (RRH-08): un hecho, no una ilusión.
+ *
+ * Deja al usuario `'disabled'` (ya rechaza un login nuevo) y revoca toda sesión abierta (con el
+ * fix de `sessionUser`, deja de poder operar en el siguiente pedido, no en hasta 12 horas). Si el
+ * usuario también es un profesional de agenda (`scheduling.professional.user_id`), lo desactiva y
+ * libera sus turnos futuros abiertos — mismo criterio que `scheduling.changeProfessionalStatus`,
+ * duplicado deliberadamente acá: los módulos no se llaman por sus archivos internos, y esto evita
+ * que `iam` dependa de la API pública de `scheduling` para un caso que ya hoy se resuelve con una
+ * consulta cruzada de esquema, como ya hacen `reports`, `portal` e `integrations` con `app.branch`.
+ */
+export async function offboardUser(
+  context: IamContext,
+  userId: string,
+  reason: string,
+): Promise<{ userId: string; unassignedAppointments: number }> {
+  await assertNotLastAdminForTenant(context, userId, false);
+
+  return withTenantTx(context, async (tx) => {
+    const baja = await tx.query(
+      "UPDATE iam.app_user SET status = 'disabled', updated_at = now() WHERE id = $1 RETURNING id",
+      [userId],
+    );
+    if ((baja.rowCount ?? 0) === 0) {
+      throw new DomainError("NOT_FOUND", "el usuario no existe", { userId });
+    }
+
+    await tx.query(
+      "UPDATE iam.session SET revoked_at = now(), updated_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+      [userId],
+    );
+
+    const profesionales = await tx.query(
+      `UPDATE scheduling.professional SET active = false, updated_at = now()
+        WHERE user_id = $1 AND active = true
+        RETURNING id`,
+      [userId],
+    );
+
+    let unassignedAppointments = 0;
+    for (const fila of profesionales.rows as { id: string }[]) {
+      const liberados = await tx.query(
+        `UPDATE scheduling.appointment
+            SET professional_id = NULL, updated_at = now(), version = version + 1
+          WHERE professional_id = $1
+            AND starts_at > now()
+            AND status IN ('scheduled', 'confirmed', 'in_room')`,
+        [fila.id],
+      );
+      unassignedAppointments += liberados.rowCount ?? 0;
+    }
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "iam.user.offboarded",
+        tenantId: context.tenantId,
+        payload: { userId, reason, unassignedAppointments },
+      }),
+    );
+
+    return { userId, unassignedAppointments };
   });
 }
 

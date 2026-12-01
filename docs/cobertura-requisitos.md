@@ -43,7 +43,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | RET — retención            | 9    | 🟡     | plazos, vencimientos, bitácora. **Falta**: ejecución programada                                                                   |
 | CMS — comisiones/honorarios | 7    | ✅     | reglas, derivador, cálculo por sesión, reversa, liquidación, honorario por categoría, reporte (`HU-013`, `HU-026`)                |
 | INV — inventario           | 8    | ✅     | stock, movimientos, ajuste, receta por tratamiento                                                                                |
-| RRH — personal             | 8    | 🟡     | comisiones y liquidación, servicios habilitados por profesional (`HU-030`). **Falta**: legajo, horarios del personal              |
+| RRH — personal             | 8    | 🟡     | comisiones y liquidación, servicios habilitados por profesional (`HU-030`), baja y desvinculación (`HU-031`). **Falta**: legajo, horarios del personal |
 | REP — reportes             | 12   | ✅     | tablero, serie, medios de pago, control de caja, primeras consultas, rentabilidad por sesión, permiso (`reports.read`), exportación a CSV (`REP-03`)             |
 | CPL — copiloto             | 8    | 🟡     | seis consultas determinísticas. **Falta**: modelo real, más intenciones                                                           |
 | POR — portal del paciente  | 8    | 🟡     | reserva, cancelación, reprogramación, saldo. **Falta**: pago online (depende del módulo `payments`, hoy vacío)                    |

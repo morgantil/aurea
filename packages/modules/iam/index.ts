@@ -19,6 +19,7 @@ export {
   type LoginResult,
   login,
   newOpaqueToken,
+  offboardUser,
   revokeSession,
   sessionUser,
   verifyPassword,

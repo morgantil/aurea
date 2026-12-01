@@ -19,6 +19,7 @@ import {
   listEnabledServices,
   listBusinessHours,
   listHolidays,
+  listUnassignedAppointments,
   rescheduleAppointment,
   type SchedulingContext,
   setBusinessHours,
@@ -343,6 +344,18 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
     try {
       const { id } = request.params as { id: string };
       reply.send({ services: await listEnabledServices(contexto(request), id) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/scheduling/appointments/unassigned", async (request, reply) => {
+    try {
+      const query = request.query as { branchId?: string };
+      if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
+      reply.send({
+        appointments: await listUnassignedAppointments(contexto(request), query.branchId),
+      });
     } catch (error) {
       fallo(reply, error);
     }

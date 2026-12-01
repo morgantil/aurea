@@ -85,11 +85,17 @@ export async function createProfessional(
   });
 }
 
+/**
+ * Desactivar a un profesional también lo desvincula de la agenda (RRH-08): sus turnos futuros
+ * abiertos quedan sin asignar y se listan en `GET /v1/scheduling/appointments/unassigned`, igual
+ * que al dar de baja a un usuario (`iam.offboardUser`) — un profesional no siempre tiene una
+ * cuenta de ingreso propia, así que esta es la única vía para muchos casos reales.
+ */
 export async function changeProfessionalStatus(
   context: SchedulingContext,
   professionalId: string,
   active: boolean,
-): Promise<{ professionalId: string; active: boolean; turnosFuturos: number }> {
+): Promise<{ professionalId: string; active: boolean; unassignedAppointments: number }> {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       "UPDATE scheduling.professional SET active = $2, updated_at = now() WHERE id = $1 RETURNING id",
@@ -99,17 +105,19 @@ export async function changeProfessionalStatus(
       throw new DomainError("NOT_FOUND", "el profesional no existe", { professionalId });
     }
 
-    const futuros = await tx.query(
-      `SELECT count(*)::int AS n FROM scheduling.appointment
-        WHERE professional_id = $1 AND starts_at > now()
-          AND status NOT IN ('cancelled', 'no_show')`,
-      [professionalId],
-    );
+    let unassignedAppointments = 0;
+    if (!active) {
+      const liberados = await tx.query(
+        `UPDATE scheduling.appointment
+            SET professional_id = NULL, updated_at = now(), version = version + 1
+          WHERE professional_id = $1
+            AND starts_at > now()
+            AND status IN ('scheduled', 'confirmed', 'in_room')`,
+        [professionalId],
+      );
+      unassignedAppointments = liberados.rowCount ?? 0;
+    }
 
-    return {
-      professionalId,
-      active,
-      turnosFuturos: Number(futuros.rows[0]?.n ?? 0),
-    };
+    return { professionalId, active, unassignedAppointments };
   });
 }

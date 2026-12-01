@@ -623,3 +623,21 @@ export async function listEnabledServices(context: SchedulingContext, profession
     return rows;
   });
 }
+
+/** Turnos futuros y abiertos que quedaron sin profesional al dar de baja a alguien (RRH-08). */
+export async function listUnassignedAppointments(context: SchedulingContext, branchId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT a.id, a.starts_at, p.full_name AS patient_name, s.name AS service_name
+         FROM scheduling.appointment a
+         JOIN crm.patient p ON p.tenant_id = a.tenant_id AND p.id = a.patient_id
+         JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
+        WHERE a.branch_id = $1
+          AND a.professional_id IS NULL
+          AND a.status NOT IN ('cancelled', 'attended', 'no_show', 'rescheduled')
+        ORDER BY a.starts_at`,
+      [branchId],
+    );
+    return rows;
+  });
+}

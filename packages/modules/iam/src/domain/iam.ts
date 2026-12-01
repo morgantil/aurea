@@ -139,6 +139,11 @@ export const PERMISSIONS: Record<
   "iam.user.read": { description: "Ver usuarios", scope: "tenant" },
   "iam.user.write": { description: "Invitar y editar usuarios", scope: "tenant" },
   "iam.role.write": { description: "Crear y asignar roles", scope: "tenant", sensitive: true },
+  "iam.user.offboard": {
+    description: "Dar de baja a un usuario: corta su acceso y revoca sus sesiones",
+    scope: "tenant",
+    sensitive: true,
+  },
   "finance.cash.close": { description: "Cerrar caja", scope: "branch" },
   "finance.cash.reopen": { description: "Reabrir caja", scope: "branch", sensitive: true },
   "finance.payment.reverse": { description: "Anular un cobro", scope: "branch", sensitive: true },

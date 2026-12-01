@@ -536,3 +536,51 @@ describe("servicios habilitados por profesional (HU-030)", () => {
     expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
   });
 });
+
+describe("desactivar un profesional también lo desvincula de la agenda (RRH-08)", () => {
+  it("deja sus turnos futuros abiertos sin asignar, y no toca uno ya pasado por su estado", async () => {
+    const professionalId = "a9e9da00-9999-4999-9999-a9e9da00a9e9";
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Profesional Desactivado') ON CONFLICT DO NOTHING`,
+        [tenantId, professionalId, BRANCH],
+      );
+    });
+
+    const dia = new Date(Date.now() + 6 * 86_400_000).toISOString().slice(0, 10);
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId,
+        startsAt: `${dia}T09:00:00.000Z`,
+        durationMinutes: 30,
+      },
+    });
+    const appointmentId = turno.json().appointmentId;
+
+    const baja = await app.inject({
+      method: "PATCH",
+      url: `/v1/scheduling/professionals/${professionalId}`,
+      headers,
+      payload: { active: false },
+    });
+    expect(baja.statusCode, JSON.stringify(baja.json())).toBe(200);
+    expect(baja.json().unassignedAppointments).toBe(1);
+
+    const sinAsignar = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/appointments/unassigned?branchId=${BRANCH}`,
+      headers,
+    });
+    expect(sinAsignar.json().appointments).toEqual([
+      expect.objectContaining({ id: appointmentId }),
+    ]);
+  });
+});

@@ -21,6 +21,7 @@ const ADMIN_PASSWORD = "una-clave-larga-2026";
 const RECEPTION_PASSWORD = "otra-clave-larga-2026";
 
 let adminToken = "";
+let adminUserId = "";
 let receptionToken = "";
 let receptionUserId = "";
 let receptionRoleId = "";
@@ -46,6 +47,7 @@ beforeAll(async () => {
   });
   expect(admin.statusCode, JSON.stringify(admin.json())).toBe(201);
   expect(admin.json().bootstrap).toBe(true);
+  adminUserId = admin.json().userId;
 
   const session = await login(ADMIN_MAIL, ADMIN_PASSWORD);
   expect(session.statusCode, JSON.stringify(session.json())).toBe(200);
@@ -366,5 +368,56 @@ describe("roles predefinidos", () => {
     });
     // el admin sigue pudiendo: el permiso vive en el catálogo vigente, no en la foto congelada
     expect(respuesta.statusCode).not.toBe(403);
+  });
+});
+
+describe("baja y desvinculación (HU-031)", () => {
+  it("no se puede dar de baja al último administrador", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/iam/users/${adminUserId}/offboard`,
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { reason: "prueba" },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(412);
+  });
+
+  it("corta la sesión que ya tenía abierta y rechaza un login nuevo", async () => {
+    // la recepcionista todavía tiene `receptionToken` de una sesión abierta en el beforeAll
+    const antes = await app.inject({
+      method: "GET",
+      url: "/v1/crm/patients",
+      headers: { ...headers, authorization: `Bearer ${receptionToken}` },
+    });
+    expect(antes.statusCode).not.toBe(401);
+
+    const baja = await app.inject({
+      method: "POST",
+      url: `/v1/iam/users/${receptionUserId}/offboard`,
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { reason: "renunció" },
+    });
+    expect(baja.statusCode, JSON.stringify(baja.json())).toBe(200);
+    expect(baja.json().userId).toBe(receptionUserId);
+
+    const conLaMismaSesion = await app.inject({
+      method: "GET",
+      url: "/v1/crm/patients",
+      headers: { ...headers, authorization: `Bearer ${receptionToken}` },
+    });
+    expect(conLaMismaSesion.statusCode).toBe(401);
+
+    const nuevoLogin = await login(RECEPTION_MAIL, RECEPTION_PASSWORD);
+    expect(nuevoLogin.statusCode).toBe(403);
+  });
+
+  it("darla de baja dos veces no falla", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/iam/users/${receptionUserId}/offboard`,
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { reason: "otra vez" },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
   });
 });
