@@ -469,3 +469,65 @@ export async function agendaDetail(context: ReportsContext, period: Period, bran
     return { period, count: appointments.length, appointments };
   });
 }
+
+/**
+ * Inasistencias del período, filtrables por cliente, profesional y sucursal (AGE-16, parte de
+ * REP-05). El registro de la inasistencia ya existía (`status = 'no_show'`); lo que faltaba era
+ * esta consulta para poder filtrarlo.
+ */
+export async function noShowReport(
+  context: ReportsContext,
+  period: Period,
+  filters: { patientId?: string; professionalId?: string; branchId?: string } = {},
+) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT a.id, a.starts_at, p.id AS patient_id, p.full_name AS patient_name,
+              s.name AS service_name, pr.full_name AS professional_name,
+              COALESCE(b.name, 'Sucursal eliminada') AS branch_name
+         FROM scheduling.appointment a
+         JOIN crm.patient p ON p.tenant_id = a.tenant_id AND p.id = a.patient_id
+         JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
+         LEFT JOIN scheduling.professional pr
+           ON pr.tenant_id = a.tenant_id AND pr.id = a.professional_id
+         LEFT JOIN app.branch b ON b.tenant_id = a.tenant_id AND b.id = a.branch_id
+        WHERE a.status = 'no_show'
+          AND a.starts_at >= $1::date AND a.starts_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR a.patient_id = $3::uuid)
+          AND ($4::uuid IS NULL OR a.professional_id = $4::uuid)
+          AND ($5::uuid IS NULL OR a.branch_id = $5::uuid)
+        ORDER BY a.starts_at`,
+      [
+        period.from,
+        period.to,
+        filters.patientId ?? null,
+        filters.professionalId ?? null,
+        filters.branchId ?? null,
+      ],
+    );
+
+    const noShows = rows.map(
+      (row: {
+        id: string;
+        starts_at: string;
+        patient_id: string;
+        patient_name: string;
+        service_name: string;
+        professional_name: string;
+        branch_name: string;
+      }) => ({
+        appointmentId: row.id,
+        startsAt: new Date(row.starts_at).toISOString(),
+        patientId: row.patient_id,
+        patientName: row.patient_name,
+        serviceName: row.service_name,
+        professionalName: row.professional_name,
+        branchName: row.branch_name,
+      }),
+    );
+
+    return { period, count: noShows.length, noShows };
+  });
+}

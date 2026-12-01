@@ -65,6 +65,7 @@ const GETS_SENSIBLES = new Set([
   "reports:/v1/reports/first-visits",
   "reports:/v1/reports/profitability",
   "reports:/v1/reports/agenda-detail",
+  "reports:/v1/reports/no-shows",
 ]);
 
 /** true si esta ruta mutante de este módulo no necesita `requirePermission`. */

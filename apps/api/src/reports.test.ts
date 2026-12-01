@@ -586,4 +586,69 @@ describe("reportes", () => {
     expect(response.statusCode, response.body).toBe(200);
     expect(response.body).toBe("");
   });
+
+  it("las inasistencias se filtran por cliente, profesional y sucursal (AGE-16)", async () => {
+    const professionalId = `4e900000-7777-4777-7777-${Date.now().toString().slice(-12)}`;
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Inasistencia') ON CONFLICT DO NOTHING`,
+        [tenantId, professionalId, BRANCH],
+      );
+    });
+
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `no-show-${Date.now()}`,
+        name: "Control de inasistencia",
+        durationMinutes: 15,
+        price: "50.00",
+      },
+    });
+    const serviceId = servicio.json().serviceId;
+
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId,
+        startsAt: `${hoy}T21:00:00.000Z`,
+        durationMinutes: 15,
+      },
+    });
+    const appointmentId = turno.json().appointmentId;
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${appointmentId}/status`,
+      headers,
+      payload: { status: "no_show" },
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/no-shows?from=${hoy}&to=${hoy}&professionalId=${professionalId}`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const cuerpo = response.json();
+    expect(cuerpo.count).toBe(1);
+    expect(cuerpo.noShows[0]).toMatchObject({ appointmentId, professionalName: "Dra. Inasistencia" });
+
+    const otroPaciente = `4e900000-6666-4666-6666-${Date.now().toString().slice(-12)}`;
+    const filtrado = await app.inject({
+      method: "GET",
+      url: `/v1/reports/no-shows?from=${hoy}&to=${hoy}&patientId=${otroPaciente}`,
+      headers,
+    });
+    expect(filtrado.json().count).toBe(0);
+  });
 });

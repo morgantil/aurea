@@ -1296,3 +1296,8 @@ Postgres (500), no un `409` entendible. Corregido con el mismo `try/catch` que y
 3 pruebas de aceptación nuevas contra Postgres real (2 en `apps/api/src/portal.test.ts`, 1 en
 `apps/api/src/scheduling.test.ts` — la de "con permiso y motivo, el sobrecupo se acepta" ya
 cubría el camino feliz de `rescheduleAppointment`; la nueva prueba este `try/catch`).
+
+**✅ 2026-11-30 · AGE-16 — reporte de inasistencias, filtrable por cliente, profesional y sucursal**
+El registro ya existía (`status = 'no_show'`); faltaba la consulta con los tres filtros que pide
+el requisito. `GET /v1/reports/no-shows`, con exportación a CSV igual que el resto de los
+reportes. 1 prueba de aceptación nueva.

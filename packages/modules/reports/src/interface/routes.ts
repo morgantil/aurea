@@ -16,6 +16,7 @@ import {
   cashControl,
   dashboard,
   firstVisits,
+  noShowReport,
   paymentsByMethod,
   profitability,
   type ReportsContext,
@@ -197,6 +198,30 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
       };
       const resultado = await agendaDetail(contexto(request), periodo(query), query.branchId);
       if (await siCsv(request, reply, "agenda-detail", resultado.appointments)) return;
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Inasistencias del período, filtrables por cliente, profesional y sucursal (AGE-16). */
+  app.get("/v1/reports/no-shows", async (request, reply) => {
+    try {
+      await requirePermission("reports.read")(request as AuthedRequest, reply);
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        patientId?: string;
+        professionalId?: string;
+        branchId?: string;
+      };
+      const resultado = await noShowReport(contexto(request), periodo(query), {
+        ...(query.patientId ? { patientId: query.patientId } : {}),
+        ...(query.professionalId ? { professionalId: query.professionalId } : {}),
+        ...(query.branchId ? { branchId: query.branchId } : {}),
+      });
+      if (await siCsv(request, reply, "no-shows", resultado.noShows)) return;
       reply.send(resultado);
     } catch (error) {
       fallo(reply, error);

@@ -211,3 +211,72 @@ Escenario: filtro por sucursal
 
 `GET /v1/reports/agenda-detail`, sección «Agenda detallada» en `#/reportes`. 2 pruebas de
 aceptación nuevas, verificadas contra Postgres real.
+
+## Ampliación (agregado 2026-11-30): permiso de lectura y exportación a CSV (REP-01, REP-03)
+
+**Hallazgo al construir la exportación**: ninguno de los diez reportes pedía permiso. Cualquier
+sesión autenticada del negocio, con cualquier rol o ninguno, podía ver caja, rentabilidad e
+ingresos — un reporte es tan sensible como la ficha clínica o la facturación (mismo criterio que
+`ADR-012`), pero el barrido que protegió esas lecturas nunca llegó a este módulo. Se agregó
+`reports.read` (un solo permiso para los diez, igual que `crm.patient.read` cubre varias rutas) y
+quedó verificado por `check-authz` y por 10 pruebas de denegación nuevas.
+
+### Escenario (REP-03)
+
+```gherkin
+Escenario: exportar un reporte tabular
+  Cuando pido un reporte con ?format=csv
+  Entonces recibo un archivo de texto, no la respuesta JSON de siempre
+  Y el encabezado tiene las mismas columnas que se ven en pantalla
+  Y queda un registro de que alguien exportó ese reporte, cuándo y con qué filtro
+
+Escenario: exportar sin filas
+  Dado un período sin ningún dato
+  Cuando pido la exportación
+  Entonces el archivo está vacío, no es un error
+```
+
+### Supuestos (regla 2 de `AGENTS.md`)
+
+- **Solo CSV por ahora**: el análisis funcional pide "planilla y PDF". La planilla no necesita
+  ninguna librería nueva (es texto con comas); el PDF sí, y elegir una librería de generación de
+  PDF es una decisión que no corresponde tomar sola — queda en `pendientes.md`.
+- **Se exportan los seis reportes tabulares** (los que son una lista de filas en pantalla):
+  `top-services`, `payments`, `cash-control`, `first-visits`, `profitability`, `agenda-detail`.
+  Los otros cuatro (`dashboard`, `revenue`, `appointments`, `retention`) son tableros de
+  indicadores, no listas — exportarlos como filas no tendría sentido sin rediseñarlos.
+- **El registro de acceso reutiliza `audit.recordAccess`**, que ya existía en el módulo de
+  auditoría (`packages/modules/audit`) desde antes pero nadie lo llamaba desde ningún otro
+  módulo — mismo patrón que el resto de los hallazgos de hoy (pieza construida, nunca conectada).
+
+### Criterios de aceptación
+
+- Los diez reportes rechazan sin `reports.read`.
+- El CSV exportado tiene las mismas columnas y valores que la respuesta JSON del mismo filtro.
+- Cada exportación deja una fila en `audit.log` con el reporte y el filtro usado.
+
+### Estado: ✅ terminado 2026-11-30 (CSV) · PDF fuera de alcance
+
+10 pruebas de denegación (`apps/api/src/authz.test.ts`) más 2 de aceptación de la exportación
+(`apps/api/src/reports.test.ts`), verificadas contra Postgres real. `check-authz`: 27→37 lecturas
+sensibles.
+
+## Ampliación (agregado 2026-11-30): reporte de inasistencias (AGE-16)
+
+El registro de la inasistencia ya existía (`status = 'no_show'`, parte de `HU-006`); lo que
+faltaba era la consulta para auditarlo, con el filtro que pide explícitamente AGE-16: "por
+cliente, profesional y sucursal".
+
+### Escenario
+
+```gherkin
+Escenario: inasistencias filtradas
+  Dado turnos marcados como inasistencia en el período
+  Cuando pido el reporte filtrando por cliente, profesional y sucursal
+  Entonces veo solo los que coinciden con los tres filtros
+```
+
+### Estado: ✅ terminado 2026-11-30
+
+`GET /v1/reports/no-shows` (con exportación a CSV, igual que el resto). 1 prueba de aceptación
+nueva contra Postgres real. 658 de 661 en verde.
