@@ -125,7 +125,7 @@ export async function syncAppointment(context: IntegrationContext, appointmentId
          FROM scheduling.appointment a
          JOIN crm.patient p ON p.tenant_id = a.tenant_id AND p.id = a.patient_id
          JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
-         JOIN scheduling.professional pr ON pr.tenant_id = a.tenant_id AND pr.id = a.professional_id
+         LEFT JOIN scheduling.professional pr ON pr.tenant_id = a.tenant_id AND pr.id = a.professional_id
          JOIN app.branch b ON b.tenant_id = a.tenant_id AND b.id = a.branch_id
         WHERE a.id = $1`,
       [appointmentId],

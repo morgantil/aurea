@@ -7,7 +7,7 @@ export {
   deleteDocument,
   getDocument,
   listDocuments,
-  readDocumentContent,
+  readDocumentByKey,
   uploadDocument,
 } from "./src/application/document.ts";
 export {

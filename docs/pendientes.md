@@ -1301,3 +1301,32 @@ cubría el camino feliz de `rescheduleAppointment`; la nueva prueba este `try/ca
 El registro ya existía (`status = 'no_show'`); faltaba la consulta con los tres filtros que pide
 el requisito. `GET /v1/reports/no-shows`, con exportación a CSV igual que el resto de los
 reportes. 1 prueba de aceptación nueva.
+
+**✅ 2026-11-30 · HU-034 — el botón de descargar un archivo estaba roto, y un bug de la agenda
+encontrado al verificarlo con el navegador real**
+Hallazgo serio: `GET /v1/documents/:id` siempre devolvía un `url` firmada (`signedUrl()`,
+`DOC-06`) apuntando a `/v1/documents/content/<clave>?exp=...&sig=...`, pero **esa ruta nunca
+existió** — nada en el servidor la servía. El botón "Descargar" de `Archivos.tsx` llevaba meses
+abriendo una pestaña que tiraba 404. Se agregó la ruta (sin sesión: la firma vencida es la única
+credencial, por diseño de `DOC-06`), se formalizó `verify()` en `StoragePort`, se borró
+`readDocumentContent` (el acceso directo autenticado que contradecía el propio `DOC-06` y que
+nadie más llamaba) y se movió el registro de auditoría (`DOC-07`) al momento de emitir el enlace.
+Al ponerlo a andar, `maxParamLength` por defecto de Fastify (100) rechazaba la clave firmada
+codificada en la URL por ser muy larga: se subió a 300 en `apps/api/src/server.ts`.
+
+**Bug más viejo, sin relación con archivos, encontrado al correr `pnpm e2e` para verificar lo
+anterior**: `scheduling.agendaForDay` comparaba `starts_at` (una marca de tiempo) contra
+`$2::date`, y Postgres resuelve ese casteo con el huso horario de la *sesión* (UTC), no con el de
+la sucursal. Desde las 21:00 hora de Buenos Aires en adelante, un turno de "hoy" ya cae en el
+"mañana" en UTC, y la agenda de "hoy" se veía vacía — justo lo que pasó al correr el circuito de
+noche. Corregido comparando con la zona horaria de la sucursal (`app.branch.time_zone`, con
+`America/Argentina/Buenos_Aires` como resguardo si la sucursal no la tiene cargada). De paso, su
+`JOIN` con `scheduling.professional` pasó a `LEFT JOIN` por el mismo motivo que ya se corrigió en
+`reports.agendaDetail`, `portal.appointments` e `integrations.syncAppointment`: desde `HU-031`,
+`professional_id` puede ser `NULL`.
+
+4 pruebas de aceptación nuevas contra Postgres real (2 en `documents.test.ts`, 1 de regresión en
+`scheduling.test.ts`, más la cobertura existente de `authz.test.ts` ajustada a la ruta nueva).
+
+→ Deuda de documentación `DOC` pendiente: todavía falta versionado de archivo (ver
+`cobertura-requisitos.md`).

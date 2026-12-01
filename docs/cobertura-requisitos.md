@@ -38,7 +38,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | FIN — finanzas y caja      | 20   | ✅     | cuenta corriente, cobros, antigüedad, caja con arqueo                                                                             |
 | COB — cobros y fiscal      | 10   | 🔴     | cobros sí; **factura fiscal no** (adaptador simulado)                                                                             |
 | REG — registros clínicos   | 12   | ✅     | plantillas, borrador, firma, enmienda con versión                                                                                 |
-| DOC — documentos           | 8    | 🟡     | alta, listado, descarga, borrado con motivo, **registro de acceso** (2026-11-30, `HU-029`). **Falta**: versionado de archivo      |
+| DOC — documentos           | 8    | 🟡     | alta, listado, descarga por **enlace firmado real** (2026-11-30, `HU-034` — el botón de descargar estaba roto: no existía ninguna ruta que sirviera el enlace), borrado con motivo, registro de acceso (2026-11-30, `HU-029`). **Falta**: versionado de archivo |
 | COM — comunicación         | 10   | 🟡     | plantillas, envío, supresiones. **Falta**: adaptador real de correo/WhatsApp                                                      |
 | RET — retención            | 9    | 🟡     | plazos, vencimientos, bitácora. **Falta**: ejecución programada                                                                   |
 | CMS — comisiones/honorarios | 7    | ✅     | reglas, derivador, cálculo por sesión, reversa, liquidación, honorario por categoría, reporte (`HU-013`, `HU-026`)                |

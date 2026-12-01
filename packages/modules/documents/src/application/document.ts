@@ -202,20 +202,33 @@ export async function listDocuments(
 }
 
 /** Descarga el contenido. Solo con firma válida. */
-export async function readDocumentContent(
-  context: DocumentsContext,
-  documentId: string,
+/**
+ * Sirve un archivo por su enlace firmado (DOC-06): sin sesión, la firma es la única credencial.
+ * El `tenantId` viaja adentro de la propia clave (`storageKey`), así que no hace falta `x-tenant-id`
+ * — es justamente el punto de un enlace que se abre en una pestaña nueva, sin cabeceras de sesión.
+ */
+export async function readDocumentByKey(
+  key: string,
+  exp: number,
+  sig: string,
 ): Promise<{ bytes: Uint8Array; filename: string; contentType: string }> {
-  return withTenantTx(context, async (tx) => {
+  if (!getStorage().verify(key, exp, sig)) {
+    throw new DomainError("UNAUTHENTICATED", "el enlace venció o no es válido");
+  }
+  const tenantId = key.split("/")[0];
+  if (!tenantId) throw new DomainError("UNAUTHENTICATED", "el enlace venció o no es válido");
+
+  return withTenantTx({ tenantId: tenantId as TenantId }, async (tx) => {
     const { rows } = await tx.query(
-      "SELECT storage_key, filename, content_type, status FROM documents.document WHERE id = $1",
-      [documentId],
+      "SELECT filename, content_type, status FROM documents.document WHERE storage_key = $1",
+      [key],
     );
     const fila = rows[0];
-    if (!fila) throw new DomainError("NOT_FOUND", "el archivo no existe", { documentId });
-    if (!canServe(fila.status)) throw new DomainError("NOT_FOUND", "el archivo no está disponible");
+    if (!fila || !canServe(fila.status)) {
+      throw new DomainError("NOT_FOUND", "el archivo no está disponible");
+    }
 
-    const bytes = await getStorage().get(fila.storage_key);
+    const bytes = await getStorage().get(key);
     return { bytes, filename: fila.filename, contentType: fila.content_type };
   });
 }

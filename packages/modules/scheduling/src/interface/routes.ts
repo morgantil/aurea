@@ -21,8 +21,8 @@ import {
   disableService,
   enableService,
   listBlocks,
-  listEnabledServices,
   listBusinessHours,
+  listEnabledServices,
   listHolidays,
   listScheduleExceptions,
   listUnassignedAppointments,
@@ -196,14 +196,30 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("scheduling.appointment.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      const body = request.body as { startsAt?: string; durationMinutes?: number; reason?: string };
+      const body = request.body as {
+        startsAt?: string;
+        durationMinutes?: number;
+        reason?: string;
+        overbookReason?: string;
+      };
       if (!body?.startsAt) throw new DomainError("VALIDATION_FAILED", "startsAt es obligatorio");
+      const contexto_ = contexto(request);
+      const iamUserId = (request as AuthedRequest).iamUserId;
+      const sobrecupo = iamUserId
+        ? await authorizeForUser({ tenantId: contexto_.tenantId }, iamUserId, "scheduling.overbook")
+        : { allowed: false };
       reply.send(
-        await rescheduleAppointment(contexto(request), id, {
-          startsAt: body.startsAt,
-          durationMinutes: Number(body.durationMinutes ?? 60),
-          ...(body.reason ? { reason: body.reason } : {}),
-        }),
+        await rescheduleAppointment(
+          contexto_,
+          id,
+          {
+            startsAt: body.startsAt,
+            durationMinutes: Number(body.durationMinutes ?? 60),
+            ...(body.reason ? { reason: body.reason } : {}),
+            ...(body.overbookReason ? { overbookReason: body.overbookReason } : {}),
+          },
+          { allowOverbook: sobrecupo.allowed },
+        ),
       );
     } catch (error) {
       fallo(reply, error);
@@ -432,7 +448,8 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/scheduling/schedule-exceptions", async (request, reply) => {
     try {
       const query = request.query as { professionalId?: string };
-      if (!query.professionalId) throw new DomainError("VALIDATION_FAILED", "indicá ?professionalId=");
+      if (!query.professionalId)
+        throw new DomainError("VALIDATION_FAILED", "indicá ?professionalId=");
       reply.send({
         exceptions: await listScheduleExceptions(contexto(request), query.professionalId),
       });

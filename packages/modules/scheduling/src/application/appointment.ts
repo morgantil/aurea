@@ -312,6 +312,14 @@ export async function changeAppointmentStatus(
 }
 
 /** Agenda de un día para una sucursal, con los datos que la pantalla necesita. */
+/**
+ * Agenda de un día para una sucursal, con los datos que la pantalla necesita.
+ *
+ * El "día" que manda la pantalla es la fecha local de quien lo pide, no la de la sesión de
+ * Postgres (que vive en UTC). Sin la zona horaria de la sucursal, `$2::date` se interpreta en UTC
+ * y el límite del día queda corrido: durante las últimas horas de cada jornada (en Argentina,
+ * UTC-3, desde las 21:00) un turno de "hoy" cae del lado de "mañana" y la agenda se ve vacía.
+ */
 export async function agendaForDay(
   context: SchedulingContext,
   input: { branchId: string; day: string },
@@ -326,11 +334,12 @@ export async function agendaForDay(
          FROM scheduling.appointment a
          JOIN crm.patient p ON p.tenant_id = a.tenant_id AND p.id = a.patient_id
          JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
-         JOIN scheduling.professional pr ON pr.tenant_id = a.tenant_id AND pr.id = a.professional_id
+         LEFT JOIN scheduling.professional pr ON pr.tenant_id = a.tenant_id AND pr.id = a.professional_id
          LEFT JOIN scheduling.resource r ON r.tenant_id = a.tenant_id AND r.id = a.resource_id
+         LEFT JOIN app.branch br ON br.tenant_id = a.tenant_id AND br.id = a.branch_id
         WHERE a.branch_id = $1
-          AND a.starts_at >= $2::date
-          AND a.starts_at < ($2::date + interval '1 day')
+          AND a.starts_at >= ($2::date)::timestamp AT TIME ZONE coalesce(br.time_zone, 'America/Argentina/Buenos_Aires')
+          AND a.starts_at < ($2::date + interval '1 day') AT TIME ZONE coalesce(br.time_zone, 'America/Argentina/Buenos_Aires')
         ORDER BY a.starts_at`,
       [input.branchId, input.day],
     );

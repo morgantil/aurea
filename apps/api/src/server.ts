@@ -48,11 +48,17 @@ function tieneAutenticacionPropia(url: string): boolean {
   if (url.startsWith("/v1/platform/")) return true;
   if (url === "/v1/tenant/resolve") return true;
   if (url.startsWith("/v1/portal/") && !url.startsWith("/v1/portal/tokens")) return true;
+  // enlace firmado de archivos (DOC-06): la firma es la credencial, no una sesión — se abre en
+  // una pestaña nueva, sin cabeceras de sesión
+  if (url.startsWith("/v1/documents/content/")) return true;
   return false;
 }
 
 export function buildServer() {
-  const app = Fastify({ logger: false, disableRequestLogging: true });
+  // el enlace firmado de archivos (DOC-06) codifica la clave de almacenamiento completa
+  // (negocio/dueño/documento.extensión, con sus barras como %2F) en un solo segmento de ruta,
+  // que supera el límite por defecto de find-my-way (100).
+  const app = Fastify({ logger: false, disableRequestLogging: true, maxParamLength: 300 });
 
   registrarObservabilidad(app);
 

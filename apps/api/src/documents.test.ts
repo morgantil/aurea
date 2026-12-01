@@ -98,15 +98,49 @@ describe("archivos", () => {
     expect(response.json().documents.length).toBe(1);
   });
 
-  it("descarga el contenido y lo marca como no adivinable", async () => {
-    const response = await app.inject({
+  it("descarga por el enlace firmado, sin sesión, y lo marca como no adivinable", async () => {
+    const metadatos = await app.inject({
       method: "GET",
-      url: `/v1/documents/${documentId}/content`,
+      url: `/v1/documents/${documentId}`,
       headers,
     });
+    expect(metadatos.statusCode, JSON.stringify(metadatos.json())).toBe(200);
+    const enlace = metadatos.json().url as string;
+
+    // sin ninguna cabecera de sesión: la firma del enlace es la única credencial
+    const response = await app.inject({ method: "GET", url: enlace });
     expect(response.statusCode).toBe(200);
     expect(response.headers["x-content-type-options"]).toBe("nosniff");
     expect(response.body).toContain("%PDF");
+  });
+
+  it("un enlace con la firma alterada se rechaza", async () => {
+    const metadatos = await app.inject({
+      method: "GET",
+      url: `/v1/documents/${documentId}`,
+      headers,
+    });
+    const enlace = (metadatos.json().url as string).replace(/sig=.+$/, "sig=0000");
+    const response = await app.inject({ method: "GET", url: enlace });
+    expect(response.statusCode).toBe(401);
+  });
+
+  it("la descarga queda registrada (DOC-07)", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    const registro = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query(
+        `SELECT action, entity_type, entity_id FROM audit.log
+          WHERE action = 'documents.document.downloaded' AND entity_id = $1
+          ORDER BY created_at DESC LIMIT 1`,
+        [documentId],
+      );
+      return rows[0];
+    });
+    expect(registro).toMatchObject({
+      action: "documents.document.downloaded",
+      entity_type: "document",
+      entity_id: documentId,
+    });
   });
 
   it("borrar exige motivo y deja el archivo inaccesible", async () => {
@@ -133,13 +167,6 @@ describe("archivos", () => {
       headers,
     });
     expect(despues.statusCode).toBe(404);
-
-    const descarga = await app.inject({
-      method: "GET",
-      url: `/v1/documents/${documentId}/content`,
-      headers,
-    });
-    expect(descarga.statusCode).toBe(404);
   });
 
   it("no se puede subir a otro negocio: el aislamiento lo impide", async () => {

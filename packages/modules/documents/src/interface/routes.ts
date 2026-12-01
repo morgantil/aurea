@@ -3,6 +3,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { recordAccess } from "@aurea/module-audit";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -10,7 +11,7 @@ import {
   deleteDocument,
   getDocument,
   listDocuments,
-  readDocumentContent,
+  readDocumentByKey,
   uploadDocument,
 } from "../application/document.ts";
 
@@ -81,11 +82,17 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
       await requirePermission("documents.document.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const query = request.query as { expires?: string };
-      reply.send(
-        await getDocument(contexto(request), id, {
-          ...(query.expires ? { expiresSeconds: Number(query.expires) } : {}),
-        }),
-      );
+      const resultado = await getDocument(contexto(request), id, {
+        ...(query.expires ? { expiresSeconds: Number(query.expires) } : {}),
+      });
+      // DOC-07: pedir el enlace de descarga es el hecho auditable — la descarga en sí (el
+      // enlace firmado) es deliberadamente anónima, sin sesión.
+      await recordAccess(contexto(request), {
+        action: "documents.document.downloaded",
+        entityType: "document",
+        entityId: id,
+      });
+      reply.send(resultado);
     } catch (error) {
       fallo(reply, error);
     }
@@ -109,12 +116,21 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  /** Descarga directa, con el mismo control de acceso. */
-  app.get("/v1/documents/:id/content", async (request, reply) => {
+  /**
+   * Enlace firmado de vida corta (DOC-06): sin sesión ni permiso — la firma es la única
+   * credencial, y vence. Reemplaza a la vieja `/v1/documents/:id/content`, que servía los bytes
+   * directo desde el dominio de la aplicación con el permiso como único control.
+   */
+  app.get("/v1/documents/content/:key", async (request, reply) => {
     try {
-      await requirePermission("documents.document.read")(request as AuthedRequest, reply);
-      const { id } = request.params as { id: string };
-      const { bytes, filename, contentType } = await readDocumentContent(contexto(request), id);
+      const { key } = request.params as { key: string };
+      const { exp, sig } = request.query as { exp?: string; sig?: string };
+      if (!exp || !sig) throw new DomainError("UNAUTHENTICATED", "enlace inválido");
+      const { bytes, filename, contentType } = await readDocumentByKey(
+        decodeURIComponent(key),
+        Number(exp),
+        sig,
+      );
       reply
         .header("content-type", contentType)
         .header("content-disposition", `attachment; filename="${encodeURIComponent(filename)}"`)

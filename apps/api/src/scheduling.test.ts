@@ -112,6 +112,41 @@ describe("agenda", () => {
     expect(turno).toMatchObject({ status: "scheduled", patient_name: "Turno Prueba" });
   });
 
+  it("un turno a las 22:00 de Buenos Aires aparece en la agenda de ESE día, aunque en UTC ya sea el día siguiente (regresión)", async () => {
+    // Postgres compara fechas en UTC si no se le indica una zona: sin la zona horaria de la
+    // sucursal, este turno (22:00 locales) quedaba del lado de "mañana" y la agenda de "hoy" se
+    // veía vacía desde las 21:00 en adelante, todos los días.
+    const diaLocal = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    const diaSiguienteUtc = new Date(Date.now() + 6 * 86_400_000).toISOString().slice(0, 10);
+    const startsAt = `${diaSiguienteUtc}T01:00:00.000Z`; // 22:00 de `diaLocal` en America/Argentina
+
+    const creado = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        startsAt,
+        durationMinutes: 60,
+      },
+    });
+    expect(creado.statusCode, JSON.stringify(creado.json())).toBe(201);
+
+    const agenda = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/agenda?branchId=${BRANCH}&day=${diaLocal}`,
+      headers,
+    });
+    expect(agenda.statusCode).toBe(200);
+    const turnoAgenda = agenda
+      .json()
+      .appointments.find((a: { id: string }) => a.id === creado.json().appointmentId);
+    expect(turnoAgenda, JSON.stringify(agenda.json())).toBeDefined();
+  });
+
   it("cancelar libera el horario y permite agendar de nuevo", async () => {
     const cancelado = await app.inject({
       method: "POST",

@@ -10,6 +10,8 @@ export interface StoragePort {
   remove(key: string): Promise<void>;
   /** URL de descarga con vencimiento. */
   signedUrl(key: string, expiresSeconds: number): Promise<string>;
+  /** Valida una firma de descarga emitida por `signedUrl` (DOC-06). */
+  verify(key: string, exp: number, sig: string): boolean;
 }
 
 import { createHash, createHmac } from "node:crypto";
