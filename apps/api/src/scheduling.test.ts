@@ -159,3 +159,380 @@ describe("agenda", () => {
     expect(slots.some((slot) => slot.startsWith(`${fecha.slice(0, 10)}T15:00`))).toBe(true);
   });
 });
+
+describe("horarios, bloqueos, feriados y sobrecupo (HU-027)", () => {
+  const OVERBOOK_PROF = "a9e9da00-5555-4555-8555-a9e9da00a9e9";
+  const diaBloqueo = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  const weekday = new Date(`${diaBloqueo}T12:00:00.000Z`).getUTCDay();
+  let headersSinOverbook: Record<string, string>;
+
+  beforeAll(async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dr. Horario') ON CONFLICT DO NOTHING`,
+        [tenantId, OVERBOOK_PROF, BRANCH],
+      );
+    });
+
+    const hours = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/business-hours",
+      headers,
+      payload: { branchId: BRANCH, weekday, opensAt: "09:00", closesAt: "12:00" },
+    });
+    expect(hours.statusCode, JSON.stringify(hours.json())).toBe(201);
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/blocks",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        professionalId: OVERBOOK_PROF,
+        startsAt: `${diaBloqueo}T10:00:00.000Z`,
+        endsAt: `${diaBloqueo}T10:30:00.000Z`,
+        reason: "licencia",
+      },
+    });
+
+    // un rol propio con permiso de agendar pero SIN sobrecupo: admin ya tiene todo el catálogo
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: "sin_overbook",
+        name: "Sin sobrecupo",
+        permissions: [{ permission: "scheduling.appointment.write", scope: "cartera" }],
+      },
+    });
+    const roleId = rol.json().roleId as string;
+    const email = `sin-overbook-${Date.now()}@test.aurea`;
+    const password = "Pr#ueba-sin-overbook-12345";
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers,
+      payload: { email, fullName: "Sin Overbook", password },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: alta.json().userId, roleId },
+    });
+    const login = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      headers: { "x-tenant-id": tenantId },
+      payload: { email, password },
+    });
+    headersSinOverbook = {
+      "x-tenant-id": tenantId,
+      "x-user-id": alta.json().userId,
+      authorization: `Bearer ${login.json().token}`,
+    };
+  });
+
+  it("la disponibilidad respeta el horario de atención y el bloqueo", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/availability?professionalId=${OVERBOOK_PROF}&dayStart=${diaBloqueo}T00:00:00.000Z&dayEnd=${diaBloqueo}T23:00:00.000Z&durationMinutes=30`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const slots = response.json().slots as string[];
+    expect(
+      slots.every((slot) => slot >= `${diaBloqueo}T09:00` && slot < `${diaBloqueo}T12:00`),
+    ).toBe(true);
+    expect(slots.some((slot) => slot.startsWith(`${diaBloqueo}T10:00`))).toBe(false);
+  });
+
+  it("sin permiso de sobrecupo, agendar sobre el bloqueo se rechaza", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers: headersSinOverbook,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: OVERBOOK_PROF,
+        startsAt: `${diaBloqueo}T10:00:00.000Z`,
+        durationMinutes: 15,
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(412);
+    expect(response.json().detail).toContain("bloqueo");
+  });
+
+  it("con permiso de sobrecupo pero sin motivo, se rechaza", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: OVERBOOK_PROF,
+        startsAt: `${diaBloqueo}T10:00:00.000Z`,
+        durationMinutes: 15,
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(400);
+    expect(response.json().detail).toContain("motivo");
+  });
+
+  it("con permiso y motivo, el sobrecupo se acepta", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: OVERBOOK_PROF,
+        startsAt: `${diaBloqueo}T10:00:00.000Z`,
+        durationMinutes: 15,
+        overbookReason: "pedido urgente",
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+  });
+
+  it("reprogramar también respeta el bloqueo (antes no se verificaba nada al reprogramar)", async () => {
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: OVERBOOK_PROF,
+        startsAt: `${diaBloqueo}T11:00:00.000Z`,
+        durationMinutes: 15,
+      },
+    });
+    expect(turno.statusCode, JSON.stringify(turno.json())).toBe(201);
+    const idParaReprogramar = turno.json().appointmentId;
+
+    const sinPermiso = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${idParaReprogramar}/reschedule`,
+      headers: headersSinOverbook,
+      payload: { startsAt: `${diaBloqueo}T10:15:00.000Z`, durationMinutes: 15 },
+    });
+    expect(sinPermiso.statusCode, JSON.stringify(sinPermiso.json())).toBe(412);
+    expect(sinPermiso.json().detail).toContain("bloque");
+
+    const conPermiso = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${idParaReprogramar}/reschedule`,
+      headers,
+      payload: {
+        startsAt: `${diaBloqueo}T10:15:00.000Z`,
+        durationMinutes: 15,
+        overbookReason: "pedido urgente",
+      },
+    });
+    expect(conPermiso.statusCode, JSON.stringify(conPermiso.json())).toBe(200);
+  });
+
+  it("un feriado deja la disponibilidad del día en cero", async () => {
+    const feriado = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/holidays",
+      headers,
+      payload: { branchId: BRANCH, date: diaBloqueo, name: "Feriado de prueba" },
+    });
+    expect(feriado.statusCode, JSON.stringify(feriado.json())).toBe(201);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/availability?professionalId=${OVERBOOK_PROF}&dayStart=${diaBloqueo}T00:00:00.000Z&dayEnd=${diaBloqueo}T23:00:00.000Z&durationMinutes=30`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().slots).toEqual([]);
+  });
+});
+
+describe("servicios habilitados por profesional (HU-030)", () => {
+  const PROF_HABILITADO = "a9e9da00-8888-4888-8888-a9e9da00a9e9";
+  let servicioHabilitado = "";
+  let servicioNoHabilitado = "";
+  let headersSinExcepcion: Record<string, string>;
+  const diaServicio = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+
+  beforeAll(async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Especialista') ON CONFLICT DO NOTHING`,
+        [tenantId, PROF_HABILITADO, BRANCH],
+      );
+    });
+
+    // admin ya tiene todo el catálogo (incluido el permiso de excepción): para probar el rechazo
+    // hace falta una sesión que tenga permiso de agendar pero NO el de excepción de servicio
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: "sin_excepcion_servicio",
+        name: "Sin excepción de servicio",
+        permissions: [{ permission: "scheduling.appointment.write", scope: "cartera" }],
+      },
+    });
+    const roleId = rol.json().roleId as string;
+    const email = `sin-excepcion-${Date.now()}@test.aurea`;
+    const password = "Pr#ueba-sin-excepcion-2026";
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers,
+      payload: { email, fullName: "Sin Excepción", password },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: alta.json().userId, roleId },
+    });
+    const login = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      headers: { "x-tenant-id": tenantId },
+      payload: { email, password },
+    });
+    headersSinExcepcion = {
+      "x-tenant-id": tenantId,
+      "x-user-id": alta.json().userId,
+      authorization: `Bearer ${login.json().token}`,
+    };
+
+    const a = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `manicura-${Date.now()}`,
+        name: "Manicura",
+        durationMinutes: 30,
+        price: "100.00",
+      },
+    });
+    servicioHabilitado = a.json().serviceId;
+
+    const b = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `depilacion-${Date.now()}`,
+        name: "Depilación láser",
+        durationMinutes: 30,
+        price: "200.00",
+      },
+    });
+    servicioNoHabilitado = b.json().serviceId;
+  });
+
+  it("sin declaraciones, cualquier servicio se puede agendar", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId: servicioNoHabilitado,
+        professionalId: PROF_HABILITADO,
+        startsAt: `${diaServicio}T09:00:00.000Z`,
+        durationMinutes: 30,
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+  });
+
+  it("al habilitar un servicio, uno distinto se rechaza", async () => {
+    const habilitar = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/professionals/${PROF_HABILITADO}/services`,
+      headers,
+      payload: { serviceId: servicioHabilitado },
+    });
+    expect(habilitar.statusCode, JSON.stringify(habilitar.json())).toBe(201);
+
+    const listado = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/professionals/${PROF_HABILITADO}/services`,
+      headers,
+    });
+    expect(listado.json().services).toEqual([
+      expect.objectContaining({ service_id: servicioHabilitado }),
+    ]);
+
+    const permitido = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId: servicioHabilitado,
+        professionalId: PROF_HABILITADO,
+        startsAt: `${diaServicio}T10:00:00.000Z`,
+        durationMinutes: 30,
+      },
+    });
+    expect(permitido.statusCode, JSON.stringify(permitido.json())).toBe(201);
+
+    const rechazado = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers: headersSinExcepcion,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId: servicioNoHabilitado,
+        professionalId: PROF_HABILITADO,
+        startsAt: `${diaServicio}T11:00:00.000Z`,
+        durationMinutes: 30,
+      },
+    });
+    expect(rechazado.statusCode, JSON.stringify(rechazado.json())).toBe(412);
+    expect(rechazado.json().detail).toContain("no está habilitado");
+  });
+
+  it("quitar el único servicio habilitado deja al profesional sin restricción otra vez", async () => {
+    const quitar = await app.inject({
+      method: "DELETE",
+      url: `/v1/scheduling/professionals/${PROF_HABILITADO}/services/${servicioHabilitado}`,
+      headers,
+    });
+    expect(quitar.statusCode).toBe(200);
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId: servicioNoHabilitado,
+        professionalId: PROF_HABILITADO,
+        startsAt: `${diaServicio}T12:00:00.000Z`,
+        durationMinutes: 30,
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+  });
+});

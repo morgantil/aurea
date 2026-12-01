@@ -13,7 +13,10 @@ import {
   createAppointment,
   createBlock,
   createHoliday,
+  disableService,
+  enableService,
   listBlocks,
+  listEnabledServices,
   listBusinessHours,
   listHolidays,
   rescheduleAppointment,
@@ -99,11 +102,18 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       }
       const contexto_ = contexto(request);
       const iamUserId = (request as AuthedRequest).iamUserId;
-      // el sobrecupo se verifica como un hecho, no como un gate de toda la ruta: solo importa si
-      // de verdad hay un conflicto, y eso lo decide `createAppointment`
-      const sobrecupo = iamUserId
-        ? await authorizeForUser({ tenantId: contexto_.tenantId }, iamUserId, "scheduling.overbook")
-        : { allowed: false };
+      // el sobrecupo y la excepción de servicio se verifican como un hecho, no como un gate de
+      // toda la ruta: solo importan si de verdad hay un conflicto, y eso lo decide `createAppointment`
+      const [sobrecupo, excepcionServicio] = iamUserId
+        ? await Promise.all([
+            authorizeForUser({ tenantId: contexto_.tenantId }, iamUserId, "scheduling.overbook"),
+            authorizeForUser(
+              { tenantId: contexto_.tenantId },
+              iamUserId,
+              "scheduling.service_override",
+            ),
+          ])
+        : [{ allowed: false }, { allowed: false }];
       reply.code(201).send(
         await createAppointment(
           contexto_,
@@ -117,7 +127,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
             durationMinutes: Number(body.durationMinutes ?? 60),
             ...(body.overbookReason ? { overbookReason: body.overbookReason } : {}),
           },
-          { allowOverbook: sobrecupo.allowed },
+          { allowOverbook: sobrecupo.allowed, allowServiceOverride: excepcionServicio.allowed },
         ),
       );
     } catch (error) {
@@ -299,6 +309,40 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       const query = request.query as { branchId?: string };
       if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
       reply.send({ blocks: await listBlocks(contexto(request), query.branchId) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  // -------------------------------------------------------- servicios habilitados (HU-030)
+
+  app.post("/v1/scheduling/professionals/:id/services", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.professional.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { serviceId?: string };
+      if (!body?.serviceId) throw new DomainError("VALIDATION_FAILED", "serviceId es obligatorio");
+      reply.code(201).send(await enableService(contexto(request), id, body.serviceId));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.delete("/v1/scheduling/professionals/:id/services/:serviceId", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.professional.write")(request as AuthedRequest, reply);
+      const { id, serviceId } = request.params as { id: string; serviceId: string };
+      await disableService(contexto(request), id, serviceId);
+      reply.send({ professionalId: id, serviceId });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/scheduling/professionals/:id/services", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send({ services: await listEnabledServices(contexto(request), id) });
     } catch (error) {
       fallo(reply, error);
     }

@@ -29,6 +29,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-021 | Portal del paciente                     | PRT    | Must        | lista    |
 | HU-026 | Derivador, honorarios y reversa         | STAFF  | Must/Should | lista    |
 | HU-027 | Horarios, bloqueos y sobrecupo          | AGE    | Must        | lista    |
+| HU-030 | Servicios habilitados por profesional   | RRH    | Must        | lista    |
 
 
 ## Épicas identificadas (sin desglosar todavía)

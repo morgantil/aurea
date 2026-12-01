@@ -172,6 +172,11 @@ export const PERMISSIONS: Record<
     scope: "tenant",
     sensitive: true,
   },
+  "scheduling.service_override": {
+    description: "Agendar un servicio no habilitado para el profesional",
+    scope: "tenant",
+    sensitive: true,
+  },
   "finance.charge.write": {
     description: "Cargar una venta a la cuenta corriente",
     scope: "tenant",

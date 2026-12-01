@@ -143,6 +143,25 @@ export async function createAppointment(
         ...(input.overbookReason ? { overbookReason: input.overbookReason } : {}),
       });
 
+      // servicios habilitados por profesional (HU-030): sin ninguna fila declarada, cualquier
+      // servicio se puede agendar — la ausencia de configuración nunca es una restricción sorpresa
+      const { rows: declarados } = await tx.query(
+        "SELECT service_id FROM scheduling.professional_service WHERE professional_id = $1",
+        [input.professionalId],
+      );
+      if (declarados.length > 0) {
+        const habilitado = declarados.some(
+          (row: { service_id: string }) => row.service_id === input.serviceId,
+        );
+        if (!habilitado && !options?.allowServiceOverride) {
+          throw new DomainError(
+            "PRECONDITION_FAILED",
+            "ese servicio no está habilitado para este profesional",
+            { professionalId: input.professionalId, serviceId: input.serviceId },
+          );
+        }
+      }
+
       const appointmentId = uuidv7();
       await tx.query(
         `INSERT INTO scheduling.appointment
@@ -553,6 +572,53 @@ export async function listBlocks(context: SchedulingContext, branchId: string) {
               ends_at::text AS ends_at, reason
          FROM scheduling.block WHERE branch_id = $1 ORDER BY starts_at DESC`,
       [branchId],
+    );
+    return rows;
+  });
+}
+
+// ---------------------------------------------------------------- servicios habilitados (HU-030)
+
+/** Habilita un servicio para un profesional. Declarar el primero activa la restricción. */
+export async function enableService(
+  context: SchedulingContext,
+  professionalId: string,
+  serviceId: string,
+): Promise<{ professionalId: string; serviceId: string }> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO scheduling.professional_service (tenant_id, professional_id, service_id, created_by)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (tenant_id, professional_id, service_id) DO NOTHING`,
+      [context.tenantId, professionalId, serviceId, context.userId ?? null],
+    );
+  });
+  return { professionalId, serviceId };
+}
+
+/** Quita un servicio habilitado. Si era el único, el profesional vuelve a quedar sin restricción. */
+export async function disableService(
+  context: SchedulingContext,
+  professionalId: string,
+  serviceId: string,
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      "DELETE FROM scheduling.professional_service WHERE professional_id = $1 AND service_id = $2",
+      [professionalId, serviceId],
+    );
+  });
+}
+
+export async function listEnabledServices(context: SchedulingContext, professionalId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT ps.service_id, s.name
+         FROM scheduling.professional_service ps
+         JOIN catalog.service s ON s.tenant_id = ps.tenant_id AND s.id = ps.service_id
+        WHERE ps.professional_id = $1
+        ORDER BY s.name`,
+      [professionalId],
     );
     return rows;
   });

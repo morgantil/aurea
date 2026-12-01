@@ -1203,3 +1203,16 @@ noche, esas horas ya pasaron y el alta se rechaza en silencio (`turno.ok` queda 
 entera). Igual que las pruebas: ahora es relativo a "ahora" (`Date.now() + offset`). También se
 ajustó `tools/e2e/circuito.mjs` para que la hora armada siempre tenga el cero a la izquierda
 (`09:00`, no `9:00`) — el mismo problema que el bug de interfaz de más arriba, pero en la prueba.
+
+**✅ 2026-11-30 · HU-030 — servicios habilitados por profesional (RRH-02)**
+Mismo criterio que `business_hours`: sin ninguna fila declarada en
+`scheduling.professional_service`, el profesional puede hacer cualquier servicio — declarar el
+primero activa la restricción para esa persona. `POST`/`DELETE
+/v1/scheduling/professionals/:id/services` y `GET` para listar. El permiso nuevo
+`scheduling.service_override` habilita agendar un servicio no declarado, igual que
+`scheduling.overbook` para horario/bloqueos: se verifica como un hecho dentro de
+`createAppointment`, no como un gate de toda la ruta.
+
+→ Nota de proceso: las pruebas de aceptación de `HU-027` (`apps/api/src/scheduling.test.ts`) se
+habían quedado afuera de ese commit por un olvido al reconstruir el historial de esta sesión;
+quedaron en este mismo commit junto con las de `HU-030`, en el mismo archivo.
