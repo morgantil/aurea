@@ -1053,3 +1053,121 @@ export async function cancelSeries(
   }
   return { cancelled };
 }
+
+// ---------------------------------------------------------------- lista de espera (AGE-13, HU-042)
+
+export interface JoinWaitlistInput {
+  branchId: string;
+  patientId: string;
+  serviceId: string;
+  professionalId?: string;
+  preferredWeekdays: number[];
+  preferredFrom: string;
+  preferredTo: string;
+}
+
+function assertWaitlistInput(input: JoinWaitlistInput): void {
+  if (input.preferredWeekdays.length === 0) {
+    throw new DomainError("VALIDATION_FAILED", "elegí al menos un día de la semana");
+  }
+  if (input.preferredWeekdays.some((dia) => !Number.isInteger(dia) || dia < 0 || dia > 6)) {
+    throw new DomainError(
+      "VALIDATION_FAILED",
+      "preferredWeekdays debe ser 0 (domingo) a 6 (sábado)",
+    );
+  }
+  if (input.preferredFrom >= input.preferredTo) {
+    throw new DomainError("VALIDATION_FAILED", "preferredTo debe ser posterior a preferredFrom");
+  }
+}
+
+export async function joinWaitlist(
+  context: SchedulingContext,
+  input: JoinWaitlistInput,
+): Promise<{ id: string }> {
+  assertWaitlistInput(input);
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO scheduling.waitlist_entry
+         (tenant_id, id, branch_id, patient_id, service_id, professional_id,
+          preferred_weekdays, preferred_from, preferred_to, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        context.tenantId,
+        id,
+        input.branchId,
+        input.patientId,
+        input.serviceId,
+        input.professionalId ?? null,
+        input.preferredWeekdays,
+        input.preferredFrom,
+        input.preferredTo,
+        context.userId ?? null,
+      ],
+    );
+    return { id };
+  });
+}
+
+export async function listWaitlist(context: SchedulingContext, branchId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT w.id, w.patient_id, p.full_name AS patient_name, w.service_id, w.professional_id,
+              w.preferred_weekdays, w.preferred_from::text AS preferred_from,
+              w.preferred_to::text AS preferred_to, w.created_at
+         FROM scheduling.waitlist_entry w
+         JOIN crm.patient p ON p.tenant_id = w.tenant_id AND p.id = w.patient_id
+        WHERE w.branch_id = $1 AND w.status = 'open'
+        ORDER BY w.created_at ASC`,
+      [branchId],
+    );
+    return rows;
+  });
+}
+
+export async function cancelWaitlistEntry(
+  context: SchedulingContext,
+  entryId: string,
+): Promise<{ id: string; status: "cancelled" }> {
+  return withTenantTx(context, async (tx) => {
+    const { rowCount } = await tx.query(
+      `UPDATE scheduling.waitlist_entry SET status = 'cancelled', updated_at = now(), version = version + 1
+        WHERE id = $1 AND status = 'open'`,
+      [entryId],
+    );
+    if (!rowCount) throw new DomainError("NOT_FOUND", "la anotación no existe", { entryId });
+    return { id: entryId, status: "cancelled" as const };
+  });
+}
+
+/**
+ * Anotados compatibles con un hueco puntual (AGE-13): mismo día de semana entre sus
+ * preferencias, el hueco cae dentro de su franja, y el profesional coincide si lo pidieron
+ * puntual. Es una consulta para que el consultorio decida a quién avisar — no manda nada (AGE-14,
+ * que sí avisaría solo, depende de mensajería sin definir).
+ */
+export async function waitlistMatches(
+  context: SchedulingContext,
+  input: { branchId: string; professionalId?: string; startsAt: string; endsAt: string },
+) {
+  const weekday = new Date(input.startsAt).getUTCDay();
+  const horaDesde = input.startsAt.slice(11, 16);
+  const horaHasta = input.endsAt.slice(11, 16);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT w.id, w.patient_id, p.full_name AS patient_name, w.professional_id, w.created_at
+         FROM scheduling.waitlist_entry w
+         JOIN crm.patient p ON p.tenant_id = w.tenant_id AND p.id = w.patient_id
+        WHERE w.branch_id = $1
+          AND w.status = 'open'
+          AND $2 = ANY (w.preferred_weekdays)
+          AND w.preferred_from::text <= $3 AND w.preferred_to::text >= $4
+          AND (w.professional_id IS NULL OR w.professional_id = $5)
+        ORDER BY w.created_at ASC`,
+      [input.branchId, weekday, horaDesde, horaHasta, input.professionalId ?? null],
+    );
+    return rows;
+  });
+}

@@ -1038,3 +1038,127 @@ describe("series y recurrencias de turnos (AGE-12, HU-041)", () => {
     expect(estados.every((s: string) => s === "cancelled")).toBe(true);
   });
 });
+
+describe("lista de espera (AGE-13, HU-042)", () => {
+  const PROF_ESPERA = "a9e9da00-ffff-4fff-8fff-a9e9da00a9e9";
+  let entryMiercolesId = "";
+  let entryCualquieraId = "";
+
+  beforeAll(async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Espera') ON CONFLICT DO NOTHING`,
+        [tenantId, PROF_ESPERA, BRANCH],
+      ),
+    );
+  });
+
+  it("anotarse guarda las preferencias", async () => {
+    const miercoles = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/waitlist",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROF_ESPERA,
+        preferredWeekdays: [3],
+        preferredFrom: "09:00",
+        preferredTo: "12:00",
+      },
+    });
+    expect(miercoles.statusCode, JSON.stringify(miercoles.json())).toBe(201);
+    entryMiercolesId = miercoles.json().id;
+
+    const cualquiera = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/waitlist",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        preferredWeekdays: [1, 2, 3, 4, 5],
+        preferredFrom: "08:00",
+        preferredTo: "20:00",
+      },
+    });
+    expect(cualquiera.statusCode, JSON.stringify(cualquiera.json())).toBe(201);
+    entryCualquieraId = cualquiera.json().id;
+
+    const listado = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/waitlist?branchId=${BRANCH}`,
+      headers,
+    });
+    expect(listado.statusCode).toBe(200);
+    const ids = listado.json().entries.map((e: { id: string }) => e.id);
+    expect(ids).toContain(entryMiercolesId);
+    expect(ids).toContain(entryCualquieraId);
+  });
+
+  it("un hueco de miércoles a las 10 encaja con los dos anotados", async () => {
+    // el próximo miércoles (día de semana 3) a las 10:00 UTC
+    let cursor = new Date(Date.now() + 86_400_000);
+    while (cursor.getUTCDay() !== 3) cursor = new Date(cursor.getTime() + 86_400_000);
+    const fecha = cursor.toISOString().slice(0, 10);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/waitlist/matches?branchId=${BRANCH}&professionalId=${PROF_ESPERA}&startsAt=${fecha}T10:00:00.000Z&endsAt=${fecha}T10:30:00.000Z`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const ids = response.json().matches.map((m: { id: string }) => m.id);
+    expect(ids).toContain(entryMiercolesId);
+    expect(ids).toContain(entryCualquieraId);
+  });
+
+  it("un hueco fuera de franja no encaja con el que pidió un profesional puntual", async () => {
+    let cursor = new Date(Date.now() + 86_400_000);
+    while (cursor.getUTCDay() !== 3) cursor = new Date(cursor.getTime() + 86_400_000);
+    const fecha = cursor.toISOString().slice(0, 10);
+
+    // a las 15:00 ya no entra en la franja 09:00-12:00 del anotado puntual, pero sí en la amplia
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/waitlist/matches?branchId=${BRANCH}&professionalId=${PROF_ESPERA}&startsAt=${fecha}T15:00:00.000Z&endsAt=${fecha}T15:30:00.000Z`,
+      headers,
+    });
+    const ids = response.json().matches.map((m: { id: string }) => m.id);
+    expect(ids).not.toContain(entryMiercolesId);
+    expect(ids).toContain(entryCualquieraId);
+  });
+
+  it("cancelar la anotación la saca de la lista y de cualquier coincidencia", async () => {
+    const cancelar = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/waitlist/${entryCualquieraId}/cancel`,
+      headers,
+    });
+    expect(cancelar.statusCode, JSON.stringify(cancelar.json())).toBe(200);
+
+    const listado = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/waitlist?branchId=${BRANCH}`,
+      headers,
+    });
+    const ids = listado.json().entries.map((e: { id: string }) => e.id);
+    expect(ids).not.toContain(entryCualquieraId);
+
+    let cursor = new Date(Date.now() + 86_400_000);
+    while (cursor.getUTCDay() !== 3) cursor = new Date(cursor.getTime() + 86_400_000);
+    const fecha = cursor.toISOString().slice(0, 10);
+    const matches = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/waitlist/matches?branchId=${BRANCH}&professionalId=${PROF_ESPERA}&startsAt=${fecha}T10:00:00.000Z&endsAt=${fecha}T10:30:00.000Z`,
+      headers,
+    });
+    expect(matches.json().matches.map((m: { id: string }) => m.id)).not.toContain(
+      entryCualquieraId,
+    );
+  });
+});

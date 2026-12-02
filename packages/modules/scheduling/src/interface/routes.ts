@@ -14,6 +14,7 @@ import {
   agendaForDay,
   availability,
   cancelSeries,
+  cancelWaitlistEntry,
   changeAppointmentStatus,
   createAppointment,
   createAppointmentSeries,
@@ -22,6 +23,7 @@ import {
   createScheduleException,
   disableService,
   enableService,
+  joinWaitlist,
   listBlocks,
   listBusinessHours,
   listEnabledServices,
@@ -29,9 +31,11 @@ import {
   listScheduleExceptions,
   listSeriesAppointments,
   listUnassignedAppointments,
+  listWaitlist,
   rescheduleAppointment,
   type SchedulingContext,
   setBusinessHours,
+  waitlistMatches,
 } from "../application/appointment.ts";
 import type { AppointmentStatus } from "../domain/appointment.ts";
 
@@ -231,6 +235,90 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { reason?: string };
       reply.send(await cancelSeries(contexto(request), id, body?.reason));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- lista de espera (AGE-13, HU-042)
+
+  app.post("/v1/scheduling/waitlist", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.appointment.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        branchId?: string;
+        patientId?: string;
+        serviceId?: string;
+        professionalId?: string;
+        preferredWeekdays?: number[];
+        preferredFrom?: string;
+        preferredTo?: string;
+      };
+      if (
+        !body?.branchId ||
+        !body?.patientId ||
+        !body?.serviceId ||
+        !body?.preferredWeekdays ||
+        !body?.preferredFrom ||
+        !body?.preferredTo
+      ) {
+        throw new DomainError("VALIDATION_FAILED", "faltan datos de la anotación");
+      }
+      reply.code(201).send(
+        await joinWaitlist(contexto(request), {
+          branchId: body.branchId,
+          patientId: body.patientId,
+          serviceId: body.serviceId,
+          ...(body.professionalId ? { professionalId: body.professionalId } : {}),
+          preferredWeekdays: body.preferredWeekdays,
+          preferredFrom: body.preferredFrom,
+          preferredTo: body.preferredTo,
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/scheduling/waitlist", async (request, reply) => {
+    try {
+      const query = request.query as { branchId?: string };
+      if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
+      reply.send({ entries: await listWaitlist(contexto(request), query.branchId) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/scheduling/waitlist/matches", async (request, reply) => {
+    try {
+      const query = request.query as {
+        branchId?: string;
+        professionalId?: string;
+        startsAt?: string;
+        endsAt?: string;
+      };
+      if (!query.branchId || !query.startsAt || !query.endsAt) {
+        throw new DomainError("VALIDATION_FAILED", "branchId, startsAt y endsAt son obligatorios");
+      }
+      reply.send({
+        matches: await waitlistMatches(contexto(request), {
+          branchId: query.branchId,
+          ...(query.professionalId ? { professionalId: query.professionalId } : {}),
+          startsAt: query.startsAt,
+          endsAt: query.endsAt,
+        }),
+      });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/scheduling/waitlist/:id/cancel", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.appointment.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      reply.send(await cancelWaitlistEntry(contexto(request), id));
     } catch (error) {
       fallo(reply, error);
     }

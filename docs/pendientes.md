@@ -1538,3 +1538,20 @@ necesario tocar el código de producto.
 
 → Queda `AGE-13` (lista de espera) de la misma pareja Should — no depende de nada externo. `AGE-14`
 (oferta automática del hueco liberado) sí depende de mensajería, todavía sin definir proveedor.
+
+**✅ 2026-12-02 · HU-042 (AGE-13, Should) — lista de espera**
+`POST /v1/scheduling/waitlist` anota a un cliente con sus preferencias de día de semana y
+franja horaria, profesional opcional. `GET /v1/scheduling/waitlist/matches` consulta qué
+anotados encajan con un hueco puntual (mismo día de semana, dentro de su franja, profesional
+coincidente si lo pidieron puntual). `POST .../:id/cancel` lo saca de la lista.
+
+**Supuesto tomado (regla 2 de AGENTS.md), el mismo recorte que ya quedó anotado en la historia**:
+"lo sugiere" (AGE-13) se implementó como una **consulta** que el consultorio hace cuando quiere,
+no como un aviso automático al cliente — eso es AGE-14, que requiere mensajería y queda
+explícitamente bloqueada hasta que se defina un proveedor.
+
+4 pruebas de aceptación nuevas.
+
+→ Con esto se cierran las dos piezas de agenda que no dependían de nada externo. Lo que queda de
+AGE (sala de espera/check-in/pantalla de llamado, y AGE-14) necesita una decisión de arquitectura
+(tiempo real) o un proveedor de mensajería, respectivamente.
