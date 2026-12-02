@@ -27,7 +27,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | -------------------------- | ---- | ------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | RT — reglas transversales  | 14   | ✅     | RLS forzado, dinero en centavos, idempotencia, eventos, auditoría                                                                 |
 | PLT — plataforma SaaS      | 12   | ✅     | alta, ruta, resolución por host, estados, límites, flags, consola, suspensión, cierre de cuenta con período de gracia y exportación completa (2026-12-02, `PLT-11`/`HU-037`) |
-| IAM — identidad y permisos | 14   | 🟡     | usuarios, contraseña, segundo factor (TOTP), permisos por acción, passkeys (2026-12-02, `IAM-04`/`HU-039`). **Falta**: `IAM-05` (listado de sesiones por dispositivo con IP y último uso, revocación individual) — no estaba hecho, aunque esta fila no lo decía; encontrado al cerrar `HU-039` |
+| IAM — identidad y permisos | 14   | ✅     | usuarios, contraseña, segundo factor (TOTP), permisos por acción, passkeys (2026-12-02, `IAM-04`/`HU-039`), sesiones por dispositivo con IP/último uso, revocación individual y masiva, cookie `Secure` en producción (2026-12-02, `IAM-05`/`HU-040`) |
 | ORG — organización         | 10   | ✅     | entidades legales, sucursales, ajustes con origen, terminología                                                                   |
 | AUD — auditoría            | 8    | ✅     | auditoría por entidad y usuario, sesiones de soporte                                                                              |
 | CLI — clientes             | 17   | ✅     | alta, búsqueda, duplicados, consentimientos, etiquetas, estado                                                                    |
@@ -53,11 +53,11 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 
 | Estado         | Módulos | Reqs |
 | -------------- | ------- | ---- |
-| ✅ Cumplido    | 11      | 125  |
-| 🟡 Parcial     | 10      | 104  |
+| ✅ Cumplido    | 12      | 139  |
+| 🟡 Parcial     | 9       | 90   |
 | 🔴 No iniciado | 2       | 28   |
 
-**125 de 257 completos (49 %). 229 tienen algo construido (89 %).**
+**139 de 257 completos (54 %). 229 tienen algo construido (89 %).**
 
 > Nota (2026-11-29): se corrigió el texto de las filas POR y REP contra el código real (ver
 > `docs/pendientes.md`), pero esta tabla cuenta por **módulo**, no por requisito individual, así

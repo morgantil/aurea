@@ -1491,3 +1491,22 @@ directa, igual que TOTP, que tampoco tiene pantalla todavía); se agregó solo e
 (DOC-02/03, DOC-05, PLT-11, RET, IAM-04). Lo que sigue en el backlog necesita, en todos los casos,
 una decisión del usuario: qué proveedor de pagos/mensajería/facturación usar, o cómo encarar la
 primera funcionalidad en tiempo real del sistema (sala de espera).
+
+**✅ 2026-12-02 · HU-040 (IAM-05, Must) — sesiones y dispositivos**
+`iam.session` ya guardaba `ip`, `user_agent` y `last_seen_at` desde que existe, pero no había
+ninguna ruta que los mostrara ni forma de revocar una sesión elegida de una lista — solo
+`/v1/auth/logout`, que revoca el token propio. Se agregan `GET /v1/iam/sessions` (listado, marca
+cuál es la actual), `DELETE /v1/iam/sessions/:id` (revocación individual, scopeada al propio
+usuario — la de otro da 404, no 403, para no confirmar que existe) y
+`POST /v1/iam/sessions/revoke-all` (revocación masiva que nunca incluye la sesión que hizo el
+pedido). La cookie de sesión suma `Secure` en producción (antes nunca la llevaba).
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: no se usó `iam.device` (existe desde el `0004-iam.sql`
+original, nunca conectada a nada) — el `user_agent` que la sesión ya guarda cumple con el "con
+dispositivo" que pide IAM-05, sin inventar un sistema de nombres de dispositivo que nadie pidió.
+
+**De paso**: `SESSION_TTL_MS` estaba declarada y nunca usada (biome lo marcó al tocar el archivo);
+el intervalo de 12 horas vivía duplicado como literal SQL en `sessionUser` y como `43200` en la
+cookie. Ahora las dos leen de la misma constante.
+
+4 pruebas de aceptación nuevas. Con esto, `IAM` queda completo (14 de 14).

@@ -17,10 +17,14 @@ import {
   createUser,
   enrollTotp,
   type IamContext,
+  listSessions,
   login,
   offboardUser,
+  revokeAllSessions,
   revokeSession,
+  revokeSessionById,
   seedDefaultRoles,
+  SESSION_TTL_MS,
   sessionUser,
 } from "../application/iam.ts";
 import {
@@ -44,6 +48,12 @@ function tenantOf(request: FastifyRequest): TenantId {
 function bearer(request: FastifyRequest): string | undefined {
   const header = request.headers.authorization ?? "";
   return header.startsWith("Bearer ") ? header.slice(7) : undefined;
+}
+
+/** `Secure` solo en producción (IAM-05): en `http://localhost` rompería la cookie sin servir a nadie. */
+function sessionCookie(token: string): string {
+  const secure = process.env.NODE_ENV === "production" ? " Secure;" : "";
+  return `aurea_session=${token}; HttpOnly;${secure} SameSite=Lax; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`;
 }
 
 function fail(reply: FastifyReply, error: unknown): void {
@@ -107,10 +117,7 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
         ...(request.ip ? { ip: request.ip } : {}),
         ...(request.headers["user-agent"] ? { userAgent: request.headers["user-agent"] } : {}),
       });
-      reply.header(
-        "set-cookie",
-        `aurea_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200`,
-      );
+      reply.header("set-cookie", sessionCookie(result.token));
       // el token va en la cookie (navegador) y en el cuerpo (clientes de API y pruebas)
       reply.send({ userId: result.userId, token: result.token, mfaRequired: result.mfaRequired });
     } catch (error) {
@@ -133,6 +140,40 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
     try {
       const userId = await requireSession(request as AuthedRequest);
       reply.send({ userId });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- sesiones y dispositivos (IAM-05)
+
+  app.get("/v1/iam/sessions", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      const token = bearer(request);
+      reply.send({ sessions: await listSessions({ tenantId: tenantOf(request) }, userId, token) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.delete("/v1/iam/sessions/:id", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      const { id } = request.params as { id: string };
+      await revokeSessionById({ tenantId: tenantOf(request) }, userId, id);
+      reply.send({ id, revoked: true });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/iam/sessions/revoke-all", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      const token = bearer(request);
+      if (!token) throw new DomainError("UNAUTHENTICATED", "falta el token de sesión");
+      reply.send(await revokeAllSessions({ tenantId: tenantOf(request) }, userId, token));
     } catch (error) {
       fail(reply, error);
     }
@@ -351,10 +392,7 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
           ...(request.headers["user-agent"] ? { userAgent: request.headers["user-agent"] } : {}),
         },
       );
-      reply.header(
-        "set-cookie",
-        `aurea_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200`,
-      );
+      reply.header("set-cookie", sessionCookie(result.token));
       reply.send({ userId: result.userId, token: result.token });
     } catch (error) {
       fail(reply, error);

@@ -38,6 +38,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-037 | Cierre de cuenta con período de gracia y exportación | PLT | Should | lista |
 | HU-038 | Ejecución programada de retención        | RET    | Should      | lista    |
 | HU-039 | Passkeys: login sin contraseña           | IAM    | Could       | lista    |
+| HU-040 | Sesiones y dispositivos                  | IAM    | Must        | lista    |
 
 
 ## Épicas identificadas (sin desglosar todavía)

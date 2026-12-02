@@ -23,7 +23,7 @@ import {
   type Scope,
 } from "../domain/iam.ts";
 
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_ATTEMPTS_BEFORE_LOCK = 5;
 
 export interface IamContext {
@@ -244,6 +244,75 @@ export async function revokeSession(context: IamContext, token: string): Promise
   });
 }
 
+// ---------------------------------------------------------------- sesiones y dispositivos (IAM-05)
+
+export interface SessionListItem {
+  id: string;
+  ip: string | null;
+  user_agent: string | null;
+  created_at: string;
+  last_seen_at: string;
+  current: boolean;
+}
+
+/** Sesiones activas del usuario, con cuál de todas es la que está haciendo el pedido. */
+export async function listSessions(
+  context: IamContext,
+  userId: string,
+  currentToken?: string,
+): Promise<SessionListItem[]> {
+  const currentHash = currentToken ? hashToken(currentToken) : null;
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, ip, user_agent, created_at, last_seen_at, (token_hash = $2) AS current
+         FROM iam.session
+        WHERE user_id = $1 AND revoked_at IS NULL
+        ORDER BY last_seen_at DESC`,
+      [userId, currentHash],
+    );
+    return rows;
+  });
+}
+
+/**
+ * Revoca una sesión puntual, por su id. Scopeada al propio usuario: no se puede tocar la sesión
+ * de otra persona, ni siquiera para saber si existe (404 en los dos casos).
+ */
+export async function revokeSessionById(
+  context: IamContext,
+  userId: string,
+  sessionId: string,
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    const { rowCount } = await tx.query(
+      `UPDATE iam.session SET revoked_at = now(), updated_at = now()
+        WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`,
+      [sessionId, userId],
+    );
+    if (!rowCount) throw new DomainError("NOT_FOUND", "la sesión no existe", { sessionId });
+  });
+}
+
+/**
+ * Revoca todas las sesiones del usuario, menos la que está haciendo el pedido — "cerrar las
+ * demás", nunca "cerrarme a mí mismo sin avisar".
+ */
+export async function revokeAllSessions(
+  context: IamContext,
+  userId: string,
+  currentToken: string,
+): Promise<{ revoked: number }> {
+  const currentHash = hashToken(currentToken);
+  return withTenantTx(context, async (tx) => {
+    const { rowCount } = await tx.query(
+      `UPDATE iam.session SET revoked_at = now(), updated_at = now()
+        WHERE user_id = $1 AND revoked_at IS NULL AND token_hash <> $2`,
+      [userId, currentHash],
+    );
+    return { revoked: rowCount ?? 0 };
+  });
+}
+
 /**
  * Devuelve el usuario de una sesión válida, o `undefined`.
  *
@@ -261,9 +330,9 @@ export async function sessionUser(
          JOIN iam.app_user u ON u.tenant_id = s.tenant_id AND u.id = s.user_id
         WHERE s.token_hash = $1
           AND s.revoked_at IS NULL
-          AND s.last_seen_at > now() - interval '12 hours'
+          AND s.last_seen_at > now() - ($2 || ' milliseconds')::interval
           AND u.status = 'active'`,
-      [hashToken(token)],
+      [hashToken(token), SESSION_TTL_MS],
     );
     const row = rows[0];
     if (!row) return undefined;
