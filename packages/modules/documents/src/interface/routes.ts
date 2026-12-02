@@ -11,6 +11,7 @@ import {
   deleteDocument,
   getDocument,
   listDocuments,
+  photoGallery,
   readDocumentByKey,
   uploadDocument,
 } from "../application/document.ts";
@@ -52,6 +53,9 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
         filename?: string;
         contentType?: string;
         content?: string;
+        docType?: string;
+        professionalId?: string;
+        treatmentId?: string;
       };
       if (
         !body?.ownerType ||
@@ -70,6 +74,9 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
           filename: body.filename,
           contentType: body.contentType,
           content: body.content,
+          ...(body.docType ? { docType: body.docType } : {}),
+          ...(body.professionalId ? { professionalId: body.professionalId } : {}),
+          ...(body.treatmentId ? { treatmentId: body.treatmentId } : {}),
         }),
       );
     } catch (error) {
@@ -101,7 +108,7 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/documents", async (request, reply) => {
     try {
       await requirePermission("documents.document.read")(request as AuthedRequest, reply);
-      const query = request.query as { ownerType?: string; ownerId?: string };
+      const query = request.query as { ownerType?: string; ownerId?: string; docType?: string };
       if (!query.ownerType || !query.ownerId) {
         throw new DomainError("VALIDATION_FAILED", "ownerType y ownerId son obligatorios");
       }
@@ -109,8 +116,21 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
         documents: await listDocuments(contexto(request), {
           ownerType: query.ownerType,
           ownerId: query.ownerId,
+          ...(query.docType ? { docType: query.docType } : {}),
         }),
       });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Galería de fotos de un paciente (DOC-03): cronológica, con profesional y tratamiento. */
+  app.get("/v1/documents/gallery", async (request, reply) => {
+    try {
+      await requirePermission("documents.document.read")(request as AuthedRequest, reply);
+      const query = request.query as { patientId?: string };
+      if (!query.patientId) throw new DomainError("VALIDATION_FAILED", "patientId es obligatorio");
+      reply.send({ photos: await photoGallery(contexto(request), query.patientId) });
     } catch (error) {
       fallo(reply, error);
     }

@@ -181,3 +181,129 @@ describe("archivos", () => {
     expect(response.json().documents).toEqual([]);
   });
 });
+
+describe("galería de fotos y organización por tipo (DOC-02/DOC-03, HU-035)", () => {
+  const BRANCH = "d0c00000-0000-4000-8000-00000000000a";
+  const PROFESSIONAL = "d0c00000-3333-4333-8333-d0c00000d0c0";
+  let treatmentId = "";
+  let fotoPaciente = "";
+
+  beforeAll(async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Fotos') ON CONFLICT DO NOTHING`,
+        [tenantId, PROFESSIONAL, BRANCH],
+      );
+    });
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: { code: "peeling-foto", name: "Peeling", durationMinutes: 30, price: "100.00" },
+    });
+    treatmentId = servicio.json().serviceId;
+  });
+
+  it("una foto queda asociada a su tipo, profesional y tratamiento", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/documents",
+      headers,
+      payload: {
+        ownerType: "patient",
+        ownerId: patientId,
+        filename: "antes.jpg",
+        contentType: "image/jpeg",
+        content: CONTENIDO_PDF,
+        docType: "foto_antes",
+        professionalId: PROFESSIONAL,
+        treatmentId,
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    fotoPaciente = response.json().documentId;
+  });
+
+  it("la galería del paciente la muestra, con profesional y tratamiento resueltos", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/documents/gallery?patientId=${patientId}`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const foto = response.json().photos.find((p: { id: string }) => p.id === fotoPaciente);
+    expect(foto).toMatchObject({
+      doc_type: "foto_antes",
+      professional_name: "Dra. Fotos",
+      treatment_name: "Peeling",
+    });
+  });
+
+  it("la galería viene ordenada cronológicamente", async () => {
+    const segunda = await app.inject({
+      method: "POST",
+      url: "/v1/documents",
+      headers,
+      payload: {
+        ownerType: "patient",
+        ownerId: patientId,
+        filename: "despues.jpg",
+        contentType: "image/jpeg",
+        content: CONTENIDO_PDF,
+        docType: "foto_despues",
+        professionalId: PROFESSIONAL,
+        treatmentId,
+      },
+    });
+    expect(segunda.statusCode).toBe(201);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/documents/gallery?patientId=${patientId}`,
+      headers,
+    });
+    const fechas = response.json().photos.map((p: { created_at: string }) => p.created_at);
+    const ordenadas = [...fechas].sort();
+    expect(fechas).toEqual(ordenadas);
+  });
+
+  it("un documento sin tipo no entra en la galería de fotos", async () => {
+    const otro = await app.inject({
+      method: "POST",
+      url: "/v1/documents",
+      headers,
+      payload: {
+        ownerType: "patient",
+        ownerId: patientId,
+        filename: "consentimiento.pdf",
+        contentType: "application/pdf",
+        content: CONTENIDO_PDF,
+      },
+    });
+    expect(otro.statusCode).toBe(201);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/documents/gallery?patientId=${patientId}`,
+      headers,
+    });
+    expect(
+      response.json().photos.some((p: { id: string }) => p.id === otro.json().documentId),
+    ).toBe(false);
+  });
+
+  it("GET /v1/documents filtra por docType", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/documents?ownerType=patient&ownerId=${patientId}&docType=foto_antes`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(
+      response.json().documents.every((d: { doc_type: string }) => d.doc_type === "foto_antes"),
+    ).toBe(true);
+    expect(response.json().documents.length).toBeGreaterThan(0);
+  });
+});

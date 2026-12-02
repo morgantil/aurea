@@ -1362,3 +1362,21 @@ de esa hora en UTC, `assertAppointmentInput` las rechaza por "no se puede agenda
 tolerancia es de una hora) y las tres primeras fallan — no es un bug de esta historia ni de
 ninguna reciente, es que la fecha de prueba nunca contempló correr después de esas horas. No se
 corrigió acá por no ser parte de AGE-04; queda anotado para quien lo tome.
+
+**✅ 2026-12-02 · HU-035 (DOC-02/DOC-03) — galería de fotos y organización por tipo**
+`documents.document` no tenía ni tipo, ni profesional, ni tratamiento asociado. Se agregan las
+tres columnas (`doc_type`, `professional_id`, `treatment_id`), `GET /v1/documents` filtra por
+`docType`, y `GET /v1/documents/gallery?patientId=...` devuelve las fotos de un paciente
+(`doc_type LIKE 'foto_%'`) ordenadas cronológicamente, con el nombre del profesional y del
+tratamiento (`catalog.service`) ya resueltos.
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: `professionalId`/`treatmentId` son metadatos libres,
+sin relación impuesta por la base — una foto vieja sigue siendo válida si el profesional se
+desvincula o el tratamiento se da de baja después. Y `docType` queda como texto libre, no una
+taxonomía cerrada: DOC-02 pide agrupar por tipo, no inventar una lista fija que después haya que
+migrar.
+
+5 pruebas de aceptación nuevas en `apps/api/src/documents.test.ts`.
+
+→ Sigue pendiente, sin tocar en esta historia: versionado de archivo (DOC) y comparación
+antes/después en una sola vista (DOC-04, Should).

@@ -24,6 +24,9 @@ export async function uploadDocument(
     filename: string;
     contentType: string;
     content: string;
+    docType?: string;
+    professionalId?: string;
+    treatmentId?: string;
   },
 ): Promise<{ documentId: string; sha256: string; sizeBytes: number }> {
   if (input.content.length > MAX_BASE64) {
@@ -72,8 +75,9 @@ export async function uploadDocument(
   return withTenantTx(context, async (tx) => {
     await tx.query(
       `INSERT INTO documents.document
-         (tenant_id, id, owner_type, owner_id, branch_id, filename, content_type, size_bytes, sha256, storage_key, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+         (tenant_id, id, owner_type, owner_id, branch_id, filename, content_type, size_bytes, sha256, storage_key,
+          doc_type, professional_id, treatment_id, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
       [
         context.tenantId,
         documentId,
@@ -85,6 +89,9 @@ export async function uploadDocument(
         bytes.byteLength,
         hash,
         key,
+        input.docType ?? null,
+        input.professionalId ?? null,
+        input.treatmentId ?? null,
         context.userId ?? null,
       ],
     );
@@ -181,23 +188,46 @@ export async function getDocument(
   });
 }
 
-/** Lista los archivos de un dueño (por ejemplo, todos los de una ficha). */
+/** Lista los archivos de un dueño (por ejemplo, todos los de una ficha), opcionalmente por tipo (DOC-02). */
 export async function listDocuments(
   context: DocumentsContext,
-  input: { ownerType: string; ownerId: string },
+  input: { ownerType: string; ownerId: string; docType?: string },
 ) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT id, filename, content_type, size_bytes, sha256, created_at
+      `SELECT id, filename, content_type, size_bytes, sha256, doc_type, created_at
          FROM documents.document
         WHERE owner_type = $1 AND owner_id = $2 AND status = 'stored'
+          AND ($3::text IS NULL OR doc_type = $3)
         ORDER BY created_at DESC`,
-      [input.ownerType, input.ownerId],
+      [input.ownerType, input.ownerId, input.docType ?? null],
     );
     return rows.map((row: { size_bytes: string }) => ({
       ...row,
       sizeBytes: String(row.size_bytes),
     }));
+  });
+}
+
+/**
+ * Galería de fotos de un paciente (DOC-03): solo documentos de tipo "foto_*", ordenados
+ * cronológicamente, con el nombre del profesional y del tratamiento resueltos para mostrar.
+ */
+export async function photoGallery(context: DocumentsContext, patientId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT d.id, d.filename, d.doc_type, d.created_at,
+              pr.full_name AS professional_name,
+              s.name AS treatment_name
+         FROM documents.document d
+         LEFT JOIN scheduling.professional pr ON pr.tenant_id = d.tenant_id AND pr.id = d.professional_id
+         LEFT JOIN catalog.service s ON s.tenant_id = d.tenant_id AND s.id = d.treatment_id
+        WHERE d.owner_type = 'patient' AND d.owner_id = $1 AND d.status = 'stored'
+          AND d.doc_type LIKE 'foto_%'
+        ORDER BY d.created_at ASC`,
+      [patientId],
+    );
+    return rows;
   });
 }
 
