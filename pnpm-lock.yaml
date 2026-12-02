@@ -250,6 +250,9 @@ importers:
       '@aurea/module-finance':
         specifier: workspace:*
         version: link:../../packages/modules/finance
+      '@aurea/module-hr':
+        specifier: workspace:*
+        version: link:../../packages/modules/hr
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../../packages/modules/iam
@@ -501,7 +504,17 @@ importers:
         specifier: workspace:*
         version: link:../iam
 
-  packages/modules/hr: {}
+  packages/modules/hr:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/iam:
     dependencies:

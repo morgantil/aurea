@@ -376,6 +376,14 @@ export const PERMISSIONS: Record<
     scope: "tenant",
     sensitive: true,
   },
+  "hr.time_entry.write": {
+    description: "Fichar entrada y salida de un profesional",
+    scope: "tenant",
+  },
+  "hr.time_entry.correct": {
+    description: "Corregir un fichaje ya cargado",
+    scope: "tenant",
+  },
 };
 
 /**
@@ -403,6 +411,7 @@ export const DEFAULT_ROLES: Record<string, { name: string; permissions: string[]
       "documents.document.write",
       "documents.document.read",
       "copilot.ask",
+      "hr.time_entry.write",
     ],
   },
   profesional: {
@@ -418,6 +427,7 @@ export const DEFAULT_ROLES: Record<string, { name: string; permissions: string[]
       "documents.document.write",
       "documents.document.read",
       "copilot.ask",
+      "hr.time_entry.write",
     ],
   },
 };

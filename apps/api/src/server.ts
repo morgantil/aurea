@@ -13,6 +13,7 @@ import { copilotRoutes } from "@aurea/module-copilot";
 import { crmRoutes } from "@aurea/module-crm";
 import { documentsRoutes } from "@aurea/module-documents";
 import { collectionsRoutes, financeRoutes } from "@aurea/module-finance";
+import { hrRoutes } from "@aurea/module-hr";
 import { countUsers, iamRoutes, sessionUser } from "@aurea/module-iam";
 import { integrationsRoutes } from "@aurea/module-integrations";
 import { inventoryRoutes } from "@aurea/module-inventory";
@@ -181,6 +182,7 @@ export function buildServer() {
   app.register(billingRoutes);
   app.register(staffRoutes);
   app.register(retentionRoutes);
+  app.register(hrRoutes);
   app.register(inventoryRoutes);
   app.register(portalRoutes);
   app.register(copilotRoutes);

@@ -1575,3 +1575,26 @@ RRH-04) depende de mensajería, sin definir — queda fuera, documentado.
 → De las cinco historias RRH, los cinco *Must* quedan completos de verdad. Lo que sigue
 (`RRH-05` fichaje, `RRH-06` objetivos, `RRH-07` evaluación) es *Should*/*Could*, sin dependencia
 externa.
+
+**✅ 2026-12-02 · HU-044 (RRH-05, Should) — fichaje del personal**
+Primera historia real del módulo `hr`: hasta ahora era un scaffold vacío (`MODULE_NAME = "hr"`,
+sin tabla ni caso de uso, generado por `tools/gen-module.mjs` y nunca completado). `POST
+/v1/hr/time-entries` ficha entrada o salida; `GET` lista los fichajes de un profesional;
+`POST .../:id/correct` corrige uno — el original queda (`status: "superseded"`, con su hora tal
+cual se cargó) y la corrección es una fila nueva enlazada por `corrects_id`, igual que
+`records.record` (enmiendas) y `documents.document` (versiones).
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: corregir necesita un permiso distinto de fichar
+(`hr.time_entry.correct`, separado de `hr.time_entry.write`) — "corrección autorizada" implica
+que no cualquiera que puede fichar puede reescribir el historial de otro. Ninguno de los roles
+predefinidos (`recepción`, `profesional`) lo tiene; solo el admin, que ya recibe todo el catálogo.
+
+6 pruebas de aceptación nuevas.
+
+**De paso, no es un bug**: al correr la verificación completa a las 22:02 UTC, se sumó una cuarta
+víctima al flake ya conocido de `reports.test.ts` (horas fijas del día, documentado el
+2026-12-01) — la prueba de `AGE-16` usa `${hoy}T21:00`, que a esa hora ya quedó fuera de la
+tolerancia de una hora. Mismo flake, no uno nuevo.
+
+→ De las tres Should/Could de RRH, quedan `RRH-06` (objetivos) y `RRH-07` (evaluación de
+desempeño) — ninguna depende de algo externo.
