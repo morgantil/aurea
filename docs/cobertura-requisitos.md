@@ -1,6 +1,6 @@
 # Cobertura de requisitos: qué está construido y qué no
 
-**Actualizado**: 2026-12-01 · **Fuente**: `docs/source/AUREA-Analisis-Funcional-v1.0.md`
+**Actualizado**: 2026-12-02 · **Fuente**: `docs/source/AUREA-Analisis-Funcional-v1.0.md`
 
 > **Corrección (2026-11-30)**: la fila `CMS` de esta tabla decía por error "CMS — contenido" y la
 > marcaba como 🔴 no existe. En el análisis funcional real, `CMS` = **Comisiones y honorarios**, no
@@ -34,7 +34,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | CAT — catálogo y precios   | 10   | ✅     | servicios, duración, precios con vigencia                                                                                         |
 | AGE — agenda               | 20   | 🟡     | agenda, alta, solapamiento, profesionales, estados, horario/bloqueos/feriados/sobrecupo (`HU-027`), reserva online que respeta esas mismas reglas (`AGE-17`), reporte de inasistencias filtrable (`AGE-16`), reserva atómica de varios recursos (`AGE-04`/`HU-002`, 2026-12-01 — API y base; la pantalla de alta de turno todavía no tiene selector de recursos). **Falta**: sala de espera, check-in, pantalla de llamado, series/recurrencias, lista de espera |
 | VTA — ventas               | 15   | ✅     | presupuesto, líneas, descuento, conversión, recibo                                                                                |
-| PLN — planes y consumo     | 10   | 🟡     | plan, topes, consumo. **Falta**: bloquear el alta al exceder (hoy solo avisa)                                                     |
+| PLN — planes y consumo     | 10   | ✅     | plan, topes, consumo, y el cupo bloquea el alta al excederse (corregido, ya no solo avisa)        |
 | FIN — finanzas y caja      | 20   | ✅     | cuenta corriente, cobros, antigüedad, caja con arqueo                                                                             |
 | COB — cobros y fiscal      | 10   | 🔴     | cobros sí; **factura fiscal no** (adaptador simulado)                                                                             |
 | REG — registros clínicos   | 12   | ✅     | plantillas, borrador, firma, enmienda con versión                                                                                 |
@@ -53,11 +53,11 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 
 | Estado         | Módulos | Reqs |
 | -------------- | ------- | ---- |
-| ✅ Cumplido    | 9       | 103  |
-| 🟡 Parcial     | 12      | 126  |
+| ✅ Cumplido    | 10      | 113  |
+| 🟡 Parcial     | 11      | 116  |
 | 🔴 No iniciado | 2       | 28   |
 
-**103 de 257 completos (40 %). 229 tienen algo construido (89 %).**
+**113 de 257 completos (44 %). 229 tienen algo construido (89 %).**
 
 > Nota (2026-11-29): se corrigió el texto de las filas POR y REP contra el código real (ver
 > `docs/pendientes.md`), pero esta tabla cuenta por **módulo**, no por requisito individual, así
