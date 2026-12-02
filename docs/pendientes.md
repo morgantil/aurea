@@ -1451,3 +1451,43 @@ que antes nunca se había ejercitado con éxito).
 
 → El runner de tareas programadas del worker (`apps/worker/src/scheduled.ts`) ya tiene dos tareas
 (cierre de cuenta, retención) — queda listo para lo que necesite correr por reloj en adelante.
+
+**✅ 2026-12-02 · HU-039 (IAM-04, Could) — passkeys: login sin contraseña**
+Se agrega `@simplewebauthn/server` (backend) y `@simplewebauthn/browser` (frontend). Tabla nueva
+`iam.passkey_credential` (no reutiliza `mfa_factor`: la forma de una credencial WebAuthn no tiene
+nada que ver con un secreto TOTP) y `iam.webauthn_challenge` (desafío de la ceremonia, TTL de 5
+minutos, se borra al usarse — nunca se reutiliza). Rutas: registrar/listar/revocar passkeys (con
+sesión) y login sin contraseña por correo (`/v1/auth/passkey/options` + `/verify`, sin sesión).
+
+**Dos bugs reales encontrados y corregidos al escribir las pruebas**:
+1. Las rutas nuevas de login por passkey quedaban bloqueadas por el guardián global de sesión de
+   `server.ts` (exige `Authorization: Bearer` para todo lo que no esté en el allowlist) — se
+   agregaron a `RUTAS_SIN_GUARDIAN`, igual que `/v1/auth/login`.
+2. (De diseño, no de código ajeno) la variable `CHALLENGE_TTL_MS` se declaró y nunca se usó —
+   biome lo marcó; se corrigió para que el vencimiento sea configurable desde un solo lugar en
+   vez de un literal SQL.
+
+**Las pruebas no usan navegador, pero sí criptografía real**: `webauthn-test-helpers.ts`
+construye la ceremonia completa a mano (clave EC P-256, `authenticatorData`, CBOR con
+`isoCBOR`/`isoBase64URL` de la propia librería, firma ECDSA) y esa construcción pasa por la
+verificación real de `@simplewebauthn/server` — nada mockeado. Además se probó a mano en un
+navegador real (Chromium vía Playwright): el botón nuevo "Entrar con un passkey" de `Login.tsx`
+llega hasta el pedido de opciones y muestra el error correcto sin un passkey registrado. No se
+pudo completar la ceremonia real en el navegador porque este entorno no permite abrir una sesión
+CDP para un autenticador virtual.
+
+**Hallazgo de documentación, no de esta historia**: la fila de IAM en `cobertura-requisitos.md`
+decía que lo único que faltaba era `passkeys` — pero `IAM-05` (listado de sesiones por
+dispositivo, con IP y último uso, revocación individual) tampoco existe, y la fila no lo decía.
+Quedó corregida, pero `IAM-05` sigue sin hacer.
+
+**Fuera de alcance, a propósito**: no hay pantalla para *registrar* un passkey (se hace por API
+directa, igual que TOTP, que tampoco tiene pantalla todavía); se agregó solo el botón de
+**entrar**, que es la mitad de la experiencia que de verdad cambia algo para quien lo usa.
+
+6 pruebas de aceptación nuevas.
+
+→ Con esto se cierran las cinco historias sin dependencia externa identificadas el 2026-12-01
+(DOC-02/03, DOC-05, PLT-11, RET, IAM-04). Lo que sigue en el backlog necesita, en todos los casos,
+una decisión del usuario: qué proveedor de pagos/mensajería/facturación usar, o cómo encarar la
+primera funcionalidad en tiempo real del sistema (sala de espera).

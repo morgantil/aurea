@@ -14,7 +14,7 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **669 de 672** en verde (verificado contra base real el 2026-12-02; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
+| Pruebas                | **675 de 678** en verde (verificado contra base real el 2026-12-02; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
 | Tablas con aislamiento | **89** verificadas por `check-rls` (verificado 2026-12-01)   |
 | Permiso fino           | **80** endpoints de escritura + **39** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-12-02) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
@@ -39,7 +39,7 @@
 | Base de datos y multi-tenencia (paso 0.4) | ✅ RLS forzada, outbox, `check-rls` y **16 verificaciones de aislamiento**          |
 | Plataforma (paso 0.5)                     | ✅ alta de negocio por API, estados, módulos, flags, resolución por host, cierre con período de gracia y exportación completa (`HU-037`, 2026-12-02) |
 | Organización (paso 0.6)                   | ✅ entidades legales, sucursales, configuración en cascada y terminología           |
-| Identidad (paso 0.7)                      | ✅ argon2id, 2FA, sesiones revocables y permisos con alcance                        |
+| Identidad (paso 0.7)                      | ✅ argon2id, 2FA, sesiones revocables, permisos con alcance y passkeys (`HU-039`, 2026-12-02). Falta listado de sesiones por dispositivo (`IAM-05`) |
 | Auditoría, soporte y cuotas (paso 0.8)    | ✅ bitácora de solo inserción y sesión de soporte con consentimiento                |
 | Interfaz base (paso 0.10)                 | ✅ login accesible, shell y selector de sucursal (Vite, ADR-009)                    |
 | Observabilidad y trabajador (paso 0.11)   | ✅ id por solicitud, métricas, salud de dependencias y despachador de eventos       |

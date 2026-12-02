@@ -27,7 +27,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | -------------------------- | ---- | ------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | RT — reglas transversales  | 14   | ✅     | RLS forzado, dinero en centavos, idempotencia, eventos, auditoría                                                                 |
 | PLT — plataforma SaaS      | 12   | ✅     | alta, ruta, resolución por host, estados, límites, flags, consola, suspensión, cierre de cuenta con período de gracia y exportación completa (2026-12-02, `PLT-11`/`HU-037`) |
-| IAM — identidad y permisos | 14   | 🟡     | usuarios, contraseña, segundo factor (TOTP), permisos por acción. **Falta**: passkeys                                                    |
+| IAM — identidad y permisos | 14   | 🟡     | usuarios, contraseña, segundo factor (TOTP), permisos por acción, passkeys (2026-12-02, `IAM-04`/`HU-039`). **Falta**: `IAM-05` (listado de sesiones por dispositivo con IP y último uso, revocación individual) — no estaba hecho, aunque esta fila no lo decía; encontrado al cerrar `HU-039` |
 | ORG — organización         | 10   | ✅     | entidades legales, sucursales, ajustes con origen, terminología                                                                   |
 | AUD — auditoría            | 8    | ✅     | auditoría por entidad y usuario, sesiones de soporte                                                                              |
 | CLI — clientes             | 17   | ✅     | alta, búsqueda, duplicados, consentimientos, etiquetas, estado                                                                    |

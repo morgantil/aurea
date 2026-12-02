@@ -25,6 +25,15 @@ export {
   verifyPassword,
 } from "./src/application/iam.ts";
 export {
+  finishPasskeyLogin,
+  finishPasskeyRegistration,
+  listPasskeys,
+  type PasskeyLoginResult,
+  revokePasskey,
+  startPasskeyLogin,
+  startPasskeyRegistration,
+} from "./src/application/passkey.ts";
+export {
   assertKnownPermission,
   assertNotLastAdmin,
   assertPassword,

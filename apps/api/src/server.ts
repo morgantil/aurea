@@ -42,6 +42,9 @@ const RUTAS_SIN_GUARDIAN: readonly { method: string; url: string }[] = [
   { method: "GET", url: "/metrics" },
   { method: "POST", url: "/v1/auth/login" },
   { method: "POST", url: "/v1/iam/users" },
+  // login con passkey (IAM-04): todavía no hay sesión, es justamente lo que reemplaza
+  { method: "POST", url: "/v1/auth/passkey/options" },
+  { method: "POST", url: "/v1/auth/passkey/verify" },
 ];
 
 function tieneAutenticacionPropia(url: string): boolean {

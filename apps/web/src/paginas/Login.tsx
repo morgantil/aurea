@@ -1,3 +1,4 @@
+import { startAuthentication } from "@simplewebauthn/browser";
 import { useRef, useState } from "react";
 import type { Sesion } from "../sesion.ts";
 
@@ -14,6 +15,7 @@ export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [mostrarClave, setMostrarClave] = useState(false);
+  const [conPasskey, setConPasskey] = useState(false);
 
   async function alEnviar(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -53,6 +55,57 @@ export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
       setError("No hay conexión con el servidor.");
     } finally {
       setEnviando(false);
+    }
+  }
+
+  /** Login sin contraseña (IAM-04): pide las opciones, abre el selector nativo del navegador. */
+  async function alEntrarConPasskey() {
+    setError(null);
+    const datos = formRef.current ? new FormData(formRef.current) : null;
+    const tenant = String(datos?.get("tenant") ?? "").trim();
+    const email = String(datos?.get("email") ?? "").trim();
+    if (!tenant || !email) {
+      setError("Completá negocio y correo para entrar con un passkey.");
+      return;
+    }
+
+    setConPasskey(true);
+    try {
+      const opciones = await fetch("/api/v1/auth/passkey/options", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-tenant-id": tenant },
+        body: JSON.stringify({ email }),
+      });
+      if (!opciones.ok) {
+        setError("No hay ningún passkey registrado para ese correo en este negocio.");
+        return;
+      }
+      const { challengeId, options } = (await opciones.json()) as {
+        challengeId: string;
+        options: Parameters<typeof startAuthentication>[0]["optionsJSON"];
+      };
+
+      const respuesta = await startAuthentication({ optionsJSON: options });
+
+      const verificacion = await fetch("/api/v1/auth/passkey/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-tenant-id": tenant },
+        body: JSON.stringify({ challengeId, response: respuesta }),
+      });
+      if (!verificacion.ok) {
+        const problema = (await verificacion.json().catch(() => null)) as {
+          detail?: string;
+        } | null;
+        setError(problema?.detail ?? "No pudimos verificar el passkey.");
+        return;
+      }
+      const cuerpo = (await verificacion.json()) as { token: string; userId: string };
+      onIngreso({ token: cuerpo.token, tenant, userId: cuerpo.userId });
+    } catch {
+      // el usuario cancela el selector nativo, o el dispositivo no tiene un passkey que sirva
+      setError("No se pudo completar el ingreso con passkey.");
+    } finally {
+      setConPasskey(false);
     }
   }
 
@@ -126,6 +179,9 @@ export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
 
         <button type="submit" disabled={enviando}>
           {enviando ? "Ingresando…" : "Ingresar"}
+        </button>
+        <button type="button" className="secundario" onClick={alEntrarConPasskey} disabled={conPasskey}>
+          {conPasskey ? "Esperando el passkey…" : "Entrar con un passkey"}
         </button>
       </form>
     </main>

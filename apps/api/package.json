@@ -35,5 +35,8 @@
     "@aurea/module-platform": "workspace:*",
     "@aurea/module-portal": "workspace:*",
     "fastify": "5.12.8"
+  },
+  "devDependencies": {
+    "@simplewebauthn/server": "14.1.0"
   }
 }

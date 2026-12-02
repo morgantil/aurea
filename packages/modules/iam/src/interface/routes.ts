@@ -23,6 +23,14 @@ import {
   seedDefaultRoles,
   sessionUser,
 } from "../application/iam.ts";
+import {
+  finishPasskeyLogin,
+  finishPasskeyRegistration,
+  listPasskeys,
+  revokePasskey,
+  startPasskeyLogin,
+  startPasskeyRegistration,
+} from "../application/passkey.ts";
 import { assertKnownPermission } from "../domain/iam.ts";
 
 function tenantOf(request: FastifyRequest): TenantId {
@@ -257,6 +265,97 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
       if (!body?.code) throw new DomainError("VALIDATION_FAILED", "code es obligatorio");
       await confirmTotp({ tenantId: tenantOf(request) }, userId, body.code);
       reply.send({ ok: true });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- passkeys (IAM-04, HU-039)
+
+  app.post("/v1/iam/passkeys/register/options", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      reply.send(await startPasskeyRegistration({ tenantId: tenantOf(request) }, userId));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/iam/passkeys/register/verify", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      const body = request.body as {
+        challengeId?: string;
+        response?: unknown;
+        deviceName?: string;
+      };
+      if (!body?.challengeId || !body?.response || !body?.deviceName) {
+        throw new DomainError("VALIDATION_FAILED", "faltan datos del passkey");
+      }
+      reply.code(201).send(
+        await finishPasskeyRegistration({ tenantId: tenantOf(request) }, userId, {
+          challengeId: body.challengeId,
+          // la forma exacta la valida la librería al verificar la firma, no hace falta repetirlo acá
+          response: body.response as Parameters<typeof finishPasskeyRegistration>[2]["response"],
+          deviceName: body.deviceName,
+        }),
+      );
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.get("/v1/iam/passkeys", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      reply.send({ passkeys: await listPasskeys({ tenantId: tenantOf(request) }, userId) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.delete("/v1/iam/passkeys/:id", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      const { id } = request.params as { id: string };
+      await revokePasskey({ tenantId: tenantOf(request) }, userId, id);
+      reply.send({ id, revoked: true });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Login sin contraseña: no hay sesión todavía, solo el tenant y el correo. */
+  app.post("/v1/auth/passkey/options", async (request, reply) => {
+    try {
+      const body = request.body as { email?: string };
+      if (!body?.email) throw new DomainError("VALIDATION_FAILED", "email es obligatorio");
+      reply.send(await startPasskeyLogin({ tenantId: tenantOf(request) }, body.email));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/auth/passkey/verify", async (request, reply) => {
+    try {
+      const body = request.body as { challengeId?: string; response?: unknown };
+      if (!body?.challengeId || !body?.response) {
+        throw new DomainError("VALIDATION_FAILED", "faltan datos del passkey");
+      }
+      const result = await finishPasskeyLogin(
+        { tenantId: tenantOf(request) },
+        {
+          challengeId: body.challengeId,
+          response: body.response as Parameters<typeof finishPasskeyLogin>[1]["response"],
+          ...(request.ip ? { ip: request.ip } : {}),
+          ...(request.headers["user-agent"] ? { userAgent: request.headers["user-agent"] } : {}),
+        },
+      );
+      reply.header(
+        "set-cookie",
+        `aurea_session=${result.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200`,
+      );
+      reply.send({ userId: result.userId, token: result.token });
     } catch (error) {
       fail(reply, error);
     }
