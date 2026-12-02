@@ -1621,3 +1621,27 @@ solo admin la tiene por el catálogo dinámico.
 
 → De las tres Should/Could de RRH, queda solo `RRH-07` (evaluación de desempeño) sin hacer —
 tampoco depende de nada externo.
+
+**✅ 2026-12-02 · HU-046 (RRH-07, Could) — evaluación de desempeño**
+`POST /v1/hr/performance-reviews` registra una evaluación de un profesional, asociada siempre a
+un período (`periodStart`/`periodEnd`) y al evaluador (`evaluatorId`, siempre el usuario
+autenticado — no se puede asignar a otra persona). `GET .../performance-reviews?professionalId=`
+lista las evaluaciones, la más reciente primero.
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: "criterios definidos por el negocio" no tiene, en el
+análisis funcional, una historia de catálogo administrable — se interpretó como que cada
+evaluación lleva los criterios que el evaluador decide usar esa vez (`{name, score, comment?}`
+libre, puntaje de 1 a 5), en vez de inventar una entidad de catálogo que nadie pidió. No se
+construyó corrección ni borrado de una evaluación ya registrada (no está en el alcance, a
+diferencia del fichaje).
+
+Dos permisos nuevos (`hr.performance_review.write`, `hr.performance_review.read`), ninguno en
+los roles por defecto — la evaluación de personal es información sensible, igual que
+`staff.commission.read` y `staff.target.read`. De paso quedó corregido que esos dos últimos
+permisos (`staff.target.*`, de `HU-045`) no estaban en la lista `GETS_SENSIBLES` de
+`check-authz.mjs` — no hacía fallar la verificación, pero el script no los contaba; ahora sí.
+
+11 pruebas de aceptación nuevas.
+
+→ Con esta historia, las ocho historias de `RRH` quedan completas. El módulo `hr` pasa de
+scaffold vacío a dos flujos reales (fichaje y evaluación) en un mismo arco de trabajo.

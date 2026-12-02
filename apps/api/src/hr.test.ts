@@ -138,3 +138,114 @@ describe("fichaje (RRH-05, HU-044)", () => {
     expect(response.statusCode).toBe(409);
   });
 });
+
+describe("evaluación de desempeño (RRH-07, HU-046)", () => {
+  it("se registra una evaluación con sus criterios y queda con el evaluador", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/hr/performance-reviews",
+      headers,
+      payload: {
+        professionalId: PROFESSIONAL,
+        periodStart: "2026-01-01",
+        periodEnd: "2026-06-30",
+        criteria: [
+          { name: "puntualidad", score: 4, comment: "llega siempre a horario" },
+          { name: "satisfacción del paciente", score: 5 },
+        ],
+        overallComment: "muy buen semestre",
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/hr/performance-reviews?professionalId=${PROFESSIONAL}`,
+      headers,
+    });
+    expect(lista.statusCode).toBe(200);
+    expect(lista.json().reviews).toHaveLength(1);
+    const review = lista.json().reviews[0];
+    expect(review.evaluator_id).toBe(headers["x-user-id"]);
+    expect(review.criteria).toEqual([
+      { name: "puntualidad", score: 4, comment: "llega siempre a horario" },
+      { name: "satisfacción del paciente", score: 5 },
+    ]);
+  });
+
+  it("sin criterios se rechaza", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/hr/performance-reviews",
+      headers,
+      payload: {
+        professionalId: PROFESSIONAL,
+        periodStart: "2026-01-01",
+        periodEnd: "2026-06-30",
+        criteria: [],
+      },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("con el fin del período antes del inicio se rechaza", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/hr/performance-reviews",
+      headers,
+      payload: {
+        professionalId: PROFESSIONAL,
+        periodStart: "2026-06-30",
+        periodEnd: "2026-01-01",
+        criteria: [{ name: "puntualidad", score: 3 }],
+      },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("sin el permiso, no se puede registrar ni ver evaluaciones", async () => {
+    const registrar = await app.inject({
+      method: "POST",
+      url: "/v1/hr/performance-reviews",
+      headers: sinPermisos,
+      payload: {
+        professionalId: PROFESSIONAL,
+        periodStart: "2026-01-01",
+        periodEnd: "2026-06-30",
+        criteria: [{ name: "puntualidad", score: 3 }],
+      },
+    });
+    expect(registrar.statusCode).toBe(403);
+
+    const ver = await app.inject({
+      method: "GET",
+      url: `/v1/hr/performance-reviews?professionalId=${PROFESSIONAL}`,
+      headers: sinPermisos,
+    });
+    expect(ver.statusCode).toBe(403);
+  });
+
+  it("las evaluaciones se listan con la más reciente primero", async () => {
+    const segunda = await app.inject({
+      method: "POST",
+      url: "/v1/hr/performance-reviews",
+      headers,
+      payload: {
+        professionalId: PROFESSIONAL,
+        periodStart: "2026-07-01",
+        periodEnd: "2026-12-31",
+        criteria: [{ name: "puntualidad", score: 5 }],
+      },
+    });
+    expect(segunda.statusCode, JSON.stringify(segunda.json())).toBe(201);
+
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/hr/performance-reviews?professionalId=${PROFESSIONAL}`,
+      headers,
+    });
+    expect(lista.json().reviews).toHaveLength(2);
+    expect(lista.json().reviews[0].period_start).toBe("2026-07-01");
+    expect(lista.json().reviews[1].period_start).toBe("2026-01-01");
+  });
+});

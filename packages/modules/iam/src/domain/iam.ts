@@ -393,6 +393,16 @@ export const PERMISSIONS: Record<
     description: "Corregir un fichaje ya cargado",
     scope: "tenant",
   },
+  "hr.performance_review.write": {
+    description: "Registrar la evaluación de desempeño de un profesional",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "hr.performance_review.read": {
+    description: "Ver las evaluaciones de desempeño de un profesional",
+    scope: "tenant",
+    sensitive: true,
+  },
 };
 
 /**

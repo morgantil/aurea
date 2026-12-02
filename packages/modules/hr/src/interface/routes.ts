@@ -5,11 +5,16 @@ import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kerne
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  listPerformanceReviews,
+  recordPerformanceReview,
+} from "../application/performance-review.ts";
+import {
   correctTimeEntry,
   type HrContext,
   listTimeEntries,
   recordTimeEntry,
 } from "../application/time-entry.ts";
+import type { PerformanceCriterion } from "../domain/performance-review.ts";
 import type { TimeEntryKind } from "../domain/time-entry.ts";
 
 function contexto(request: FastifyRequest): HrContext {
@@ -85,6 +90,53 @@ export async function hrRoutes(app: FastifyInstance): Promise<void> {
           reason: body.reason,
         }),
       );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Registra una evaluación de desempeño (RRH-07): el evaluador es siempre quien la registra. */
+  app.post("/v1/hr/performance-reviews", async (request, reply) => {
+    try {
+      await requirePermission("hr.performance_review.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        professionalId?: string;
+        periodStart?: string;
+        periodEnd?: string;
+        criteria?: PerformanceCriterion[];
+        overallComment?: string;
+      };
+      if (!body?.professionalId || !body?.periodStart || !body?.periodEnd) {
+        throw new DomainError(
+          "VALIDATION_FAILED",
+          "professionalId, periodStart y periodEnd son obligatorios",
+        );
+      }
+      reply.code(201).send(
+        await recordPerformanceReview(contexto(request), {
+          professionalId: body.professionalId,
+          periodStart: body.periodStart,
+          periodEnd: body.periodEnd,
+          criteria: body.criteria ?? [],
+          ...(body.overallComment ? { overallComment: body.overallComment } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Evaluaciones de desempeño de un profesional (RRH-07). Lectura sensible: datos de personal. */
+  app.get("/v1/hr/performance-reviews", async (request, reply) => {
+    try {
+      await requirePermission("hr.performance_review.read")(request as AuthedRequest, reply);
+      const query = request.query as { professionalId?: string };
+      if (!query.professionalId) {
+        throw new DomainError("VALIDATION_FAILED", "professionalId es obligatorio");
+      }
+      reply.send({
+        reviews: await listPerformanceReviews(contexto(request), query.professionalId),
+      });
     } catch (error) {
       fallo(reply, error);
     }
