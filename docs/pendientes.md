@@ -1510,3 +1510,31 @@ el intervalo de 12 horas vivía duplicado como literal SQL en `sessionUser` y co
 cookie. Ahora las dos leen de la misma constante.
 
 4 pruebas de aceptación nuevas. Con esto, `IAM` queda completo (14 de 14).
+
+**✅ 2026-12-02 · HU-041 (AGE-12, Should) — series y recurrencias de turnos**
+`POST /v1/scheduling/appointments/series` genera varias ocurrencias con un patrón semanal
+(`intervalWeeks`/`occurrences`), cada una pasando por las mismas reglas que un turno suelto
+(horario, bloqueos, feriados, sobrecupo). No es todo-o-nada: una fecha en conflicto queda en
+`skipped` con el motivo, el resto se crea igual. `GET .../series/:id` lista las ocurrencias;
+`POST .../series/:id/cancel` cancela las futuras y no canceladas, sin tocar las pasadas ni las
+ya cerradas. Editar o cancelar **una sola** ocurrencia sigue siendo la ruta existente de siempre
+(`/:id/status`, `/:id/reschedule`) — la serie es solo el vínculo (`series_id`) entre varias filas
+de `scheduling.appointment`, no un objeto separado con su propia lógica de edición.
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: la creación "mejor esfuerzo" (no todo-o-nada) no está
+escrita en AGE-12 — es la lectura más razonable de "generación de varios turnos": frenar 8
+ocurrencias semanales porque una sola, dentro de dos meses, choca contra algo, sería peor que
+avisar cuál quedó afuera. Reprogramar una ocurrencia conserva su `series_id` (igual que ya
+conserva recurso y profesional).
+
+**Bug de prueba, no de producto**: la primera versión de la prueba de aceptación fallaba al
+correr el archivo completo (no en aislamiento) porque una prueba anterior del mismo archivo
+(`HU-027`) deja cargado un horario general de la sucursal que no cubre la hora elegida para la
+serie — el profesional nuevo de la prueba no tenía su propio horario, así que heredaba esa
+restricción. Se le cargó un horario propio bien amplio en el `beforeAll` de la serie; no fue
+necesario tocar el código de producto.
+
+5 pruebas de aceptación nuevas.
+
+→ Queda `AGE-13` (lista de espera) de la misma pareja Should — no depende de nada externo. `AGE-14`
+(oferta automática del hueco liberado) sí depende de mensajería, todavía sin definir proveedor.

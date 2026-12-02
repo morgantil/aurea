@@ -13,8 +13,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   agendaForDay,
   availability,
+  cancelSeries,
   changeAppointmentStatus,
   createAppointment,
+  createAppointmentSeries,
   createBlock,
   createHoliday,
   createScheduleException,
@@ -25,6 +27,7 @@ import {
   listEnabledServices,
   listHolidays,
   listScheduleExceptions,
+  listSeriesAppointments,
   listUnassignedAppointments,
   rescheduleAppointment,
   type SchedulingContext,
@@ -164,6 +167,70 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
           { allowOverbook: sobrecupo.allowed, allowServiceOverride: excepcionServicio.allowed },
         ),
       );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- series de turnos (AGE-12, HU-041)
+
+  app.post("/v1/scheduling/appointments/series", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.appointment.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        branchId?: string;
+        patientId?: string;
+        serviceId?: string;
+        professionalId?: string;
+        resourceId?: string;
+        startsAt?: string;
+        durationMinutes?: number;
+        intervalWeeks?: number;
+        occurrences?: number;
+      };
+      if (
+        !body?.branchId ||
+        !body?.patientId ||
+        !body?.serviceId ||
+        !body?.professionalId ||
+        !body?.startsAt ||
+        !body?.occurrences
+      ) {
+        throw new DomainError("VALIDATION_FAILED", "faltan datos de la serie");
+      }
+      reply.code(201).send(
+        await createAppointmentSeries(contexto(request), {
+          branchId: body.branchId,
+          patientId: body.patientId,
+          serviceId: body.serviceId,
+          professionalId: body.professionalId,
+          ...(body.resourceId ? { resourceId: body.resourceId } : {}),
+          startsAt: body.startsAt,
+          durationMinutes: Number(body.durationMinutes ?? 60),
+          intervalWeeks: Number(body.intervalWeeks ?? 1),
+          occurrences: Number(body.occurrences),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/scheduling/appointments/series/:id", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send({ occurrences: await listSeriesAppointments(contexto(request), id) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/scheduling/appointments/series/:id/cancel", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.appointment.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { reason?: string };
+      reply.send(await cancelSeries(contexto(request), id, body?.reason));
     } catch (error) {
       fallo(reply, error);
     }

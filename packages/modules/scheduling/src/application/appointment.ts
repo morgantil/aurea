@@ -45,6 +45,8 @@ export interface CreateAppointmentInput {
   durationMinutes: number;
   priceMinor?: bigint;
   overbookReason?: string;
+  seriesId?: string;
+  seriesIndex?: number;
 }
 
 /** Normaliza `resourceId` (uno) y `resourceIds` (varios, AGE-04) a una sola lista sin duplicados. */
@@ -306,8 +308,8 @@ export async function createAppointment(
       await tx.query(
         `INSERT INTO scheduling.appointment
            (tenant_id, id, branch_id, patient_id, service_id, professional_id, resource_id,
-            starts_at, ends_at, price_minor, overbook_reason, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+            starts_at, ends_at, price_minor, overbook_reason, series_id, series_index, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
         [
           context.tenantId,
           appointmentId,
@@ -320,6 +322,8 @@ export async function createAppointment(
           fin,
           input.priceMinor ?? 0n,
           input.overbookReason ?? null,
+          input.seriesId ?? null,
+          input.seriesIndex ?? null,
           context.userId ?? null,
         ],
       );
@@ -534,7 +538,8 @@ export async function rescheduleAppointment(
   try {
     return await withTenantTx(context, async (tx) => {
       const { rows } = await tx.query(
-        `SELECT branch_id, patient_id, service_id, professional_id, resource_id, price_minor
+        `SELECT branch_id, patient_id, service_id, professional_id, resource_id, price_minor,
+                series_id, series_index
          FROM scheduling.appointment WHERE id = $1`,
         [appointmentId],
       );
@@ -575,8 +580,8 @@ export async function rescheduleAppointment(
       await tx.query(
         `INSERT INTO scheduling.appointment
          (tenant_id, id, branch_id, patient_id, service_id, professional_id, resource_id,
-          starts_at, ends_at, price_minor, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          starts_at, ends_at, price_minor, series_id, series_index, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
         [
           context.tenantId,
           nuevoId,
@@ -588,6 +593,8 @@ export async function rescheduleAppointment(
           input.startsAt,
           fin,
           original.price_minor,
+          original.series_id,
+          original.series_index,
           context.userId ?? null,
         ],
       );
@@ -916,4 +923,133 @@ export async function listScheduleExceptions(context: SchedulingContext, profess
     );
     return rows;
   });
+}
+
+// ---------------------------------------------------------------- series de turnos (AGE-12, HU-041)
+
+export interface CreateAppointmentSeriesInput {
+  branchId: string;
+  patientId: string;
+  serviceId: string;
+  professionalId: string;
+  resourceId?: string;
+  startsAt: string;
+  durationMinutes: number;
+  intervalWeeks: number;
+  occurrences: number;
+}
+
+/**
+ * Genera varias ocurrencias con un patrón semanal (AGE-12). No es todo-o-nada: una fecha en
+ * conflicto se omite y las demás se crean igual — ver el supuesto en HU-041.
+ */
+export async function createAppointmentSeries(
+  context: SchedulingContext,
+  input: CreateAppointmentSeriesInput,
+): Promise<{
+  seriesId: string;
+  created: { appointmentId: string; startsAt: string }[];
+  skipped: { startsAt: string; reason: string }[];
+}> {
+  if (!Number.isInteger(input.intervalWeeks) || input.intervalWeeks <= 0) {
+    throw new DomainError("VALIDATION_FAILED", "intervalWeeks debe ser un entero positivo");
+  }
+  if (!Number.isInteger(input.occurrences) || input.occurrences <= 0 || input.occurrences > 52) {
+    throw new DomainError("VALIDATION_FAILED", "occurrences debe ser un entero entre 1 y 52");
+  }
+
+  const seriesId = uuidv7();
+  await withTenantTx(context, (tx) =>
+    tx.query(
+      `INSERT INTO scheduling.appointment_series
+         (tenant_id, id, branch_id, patient_id, service_id, professional_id, resource_id,
+          interval_weeks, occurrences, duration_minutes, first_starts_at, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [
+        context.tenantId,
+        seriesId,
+        input.branchId,
+        input.patientId,
+        input.serviceId,
+        input.professionalId,
+        input.resourceId ?? null,
+        input.intervalWeeks,
+        input.occurrences,
+        input.durationMinutes,
+        input.startsAt,
+        context.userId ?? null,
+      ],
+    ),
+  );
+
+  const created: { appointmentId: string; startsAt: string }[] = [];
+  const skipped: { startsAt: string; reason: string }[] = [];
+  const inicio = new Date(input.startsAt).getTime();
+  const pasoMs = input.intervalWeeks * 7 * 24 * 60 * 60 * 1000;
+
+  for (let indice = 0; indice < input.occurrences; indice += 1) {
+    const startsAt = new Date(inicio + indice * pasoMs).toISOString();
+    try {
+      const resultado = await createAppointment(context, {
+        branchId: input.branchId,
+        patientId: input.patientId,
+        serviceId: input.serviceId,
+        professionalId: input.professionalId,
+        ...(input.resourceId ? { resourceId: input.resourceId } : {}),
+        startsAt,
+        durationMinutes: input.durationMinutes,
+        seriesId,
+        seriesIndex: indice,
+      });
+      created.push({ appointmentId: resultado.appointmentId, startsAt });
+    } catch (error) {
+      if (error instanceof DomainError) {
+        skipped.push({ startsAt, reason: error.message });
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  return { seriesId, created, skipped };
+}
+
+export async function listSeriesAppointments(context: SchedulingContext, seriesId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, starts_at, ends_at, status, series_index
+         FROM scheduling.appointment
+        WHERE series_id = $1
+        ORDER BY series_index ASC`,
+      [seriesId],
+    );
+    return rows;
+  });
+}
+
+/** Cancela las ocurrencias futuras y no canceladas de una serie; no toca las pasadas ni las ya cerradas. */
+export async function cancelSeries(
+  context: SchedulingContext,
+  seriesId: string,
+  reason?: string,
+): Promise<{ cancelled: number }> {
+  const ocurrencias = await withTenantTx(context, (tx) =>
+    tx.query(
+      `SELECT id FROM scheduling.appointment
+        WHERE series_id = $1 AND starts_at > now() AND status IN ('scheduled', 'confirmed')`,
+      [seriesId],
+    ),
+  );
+  if (ocurrencias.rows.length === 0) {
+    throw new DomainError("NOT_FOUND", "la serie no existe o no tiene ocurrencias para cancelar", {
+      seriesId,
+    });
+  }
+
+  let cancelled = 0;
+  for (const fila of ocurrencias.rows as { id: string }[]) {
+    await changeAppointmentStatus(context, fila.id, "cancelled", reason);
+    cancelled += 1;
+  }
+  return { cancelled };
 }

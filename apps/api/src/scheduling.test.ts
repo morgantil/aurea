@@ -886,3 +886,155 @@ describe("reserva con varios recursos (AGE-04, HU-002)", () => {
     ).rejects.toMatchObject({ code: "23P01" });
   });
 });
+
+describe("series y recurrencias de turnos (AGE-12, HU-041)", () => {
+  const PROF_SERIE = "a9e9da00-eeee-4eee-8eee-a9e9da00a9e9";
+  const inicioSerie = new Date(Date.now() + 30 * 86_400_000).toISOString();
+  let seriesId = "";
+  let segundaOcurrenciaId = "";
+
+  beforeAll(async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Series') ON CONFLICT DO NOTHING`,
+        [tenantId, PROF_SERIE, BRANCH],
+      ),
+    );
+    // horario propio bien amplio: otras pruebas de este archivo dejan cargado un horario
+    // general de la sucursal que no cubre la hora de esta serie, y una plantilla propia pisa
+    // la general (RRH-03)
+    await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/business-hours",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        professionalId: PROF_SERIE,
+        weekday: new Date(inicioSerie).getUTCDay(),
+        opensAt: "00:00",
+        closesAt: "23:59",
+      },
+    });
+  });
+
+  it("genera una ocurrencia por semana", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments/series",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROF_SERIE,
+        startsAt: inicioSerie,
+        durationMinutes: 60,
+        intervalWeeks: 1,
+        occurrences: 4,
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    expect(response.json().created).toHaveLength(4);
+    expect(response.json().skipped).toEqual([]);
+    seriesId = response.json().seriesId;
+
+    const fechas = response
+      .json()
+      .created.map((c: { startsAt: string }) => new Date(c.startsAt).getTime());
+    for (let i = 1; i < fechas.length; i += 1) {
+      expect(fechas[i] - fechas[i - 1]).toBe(7 * 24 * 60 * 60 * 1000);
+    }
+  });
+
+  it("una fecha en conflicto se omite, el resto se crea igual", async () => {
+    // se pre-ocupa una fecha lejos de la primera serie (10 semanas después) con un turno suelto
+    const horaConflicto = new Date(
+      new Date(inicioSerie).getTime() + 10 * 7 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    const turnoSuelto = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROF_SERIE,
+        startsAt: horaConflicto,
+        durationMinutes: 60,
+      },
+    });
+    expect(turnoSuelto.statusCode, JSON.stringify(turnoSuelto.json())).toBe(201);
+
+    // una serie de 2, cuya primera ocurrencia cae justo sobre ese turno suelto
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments/series",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROF_SERIE,
+        startsAt: horaConflicto,
+        durationMinutes: 60,
+        intervalWeeks: 1,
+        occurrences: 2,
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    expect(response.json().created).toHaveLength(1);
+    expect(response.json().skipped).toHaveLength(1);
+  });
+
+  it("lista las ocurrencias de la serie", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/appointments/series/${seriesId}`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().occurrences).toHaveLength(4);
+    segundaOcurrenciaId = response.json().occurrences[1].id;
+  });
+
+  it("cancelar una ocurrencia no afecta a las demás", async () => {
+    const cancelar = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${segundaOcurrenciaId}/status`,
+      headers,
+      payload: { status: "cancelled", reason: "prueba de serie" },
+    });
+    expect(cancelar.statusCode).toBe(200);
+
+    const listado = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/appointments/series/${seriesId}`,
+      headers,
+    });
+    const estados = listado.json().occurrences.map((o: { status: string }) => o.status);
+    expect(estados.filter((s: string) => s === "cancelled")).toHaveLength(1);
+    expect(estados.filter((s: string) => s === "scheduled")).toHaveLength(3);
+  });
+
+  it("cancelar la serie cancela las futuras y no canceladas, no la que ya estaba cancelada", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/series/${seriesId}/cancel`,
+      headers,
+      payload: { reason: "se cierra la serie" },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    expect(response.json().cancelled).toBe(3);
+
+    const listado = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/appointments/series/${seriesId}`,
+      headers,
+    });
+    const estados = listado.json().occurrences.map((o: { status: string }) => o.status);
+    expect(estados.every((s: string) => s === "cancelled")).toBe(true);
+  });
+});
