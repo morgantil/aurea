@@ -1162,3 +1162,107 @@ describe("lista de espera (AGE-13, HU-042)", () => {
     );
   });
 });
+
+describe("bloqueos identifican turnos en conflicto (RRH-04, HU-043)", () => {
+  const PROF_AUSENCIA = "a9e9da00-aaaa-4aaa-8aaa-a9e9da00a9e9";
+  const diaAusencia = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10);
+  let turnoEnConflictoId = "";
+  let turnoCanceladoId = "";
+
+  beforeAll(async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Ausencia') ON CONFLICT DO NOTHING`,
+        [tenantId, PROF_AUSENCIA, BRANCH],
+      ),
+    );
+
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROF_AUSENCIA,
+        startsAt: `${diaAusencia}T14:00:00.000Z`,
+        durationMinutes: 60,
+      },
+    });
+    expect(turno.statusCode, JSON.stringify(turno.json())).toBe(201);
+    turnoEnConflictoId = turno.json().appointmentId;
+
+    const cancelado = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROF_AUSENCIA,
+        startsAt: `${diaAusencia}T16:00:00.000Z`,
+        durationMinutes: 60,
+      },
+    });
+    turnoCanceladoId = cancelado.json().appointmentId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${turnoCanceladoId}/status`,
+      headers,
+      payload: { status: "cancelled", reason: "no viene" },
+    });
+  });
+
+  it("cargar la ausencia identifica el turno confirmado, no el cancelado", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/blocks",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        professionalId: PROF_AUSENCIA,
+        startsAt: `${diaAusencia}T00:00:00.000Z`,
+        endsAt: `${diaAusencia}T23:59:00.000Z`,
+        reason: "licencia por enfermedad",
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    const ids = response.json().conflicts.map((c: { appointmentId: string }) => c.appointmentId);
+    expect(ids).toContain(turnoEnConflictoId);
+    expect(ids).not.toContain(turnoCanceladoId);
+  });
+
+  it("el turno en conflicto no cambia de estado por crearse el bloqueo", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/agenda?branchId=${BRANCH}&day=${diaAusencia}`,
+      headers,
+    });
+    const turno = response
+      .json()
+      .appointments.find((a: { id: string }) => a.id === turnoEnConflictoId);
+    expect(turno.status).toBe("scheduled");
+  });
+
+  it("una ventana sin turnos no encuentra conflictos", async () => {
+    const otroProfesional = "a9e9da00-bbbb-4bbb-8bbb-a9e9da00a9e9";
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/blocks",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        professionalId: otroProfesional,
+        startsAt: `${diaAusencia}T00:00:00.000Z`,
+        endsAt: `${diaAusencia}T23:59:00.000Z`,
+        reason: "sin turnos previos",
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    expect(response.json().conflicts).toEqual([]);
+  });
+});

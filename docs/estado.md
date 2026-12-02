@@ -14,7 +14,7 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **688 de 691** en verde (verificado contra base real el 2026-12-02; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
+| Pruebas                | **691 de 694** en verde (verificado contra base real el 2026-12-02; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
 | Tablas con aislamiento | **89** verificadas por `check-rls` (verificado 2026-12-01)   |
 | Permiso fino           | **80** endpoints de escritura + **39** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-12-02) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
@@ -61,6 +61,7 @@
 | Reportes (fase 4)               | ✅ los 6 reportes esenciales de `02-alcance-v1.md`: tablero/ingresos, turnos, servicios, saldos (en Cobros), control de caja, primeras consultas y rentabilidad por sesión |
 | Planes y suscripciones (fase 4) | ✅ catálogo, límites por uso **bloqueados de verdad al exceder** (pacientes, sucursales, mensajes, archivos), cambio prorrateado y factura inmutable |
 | Comisiones y personal (fase 4)  | ✅ devengo automático, derivador, honorario por categoría, reversa, liquidación quincenal, pago con asiento contable, reporte y pantalla propia — verificado contra base real (`HU-013`, `HU-026`) |
+| Personal — ausencias (fase 4)   | ✅ los bloqueos (vacaciones, licencias) identifican los turnos ya agendados en conflicto, sin cancelarlos (`RRH-04`/`HU-043`, 2026-12-02) |
 | Retención (fase 4)              | 🟡 plazos, bloqueo legal, anonimización, exportación y ejecución programada para pacientes (`HU-038`, 2026-12-02) — falta extender a las demás entidades declaradas (`records`/`documents`/`sales`/`messages`/`audit`) |
 
 ## En curso

@@ -753,6 +753,44 @@ export async function listHolidays(context: SchedulingContext, branchId: string)
   });
 }
 
+/**
+ * Turnos (no cancelados) que quedan en conflicto con una ventana de bloqueo, para el profesional
+ * o el recurso indicado (RRH-04). No cancela ni reasigna nada — es información para decidir.
+ */
+async function blockConflicts(
+  tx: Tx,
+  input: { professionalId?: string; resourceId?: string; startsAt: string; endsAt: string },
+): Promise<
+  { appointmentId: string; startsAt: string; patientName: string; serviceName: string }[]
+> {
+  if (!input.professionalId && !input.resourceId) return [];
+  const { rows } = await tx.query(
+    `SELECT a.id AS appointment_id, a.starts_at, p.full_name AS patient_name, s.name AS service_name
+       FROM scheduling.appointment a
+       JOIN crm.patient p ON p.tenant_id = a.tenant_id AND p.id = a.patient_id
+       JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
+      WHERE a.status <> 'cancelled'
+        AND a.starts_at < $2 AND a.ends_at > $1
+        AND ($3::uuid IS NULL OR a.professional_id = $3)
+        AND ($4::uuid IS NULL OR a.resource_id = $4)
+      ORDER BY a.starts_at`,
+    [input.startsAt, input.endsAt, input.professionalId ?? null, input.resourceId ?? null],
+  );
+  return rows.map(
+    (row: {
+      appointment_id: string;
+      starts_at: string;
+      patient_name: string;
+      service_name: string;
+    }) => ({
+      appointmentId: row.appointment_id,
+      startsAt: new Date(row.starts_at).toISOString(),
+      patientName: row.patient_name,
+      serviceName: row.service_name,
+    }),
+  );
+}
+
 export async function createBlock(
   context: SchedulingContext,
   input: {
@@ -763,7 +801,15 @@ export async function createBlock(
     endsAt: string;
     reason: string;
   },
-): Promise<{ id: string }> {
+): Promise<{
+  id: string;
+  conflicts: {
+    appointmentId: string;
+    startsAt: string;
+    patientName: string;
+    serviceName: string;
+  }[];
+}> {
   if (!input.reason?.trim()) {
     throw new DomainError("VALIDATION_FAILED", "el bloqueo necesita un motivo");
   }
@@ -788,7 +834,13 @@ export async function createBlock(
         context.userId ?? null,
       ],
     );
-    return { id };
+    const conflicts = await blockConflicts(tx, {
+      ...(input.professionalId ? { professionalId: input.professionalId } : {}),
+      ...(input.resourceId ? { resourceId: input.resourceId } : {}),
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+    });
+    return { id, conflicts };
   });
 }
 

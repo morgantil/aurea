@@ -41,6 +41,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-040 | Sesiones y dispositivos                  | IAM    | Must        | lista    |
 | HU-041 | Series y recurrencias de turnos          | AGE    | Should      | lista    |
 | HU-042 | Lista de espera                          | AGE    | Should      | lista    |
+| HU-043 | Bloqueos y ausencias del personal        | RRH    | Must        | lista    |
 
 
 ## Épicas identificadas (sin desglosar todavía)

@@ -1555,3 +1555,23 @@ explícitamente bloqueada hasta que se defina un proveedor.
 → Con esto se cierran las dos piezas de agenda que no dependían de nada externo. Lo que queda de
 AGE (sala de espera/check-in/pantalla de llamado, y AGE-14) necesita una decisión de arquitectura
 (tiempo real) o un proveedor de mensajería, respectivamente.
+
+**✅ 2026-12-02 · HU-043 (RRH-04, Must) — bloqueos y ausencias del personal**
+`createBlock` ya existía desde `HU-027`, pero insertaba el bloqueo a ciegas: no miraba si había
+turnos ya confirmados en esa ventana. `POST /v1/scheduling/blocks` (misma ruta de siempre) ahora
+devuelve también `conflicts`, los turnos no cancelados que se superponen con la ventana del
+bloqueo para ese profesional o recurso — sin cancelarlos ni reasignarlos, es información para que
+el consultorio decida.
+
+**Hallazgo de documentación, no de esta historia**: la fila de RRH en `cobertura-requisitos.md`
+decía "los cinco requisitos Must completos" pero listaba comisiones y liquidación (que es de
+`CMS`, no de `RRH`) en vez de `RRH-04`, que directamente no estaba hecho. Quedó corregida.
+
+**Recorte deliberado, mismo patrón que `AGE-13`/`AGE-14`**: "notifica a los afectados" (parte de
+RRH-04) depende de mensajería, sin definir — queda fuera, documentado.
+
+3 pruebas de aceptación nuevas.
+
+→ De las cinco historias RRH, los cinco *Must* quedan completos de verdad. Lo que sigue
+(`RRH-05` fichaje, `RRH-06` objetivos, `RRH-07` evaluación) es *Should*/*Could*, sin dependencia
+externa.
