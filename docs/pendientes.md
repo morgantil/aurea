@@ -1395,3 +1395,27 @@ por primera vez (tipo de archivo permitido, cupo de almacenamiento del plan).
 6 pruebas de aceptación nuevas. Nota de prioridad: DOC-05 es *Could* (no *Must*), y solo se
 implementó la mitad de versionado — la otra mitad (anotaciones/marcas sobre una foto) es edición
 de imagen en la interfaz, no de este backend, y queda fuera de alcance.
+
+**✅ 2026-12-02 · HU-037 (PLT-11, Should) — cierre de cuenta con período de gracia y exportación**
+Cerrar un negocio (`POST .../status` con `closed`) era inmediato e irreversible. Ahora pasa
+primero por `closing` (nuevo estado, con `closes_at`): `POST .../request-closure` fija el plazo
+(30 días por defecto), `POST .../cancel-closure` vuelve a `active` antes de que se cumpla. Lo que
+cierra de verdad es `finalizeClosures`, pensado para un trabajo programado — se agregó un
+runner de tareas por tiempo en el worker (`apps/worker/src/scheduled.ts`), que no existía: el
+worker solo despachaba eventos del outbox. `GET .../export` devuelve todas las tablas de negocio
+con filas de ese tenant, descubiertas por catálogo (misma introspección que
+`tools/ci/check-rls.mjs`), no una lista a mano.
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: ambas acciones quedaron operador-only, siguiendo la
+convención ya existente de todo `/v1/platform/tenants/:id/*` — no hay (ni se agregó) una vía de
+autoservicio para que el propio negocio se cierre o se exporte a sí mismo.
+
+**Cambio de comportamiento**: `active`/`read_only`/`suspended` ya no transicionan directo a
+`closed` — ahora tienen que pasar por `closing`. No había ningún test ni código que dependiera
+del cierre directo.
+
+7 pruebas de aceptación nuevas (6 en `platform.test.ts`, 1 en `tenant.test.ts`).
+
+→ El runner de tareas programadas del worker queda listo para la próxima: la ejecución
+programada de políticas de retención (RET) solo necesita agregar su propia tarea ahí, no
+construir el mecanismo de nuevo.

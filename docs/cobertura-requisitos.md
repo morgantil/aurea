@@ -26,7 +26,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | Módulo                     | Reqs | Estado | Evidencia                                                                                                                         |
 | -------------------------- | ---- | ------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | RT — reglas transversales  | 14   | ✅     | RLS forzado, dinero en centavos, idempotencia, eventos, auditoría                                                                 |
-| PLT — plataforma SaaS      | 12   | 🟡     | alta, ruta, resolución por host, estados, límites, flags, consola, suspensión. **Falta**: cierre de cuenta y exportación (PLT-11) |
+| PLT — plataforma SaaS      | 12   | ✅     | alta, ruta, resolución por host, estados, límites, flags, consola, suspensión, cierre de cuenta con período de gracia y exportación completa (2026-12-02, `PLT-11`/`HU-037`) |
 | IAM — identidad y permisos | 14   | 🟡     | usuarios, contraseña, segundo factor (TOTP), permisos por acción. **Falta**: passkeys                                                    |
 | ORG — organización         | 10   | ✅     | entidades legales, sucursales, ajustes con origen, terminología                                                                   |
 | AUD — auditoría            | 8    | ✅     | auditoría por entidad y usuario, sesiones de soporte                                                                              |
@@ -53,11 +53,11 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 
 | Estado         | Módulos | Reqs |
 | -------------- | ------- | ---- |
-| ✅ Cumplido    | 10      | 113  |
-| 🟡 Parcial     | 11      | 116  |
+| ✅ Cumplido    | 11      | 125  |
+| 🟡 Parcial     | 10      | 104  |
 | 🔴 No iniciado | 2       | 28   |
 
-**113 de 257 completos (44 %). 229 tienen algo construido (89 %).**
+**125 de 257 completos (49 %). 229 tienen algo construido (89 %).**
 
 > Nota (2026-11-29): se corrigió el texto de las filas POR y REP contra el código real (ver
 > `docs/pendientes.md`), pero esta tabla cuenta por **módulo**, no por requisito individual, así

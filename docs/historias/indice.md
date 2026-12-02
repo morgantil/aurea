@@ -35,6 +35,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-032 | Horario propio del profesional          | RRH    | Must        | lista    |
 | HU-035 | Galería de fotos y organización por tipo | DOC   | Must        | lista    |
 | HU-036 | Versionado de archivos                  | DOC    | Could       | lista    |
+| HU-037 | Cierre de cuenta con período de gracia y exportación | PLT | Should | lista |
 
 
 ## Épicas identificadas (sin desglosar todavía)

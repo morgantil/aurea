@@ -46,6 +46,16 @@ describe("estados del negocio", () => {
     expect(canTransition("closed", "active")).toBe(false);
     expect(canTransition("provisioning", "suspended")).toBe(false);
   });
+
+  it("cerrar pasa siempre por el período de gracia (HU-037/PLT-11)", () => {
+    expect(acceptsRequests("closing")).toBe(true);
+    expect(isWritable("closing")).toBe(true);
+    expect(canTransition("active", "closed")).toBe(false);
+    expect(canTransition("active", "closing")).toBe(true);
+    expect(canTransition("closing", "closed")).toBe(true);
+    expect(canTransition("closing", "active")).toBe(true);
+    expect(canTransition("closing", "suspended")).toBe(false);
+  });
 });
 
 describe("catálogo de módulos", () => {

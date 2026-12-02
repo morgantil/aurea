@@ -10,25 +10,32 @@ export const TENANT_STATUSES = [
   "active",
   "read_only",
   "suspended",
+  "closing",
   "closed",
 ] as const;
 
 export type TenantStatus = (typeof TENANT_STATUSES)[number];
 
-/** Estados que aceptan trabajo. `read_only` acepta lectura pero no escritura. */
+/** Estados que aceptan trabajo. `read_only` acepta lectura pero no escritura; `closing` sigue
+ * aceptando trabajo igual que `active` — el período de gracia no es una degradación del servicio. */
 export function acceptsRequests(status: TenantStatus): boolean {
-  return status === "active" || status === "read_only";
+  return status === "active" || status === "read_only" || status === "closing";
 }
 
 export function isWritable(status: TenantStatus): boolean {
-  return status === "active";
+  return status === "active" || status === "closing";
 }
 
 const TRANSITIONS: Record<TenantStatus, TenantStatus[]> = {
   provisioning: ["active", "closed"],
-  active: ["read_only", "suspended", "closed"],
-  read_only: ["active", "suspended", "closed"],
-  suspended: ["active", "closed"],
+  // de acá ya no se pasa directo a "closed": cerrar siempre pasa por "closing" y su período de
+  // gracia (HU-037/PLT-11) — "provisioning" es la excepción porque todavía no hay datos de negocio
+  // que proteger con un plazo, es dar de baja un alta que falló.
+  active: ["read_only", "suspended", "closing"],
+  read_only: ["active", "suspended", "closing"],
+  suspended: ["active", "closing"],
+  // "closing" solo sale por cancelar (vuelve a "active") o porque se cumplió el plazo ("closed")
+  closing: ["active", "closed"],
   closed: [],
 };
 

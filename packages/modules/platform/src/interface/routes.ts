@@ -8,6 +8,8 @@
 import { withPlatformTx } from "@aurea/db";
 import { DomainError, toProblem } from "@aurea/kernel";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { cancelClosure, requestClosure } from "../application/closure.ts";
+import { exportTenantData } from "../application/export-tenant.ts";
 import {
   cambiarEstadoFactura,
   emitirFacturasDelPeriodo,
@@ -245,6 +247,39 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
       if (!status) throw new DomainError("VALIDATION_FAILED", "status es obligatorio");
       await changeTenantStatus(id, status);
       reply.send({ tenantId: id, status });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Cierre con período de gracia (PLT-11): nunca cierra de una. */
+  app.post("/v1/platform/tenants/:id/request-closure", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      const { id } = request.params as { id: string };
+      const body = request.body as { graceDays?: number };
+      reply.send(await requestClosure(id, body?.graceDays));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/platform/tenants/:id/cancel-closure", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      const { id } = request.params as { id: string };
+      reply.send(await cancelClosure(id));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Exportación completa de los datos del negocio, en formato abierto (PLT-11). */
+  app.get("/v1/platform/tenants/:id/export", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      const { id } = request.params as { id: string };
+      reply.send(await exportTenantData(id));
     } catch (error) {
       fail(reply, error);
     }

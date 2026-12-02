@@ -5,6 +5,8 @@
  * archivos internos de este módulo.
  */
 
+export { cancelClosure, finalizeClosures, requestClosure } from "./src/application/closure.ts";
+export { exportTenantData, type TenantExport } from "./src/application/export-tenant.ts";
 export {
   cambiarEstadoFactura,
   emitirFacturasDelPeriodo,

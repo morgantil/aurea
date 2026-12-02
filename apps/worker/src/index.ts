@@ -5,8 +5,10 @@
  * proceso muere después de procesar y antes de marcar, el registro en `inbox_event` evita repetir.
  */
 import type { TenantId } from "@aurea/kernel";
+import { finalizeClosures } from "@aurea/module-platform";
 import { accrueForAppointment } from "@aurea/module-staff";
 import { on, run, stop } from "./dispatcher.ts";
+import { schedule, startScheduler } from "./scheduled.ts";
 
 /**
  * Manejadores actuales. Por ahora solo registran: los efectos reales llegan con cada módulo
@@ -46,8 +48,27 @@ on("scheduling.appointment.status_changed", async (payload, eventId, tenantId) =
   );
 });
 
-process.on("SIGINT", () => stop());
-process.on("SIGTERM", () => stop());
+schedule({
+  name: "platform.finalize_closures",
+  run: async () => {
+    const { closed } = await finalizeClosures();
+    if (closed.length > 0) {
+      console.log(JSON.stringify({ nivel: "info", evento: "platform.finalize_closures", closed }));
+    }
+  },
+});
+
+const SCHEDULED_INTERVAL_MS = Number(process.env.SCHEDULED_INTERVAL_MS ?? 60 * 60 * 1000);
+const schedulerHandle = startScheduler(SCHEDULED_INTERVAL_MS);
+
+process.on("SIGINT", () => {
+  clearInterval(schedulerHandle);
+  stop();
+});
+process.on("SIGTERM", () => {
+  clearInterval(schedulerHandle);
+  stop();
+});
 
 run().catch((error) => {
   console.error(error);

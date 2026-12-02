@@ -207,3 +207,95 @@ describe("plataforma", () => {
     expect(response.statusCode).toBe(412);
   });
 });
+
+describe("cierre de cuenta con período de gracia y exportación (PLT-11, HU-037)", () => {
+  it("pedir el cierre no cierra de una: pasa a closing con una fecha futura", async () => {
+    // viene de "suspendido" (la describe anterior deja el tenant así) — suspended -> closing es válido
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/platform/tenants/${tenantId}/request-closure`,
+      headers: auth,
+      payload: { graceDays: 30 },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    expect(response.json().status).toBe("closing");
+    expect(new Date(response.json().closesAt).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("cancelar el cierre dentro del plazo vuelve a activo", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/platform/tenants/${tenantId}/cancel-closure`,
+      headers: auth,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    expect(response.json().status).toBe("active");
+  });
+
+  it("la exportación trae las tablas de negocio del tenant, en formato abierto", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${tenantId}/export`,
+      headers: auth,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const cuerpo = response.json();
+    expect(cuerpo.tenantId).toBe(tenantId);
+    expect(cuerpo.tables["iam.app_user"].length).toBeGreaterThan(0);
+  });
+
+  it("el cierre no afecta a otro negocio", async () => {
+    const otroSubdomain = `otro-${Date.now().toString(36)}`;
+    const otro = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: {
+        name: "Otro negocio",
+        subdomain: otroSubdomain,
+        adminEmail: `admin-${otroSubdomain}@aurea.local`,
+        adminName: "Admin",
+      },
+    });
+    const otroTenantId = otro.json().tenantId;
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/platform/tenants/${tenantId}/request-closure`,
+      headers: auth,
+      payload: { graceDays: 0 },
+    });
+    const { finalizeClosures } = await import("@aurea/module-platform");
+    await finalizeClosures();
+
+    const propio = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${tenantId}`,
+      headers: auth,
+    });
+    expect(propio.json().tenant.status).toBe("closed");
+
+    const elOtro = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${otroTenantId}`,
+      headers: auth,
+    });
+    expect(elOtro.json().tenant.status).toBe("active");
+
+    const { withPlatformTx } = await import("@aurea/db");
+    await withPlatformTx(async (tx) => {
+      await tx.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [otroTenantId]);
+      await tx.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [otroTenantId]);
+      await tx.query("DELETE FROM platform.tenant WHERE id = $1", [otroTenantId]);
+    });
+  });
+
+  it("un negocio cerrado no admite reabrirse por cancelar el cierre", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/platform/tenants/${tenantId}/cancel-closure`,
+      headers: auth,
+    });
+    expect(response.statusCode).toBe(412);
+  });
+});
