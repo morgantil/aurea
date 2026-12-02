@@ -39,6 +39,7 @@ const GETS_SENSIBLES = new Set([
   "documents:/v1/documents/:id",
   "documents:/v1/documents",
   "documents:/v1/documents/gallery",
+  "documents:/v1/documents/:id/versions",
   "finance:/v1/finance/patients/:id/account",
   "finance:/v1/finance/cash/branch/:branchId",
   "finance:/v1/finance/cash/:id",

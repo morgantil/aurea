@@ -307,3 +307,109 @@ describe("galería de fotos y organización por tipo (DOC-02/DOC-03, HU-035)", (
     expect(response.json().documents.length).toBeGreaterThan(0);
   });
 });
+
+describe("versionado de archivos (DOC-05, HU-036)", () => {
+  let originalId = "";
+  let segundaVersionId = "";
+
+  it("sube el documento original", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/documents",
+      headers,
+      payload: {
+        ownerType: "patient",
+        ownerId: patientId,
+        filename: "estudio-v1.pdf",
+        contentType: "application/pdf",
+        content: CONTENIDO_PDF,
+        docType: "estudio",
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    originalId = response.json().documentId;
+  });
+
+  it("sube una versión nueva sin tocar la original", async () => {
+    const version = await app.inject({
+      method: "POST",
+      url: `/v1/documents/${originalId}/versions`,
+      headers,
+      payload: {
+        filename: "estudio-v2.pdf",
+        contentType: "application/pdf",
+        content: CONTENIDO_PDF,
+      },
+    });
+    expect(version.statusCode, JSON.stringify(version.json())).toBe(201);
+    expect(version.json().versionNumber).toBe(2);
+    segundaVersionId = version.json().documentId;
+
+    const original = await app.inject({
+      method: "GET",
+      url: `/v1/documents/${originalId}`,
+      headers,
+    });
+    expect(original.statusCode).toBe(200);
+    expect(original.json().filename).toBe("estudio-v1.pdf");
+  });
+
+  it("una tercera versión también queda vinculada", async () => {
+    const tercera = await app.inject({
+      method: "POST",
+      url: `/v1/documents/${segundaVersionId}/versions`,
+      headers,
+      payload: {
+        filename: "estudio-v3.pdf",
+        contentType: "application/pdf",
+        content: CONTENIDO_PDF,
+      },
+    });
+    expect(tercera.statusCode, JSON.stringify(tercera.json())).toBe(201);
+    expect(tercera.json().versionNumber).toBe(3);
+  });
+
+  it("las versiones se ven iguales sin importar desde cuál se pidan", async () => {
+    const desdeOriginal = await app.inject({
+      method: "GET",
+      url: `/v1/documents/${originalId}/versions`,
+      headers,
+    });
+    const desdeSegunda = await app.inject({
+      method: "GET",
+      url: `/v1/documents/${segundaVersionId}/versions`,
+      headers,
+    });
+    expect(
+      desdeOriginal.json().versions.map((v: { version_number: number }) => v.version_number),
+    ).toEqual([1, 2, 3]);
+    expect(desdeSegunda.json().versions).toEqual(desdeOriginal.json().versions);
+  });
+
+  it("la nueva versión hereda dueño, tipo y demás metadatos del original", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/documents?ownerType=patient&ownerId=${patientId}&docType=estudio`,
+      headers,
+    });
+    expect(
+      response
+        .json()
+        .documents.filter((d: { filename: string }) => d.filename.startsWith("estudio-v")),
+    ).toHaveLength(3);
+  });
+
+  it("versionar respeta los mismos controles que subir", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/documents/${originalId}/versions`,
+      headers,
+      payload: {
+        filename: "script.sh",
+        contentType: "application/x-sh",
+        content: Buffer.from("rm -rf /").toString("base64"),
+      },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+});

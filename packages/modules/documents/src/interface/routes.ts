@@ -7,10 +7,12 @@ import { recordAccess } from "@aurea/module-audit";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  createDocumentVersion,
   type DocumentsContext,
   deleteDocument,
   getDocument,
   listDocuments,
+  listDocumentVersions,
   photoGallery,
   readDocumentByKey,
   uploadDocument,
@@ -156,6 +158,37 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
         .header("content-disposition", `attachment; filename="${encodeURIComponent(filename)}"`)
         .header("x-content-type-options", "nosniff")
         .send(Buffer.from(bytes));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Versionado (DOC-05): sube una versión nueva sobre un documento, sin tocar la original. */
+  app.post("/v1/documents/:id/versions", async (request, reply) => {
+    try {
+      await requirePermission("documents.document.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { filename?: string; contentType?: string; content?: string };
+      if (!body?.filename || !body?.contentType || !body?.content) {
+        throw new DomainError("VALIDATION_FAILED", "faltan datos del archivo");
+      }
+      reply.code(201).send(
+        await createDocumentVersion(contexto(request), id, {
+          filename: body.filename,
+          contentType: body.contentType,
+          content: body.content,
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/documents/:id/versions", async (request, reply) => {
+    try {
+      await requirePermission("documents.document.read")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      reply.send({ versions: await listDocumentVersions(contexto(request), id) });
     } catch (error) {
       fallo(reply, error);
     }

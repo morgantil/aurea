@@ -1380,3 +1380,18 @@ migrar.
 
 → Sigue pendiente, sin tocar en esta historia: versionado de archivo (DOC) y comparación
 antes/después en una sola vista (DOC-04, Should).
+
+**✅ 2026-12-02 · HU-036 (DOC-05, Could) — versionado de archivos**
+Cada versión es su propia fila en `documents.document` (mismo patrón que
+`records.record`/`amendRecord`): la original nunca se toca. `root_document_id` es un campo plano
+—no una cadena de `supersedes` a recorrer— así que cualquier versión resuelve todas las demás con
+una sola consulta. `POST /v1/documents/:id/versions` sube una versión nueva heredando dueño, tipo,
+profesional y tratamiento del original; `GET /v1/documents/:id/versions` las lista en orden.
+
+Se refactorizó `uploadDocument` para compartir la validación/subida al almacenamiento
+(`prepareUpload`) con `createDocumentVersion` — versionar pasa por los mismos controles que subir
+por primera vez (tipo de archivo permitido, cupo de almacenamiento del plan).
+
+6 pruebas de aceptación nuevas. Nota de prioridad: DOC-05 es *Could* (no *Must*), y solo se
+implementó la mitad de versionado — la otra mitad (anotaciones/marcas sobre una foto) es edición
+de imagen en la interfaz, no de este backend, y queda fuera de alcance.

@@ -15,20 +15,26 @@ export interface DocumentsContext {
 
 const MAX_BASE64 = Math.ceil((25 * 1024 * 1024 * 4) / 3) + 1024;
 
-export async function uploadDocument(
+/**
+ * Valida, sube al almacenamiento y registra el intento. Compartido entre `uploadDocument` y
+ * `createDocumentVersion`: versionar pasa por los mismos controles que subir por primera vez.
+ */
+async function prepareUpload(
   context: DocumentsContext,
   input: {
-    ownerType: "patient" | "record" | "appointment" | "sale" | "supplier" | "tenant";
+    ownerType: string;
     ownerId: string;
-    branchId?: string;
     filename: string;
     contentType: string;
     content: string;
-    docType?: string;
-    professionalId?: string;
-    treatmentId?: string;
   },
-): Promise<{ documentId: string; sha256: string; sizeBytes: number }> {
+): Promise<{
+  documentId: string;
+  key: string;
+  hash: string;
+  bytes: Uint8Array;
+  normalizedName: string;
+}> {
   if (input.content.length > MAX_BASE64) {
     throw new DomainError("VALIDATION_FAILED", "el archivo supera el tamaño máximo");
   }
@@ -69,34 +75,10 @@ export async function uploadDocument(
     extension: chequeo.extension,
   });
   const hash = sha256Hex(bytes);
-
   await getStorage().put(key, bytes, input.contentType);
 
-  return withTenantTx(context, async (tx) => {
-    await tx.query(
-      `INSERT INTO documents.document
-         (tenant_id, id, owner_type, owner_id, branch_id, filename, content_type, size_bytes, sha256, storage_key,
-          doc_type, professional_id, treatment_id, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-      [
-        context.tenantId,
-        documentId,
-        input.ownerType,
-        input.ownerId,
-        input.branchId ?? null,
-        chequeo.normalizedName,
-        input.contentType,
-        bytes.byteLength,
-        hash,
-        key,
-        input.docType ?? null,
-        input.professionalId ?? null,
-        input.treatmentId ?? null,
-        context.userId ?? null,
-      ],
-    );
-
-    await tx.query(
+  await withTenantTx(context, (tx) =>
+    tx.query(
       `INSERT INTO documents.upload_log
          (tenant_id, document_id, filename, content_type, size_bytes, accepted, created_by)
        VALUES ($1,$2,$3,$4,$5,true,$6)`,
@@ -108,6 +90,50 @@ export async function uploadDocument(
         bytes.byteLength,
         context.userId ?? null,
       ],
+    ),
+  );
+
+  return { documentId, key, hash, bytes, normalizedName: chequeo.normalizedName };
+}
+
+export async function uploadDocument(
+  context: DocumentsContext,
+  input: {
+    ownerType: "patient" | "record" | "appointment" | "sale" | "supplier" | "tenant";
+    ownerId: string;
+    branchId?: string;
+    filename: string;
+    contentType: string;
+    content: string;
+    docType?: string;
+    professionalId?: string;
+    treatmentId?: string;
+  },
+): Promise<{ documentId: string; sha256: string; sizeBytes: number }> {
+  const subida = await prepareUpload(context, input);
+
+  return withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO documents.document
+         (tenant_id, id, owner_type, owner_id, branch_id, filename, content_type, size_bytes, sha256, storage_key,
+          doc_type, professional_id, treatment_id, root_document_id, version_number, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$2,1,$14)`,
+      [
+        context.tenantId,
+        subida.documentId,
+        input.ownerType,
+        input.ownerId,
+        input.branchId ?? null,
+        subida.normalizedName,
+        input.contentType,
+        subida.bytes.byteLength,
+        subida.hash,
+        subida.key,
+        input.docType ?? null,
+        input.professionalId ?? null,
+        input.treatmentId ?? null,
+        context.userId ?? null,
+      ],
     );
 
     await publishEvent(
@@ -116,16 +142,117 @@ export async function uploadDocument(
         type: "documents.document.uploaded",
         tenantId: context.tenantId,
         payload: {
-          documentId,
+          documentId: subida.documentId,
           ownerType: input.ownerType,
           ownerId: input.ownerId,
           contentType: input.contentType,
-          sizeBytes: bytes.byteLength,
+          sizeBytes: subida.bytes.byteLength,
         },
       }),
     );
 
-    return { documentId, sha256: hash, sizeBytes: bytes.byteLength };
+    return {
+      documentId: subida.documentId,
+      sha256: subida.hash,
+      sizeBytes: subida.bytes.byteLength,
+    };
+  });
+}
+
+/**
+ * Sube una versión nueva sobre un documento existente (DOC-05): la original nunca se toca, la
+ * versión nueva es su propia fila, hereda dueño/tipo/profesional/tratamiento del original.
+ */
+export async function createDocumentVersion(
+  context: DocumentsContext,
+  documentId: string,
+  input: { filename: string; contentType: string; content: string },
+): Promise<{ documentId: string; versionNumber: number }> {
+  const original = await withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT owner_type, owner_id, branch_id, doc_type, professional_id, treatment_id,
+              root_document_id, version_number
+         FROM documents.document WHERE id = $1`,
+      [documentId],
+    );
+    if (!rows[0]) throw new DomainError("NOT_FOUND", "el archivo no existe", { documentId });
+    return rows[0];
+  });
+
+  const subida = await prepareUpload(context, {
+    ownerType: original.owner_type,
+    ownerId: original.owner_id,
+    filename: input.filename,
+    contentType: input.contentType,
+    content: input.content,
+  });
+
+  const { rows: siguiente } = await withTenantTx(context, (tx) =>
+    tx.query(
+      `SELECT coalesce(max(version_number), 0) + 1 AS n
+         FROM documents.document WHERE root_document_id = $1`,
+      [original.root_document_id],
+    ),
+  );
+  const versionNumber = Number(siguiente[0].n);
+
+  return withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO documents.document
+         (tenant_id, id, owner_type, owner_id, branch_id, filename, content_type, size_bytes, sha256, storage_key,
+          doc_type, professional_id, treatment_id, root_document_id, supersedes_id, version_number, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+      [
+        context.tenantId,
+        subida.documentId,
+        original.owner_type,
+        original.owner_id,
+        original.branch_id,
+        subida.normalizedName,
+        input.contentType,
+        subida.bytes.byteLength,
+        subida.hash,
+        subida.key,
+        original.doc_type,
+        original.professional_id,
+        original.treatment_id,
+        original.root_document_id,
+        documentId,
+        versionNumber,
+        context.userId ?? null,
+      ],
+    );
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "documents.document.versioned",
+        tenantId: context.tenantId,
+        payload: { documentId: subida.documentId, supersedes: documentId, versionNumber },
+      }),
+    );
+
+    return { documentId: subida.documentId, versionNumber };
+  });
+}
+
+/** Todas las versiones de un documento (DOC-05), en orden, sin importar desde cuál se pida. */
+export async function listDocumentVersions(context: DocumentsContext, documentId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows: raiz } = await tx.query(
+      "SELECT root_document_id FROM documents.document WHERE id = $1",
+      [documentId],
+    );
+    if (!raiz[0]) throw new DomainError("NOT_FOUND", "el archivo no existe", { documentId });
+
+    const { rows } = await tx.query(
+      `SELECT id, version_number, filename, created_at, created_by
+         FROM documents.document
+        WHERE root_document_id = $1 AND status = 'stored'
+        ORDER BY version_number ASC`,
+      [raiz[0].root_document_id],
+    );
+    return rows;
   });
 }
 
