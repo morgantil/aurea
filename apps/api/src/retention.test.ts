@@ -153,3 +153,82 @@ describe("retención", () => {
     expect(acciones).toContain("anonymize");
   });
 });
+
+describe("ejecución programada (RET, HU-038)", () => {
+  const tenantSweep = `4e7e0000-2222-4222-8222-${Date.now().toString().slice(-12)}`;
+  let headersSweep: Record<string, string>;
+  let vencidoId = "";
+  let recienteId = "";
+
+  beforeAll(async () => {
+    headersSweep = (await crearSesionDePrueba(app, tenantSweep)).headers;
+
+    const politica = await app.inject({
+      method: "PUT",
+      url: "/v1/retention/policies",
+      headers: headersSweep,
+      payload: {
+        entity: "patients",
+        retentionMonths: 1,
+        action: "anonymize",
+        legalBasis: "prueba de ejecución programada",
+      },
+    });
+    expect(politica.statusCode, JSON.stringify(politica.json())).toBe(200);
+
+    const vencido = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersSweep,
+      payload: { fullName: "Vencido Prueba", document: `V${Date.now().toString().slice(-8)}` },
+    });
+    vencidoId = vencido.json().patientId;
+
+    const reciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersSweep,
+      payload: { fullName: "Reciente Prueba", document: `C${Date.now().toString().slice(-8)}` },
+    });
+    recienteId = reciente.json().patientId;
+
+    // se fuerza la fecha de alta del "vencido" a hace 3 meses: con política de 1 mes, ya venció
+    const { withTenantTx } = await import("@aurea/db");
+    const haceTresMeses = new Date();
+    haceTresMeses.setMonth(haceTresMeses.getMonth() - 3);
+    await withTenantTx({ tenantId: tenantSweep as never }, (tx) =>
+      tx.query("UPDATE crm.patient SET created_at = $2 WHERE id = $1", [
+        vencidoId,
+        haceTresMeses.toISOString(),
+      ]),
+    );
+  });
+
+  it("la ejecución programada anonimiza solo lo vencido, sin tocar lo reciente", async () => {
+    const { sweepRetention } = await import("@aurea/module-retention");
+    const resultado = await sweepRetention({ tenantId: tenantSweep as never });
+
+    expect(resultado.anonymized).toContain(vencidoId);
+    expect(resultado.anonymized).not.toContain(recienteId);
+
+    const ficha = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients/${vencidoId}`,
+      headers: headersSweep,
+    });
+    expect(ficha.json().full_name).toContain("anonimizado");
+
+    const otraFicha = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients/${recienteId}`,
+      headers: headersSweep,
+    });
+    expect(otraFicha.json().full_name).toBe("Reciente Prueba");
+  });
+
+  it("correrla de nuevo no falla ni duplica: ya no hay nada elegible para el vencido", async () => {
+    const { sweepRetention } = await import("@aurea/module-retention");
+    const resultado = await sweepRetention({ tenantId: tenantSweep as never });
+    expect(resultado.anonymized).not.toContain(vencidoId);
+  });
+});

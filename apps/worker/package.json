@@ -15,6 +15,7 @@
     "@aurea/db": "workspace:*",
     "@aurea/kernel": "workspace:*",
     "@aurea/module-platform": "workspace:*",
+    "@aurea/module-retention": "workspace:*",
     "@aurea/module-staff": "workspace:*"
   }
 }

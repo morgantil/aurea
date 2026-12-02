@@ -37,11 +37,11 @@ export async function upsertPolicy(context: RetentionContext, policy: Policy) {
   assertPolicy(policy);
   return withTenantTx(context, async (tx) => {
     await tx.query(
-      `INSERT INTO retention.policy (tenant_id, entity, retention_months, action, legal_basis, created_by)
+      `INSERT INTO retention.policy AS p (tenant_id, entity, retention_months, action, legal_basis, created_by)
        VALUES ($1,$2,$3,$4,$5,$6)
        ON CONFLICT (tenant_id, entity)
        DO UPDATE SET retention_months = EXCLUDED.retention_months, action = EXCLUDED.action,
-                     legal_basis = EXCLUDED.legal_basis, updated_at = now(), version = version + 1`,
+                     legal_basis = EXCLUDED.legal_basis, updated_at = now(), version = p.version + 1`,
       [
         context.tenantId,
         policy.entity,
@@ -153,7 +153,15 @@ export async function expiryReport(context: RetentionContext, today?: string) {
                     COALESCE((SELECT max(starts_at) FROM scheduling.appointment WHERE patient_id = p.id), p.created_at),
                     p.created_at
                   )::date::text AS last_activity
-             FROM crm.patient p WHERE p.status <> 'deceased'`,
+             FROM crm.patient p
+            WHERE p.status <> 'deceased'
+              -- ya se le aplicó esta política antes: no vuelve a aparecer como elegible en cada
+              -- corrida solo porque sigue "vencido" — tratarlo una vez es tratarlo
+              AND NOT EXISTS (
+                SELECT 1 FROM retention.action_log al
+                 WHERE al.patient_id = p.id AND al.entity = 'patients' AND al.action = $1
+              )`,
+          [politica.action],
         );
         for (const fila of rows) {
           const holds = await tx.query(
@@ -367,4 +375,38 @@ export async function retentionLog(context: RetentionContext, limit = 100) {
     );
     return rows;
   });
+}
+
+/**
+ * Ejecución programada (pensada para el worker, no para una request): recorre las políticas
+ * activas, encuentra lo elegible con `expiryReport` y lo trata con `anonymizePatientData`. No
+ * reemplaza al botón manual — lo complementa, para el negocio que nunca entra a tocarlo.
+ */
+export async function sweepRetention(
+  context: RetentionContext,
+): Promise<{
+  eligible: number;
+  anonymized: string[];
+  failed: { patientId: string; reason: string }[];
+}> {
+  const reporte = await expiryReport(context);
+  const candidatos = reporte.items.filter(
+    (item): item is typeof item & { patientId: string } => item.eligible && Boolean(item.patientId),
+  );
+
+  const anonymized: string[] = [];
+  const failed: { patientId: string; reason: string }[] = [];
+  for (const candidato of candidatos) {
+    try {
+      await anonymizePatientData(context, candidato.patientId);
+      anonymized.push(candidato.patientId);
+    } catch (error) {
+      failed.push({
+        patientId: candidato.patientId,
+        reason: error instanceof DomainError ? error.message : String(error),
+      });
+    }
+  }
+
+  return { eligible: candidatos.length, anonymized, failed };
 }

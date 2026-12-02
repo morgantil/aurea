@@ -37,6 +37,7 @@ export {
 export {
   changeTenantStatus,
   clearTenantCache,
+  listActiveTenantIds,
   type ResolvedTenant,
   resolveTenantByHost,
 } from "./src/application/resolve-tenant.ts";

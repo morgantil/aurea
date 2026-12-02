@@ -12,6 +12,7 @@ export {
   type RetentionContext,
   releaseHold,
   retentionLog,
+  sweepRetention,
   upsertPolicy,
 } from "./src/application/retention.ts";
 export {

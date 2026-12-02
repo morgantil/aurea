@@ -78,3 +78,16 @@ export async function changeTenantStatus(tenantId: string, next: TenantStatus): 
   });
   clearTenantCache();
 }
+
+/**
+ * Negocios que aceptan trabajo (RET, HU-038): recorridos uno por uno desde el worker para una
+ * tarea programada que necesita scopearse por tenant, como `withTenantTx` exige.
+ */
+export async function listActiveTenantIds(): Promise<string[]> {
+  return withPlatformTx(async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT id FROM platform.tenant WHERE status IN ('active', 'read_only', 'closing')",
+    );
+    return rows.map((row: { id: string }) => row.id);
+  });
+}

@@ -1419,3 +1419,35 @@ del cierre directo.
 → El runner de tareas programadas del worker queda listo para la próxima: la ejecución
 programada de políticas de retención (RET) solo necesita agregar su propia tarea ahí, no
 construir el mecanismo de nuevo.
+
+**✅ 2026-12-02 · HU-038 (RET, Should) — ejecución programada de retención**
+`anonymizePatientData` ya existía, pero dependía de que alguien entrara a apretar el botón. Se
+agregó `sweepRetention` (orquesta `expiryReport` + `anonymizePatientData`) y una segunda tarea en
+el runner del worker (el mismo de `HU-037`): recorre cada negocio activo (`listActiveTenantIds`,
+de `platform`) y aplica sus políticas vencidas, cada hora.
+
+**Bug real encontrado y corregido**: `upsertPolicy` nunca había funcionado — `ON CONFLICT ... DO
+UPDATE SET ... version = version + 1` es ambiguo para Postgres (`EXCLUDED` también tiene
+`version`), y falla incluso sin conflicto previo porque la cláusula se valida al planear. Ninguna
+prueba anterior llegaba a esa línea con una política válida. Corregido con alias de tabla.
+
+**Segundo hallazgo, de diseño**: sin excluir lo ya tratado, cada corrida volvía a encontrar
+elegible a quien ya se había anonimizado (`status = 'inactive'` no distingue "ya anonimizado" de
+"inactivo por otra razón"). Se agregó la exclusión correcta contra `retention.action_log`.
+
+**Nota de nombres, no se corrigió acá**: el análisis funcional usa `RET` para "Retención y CRM"
+(segmentos, campañas predefinidas, fidelización, tablero) — un backlog de 9 requisitos *distinto*
+del código de `packages/modules/retention/`, que es retención de datos legal. `cobertura-
+requisitos.md` describía el código real bajo la sigla del backlog equivocado; quedó anotado en la
+fila, no renombrado (eso es una decisión de quien ordene el análisis funcional, no de esta
+historia).
+
+**Deuda ya existente, tampoco de esta historia**: `expiryReport` solo implementa la entidad
+`patients`. Una política para `records`/`documents`/`sales`/`messages`/`audit` se puede cargar
+pero nunca encuentra candidatos — el tipo las declara, la consulta no las resuelve.
+
+2 pruebas de aceptación nuevas (más la corrección destapó y dejó pasar la prueba de la política,
+que antes nunca se había ejercitado con éxito).
+
+→ El runner de tareas programadas del worker (`apps/worker/src/scheduled.ts`) ya tiene dos tareas
+(cierre de cuenta, retención) — queda listo para lo que necesite correr por reloj en adelante.

@@ -5,7 +5,8 @@
  * proceso muere después de procesar y antes de marcar, el registro en `inbox_event` evita repetir.
  */
 import type { TenantId } from "@aurea/kernel";
-import { finalizeClosures } from "@aurea/module-platform";
+import { finalizeClosures, listActiveTenantIds } from "@aurea/module-platform";
+import { sweepRetention } from "@aurea/module-retention";
 import { accrueForAppointment } from "@aurea/module-staff";
 import { on, run, stop } from "./dispatcher.ts";
 import { schedule, startScheduler } from "./scheduled.ts";
@@ -54,6 +55,25 @@ schedule({
     const { closed } = await finalizeClosures();
     if (closed.length > 0) {
       console.log(JSON.stringify({ nivel: "info", evento: "platform.finalize_closures", closed }));
+    }
+  },
+});
+
+/**
+ * Retención (RET, HU-038): recorre cada negocio activo y aplica sus políticas vencidas. No
+ * reemplaza el botón manual de anonimizar — lo complementa, para el negocio que nunca lo usa.
+ */
+schedule({
+  name: "retention.sweep",
+  run: async () => {
+    const tenantIds = await listActiveTenantIds();
+    for (const tenantId of tenantIds) {
+      const resultado = await sweepRetention({ tenantId: tenantId as TenantId });
+      if (resultado.eligible > 0) {
+        console.log(
+          JSON.stringify({ nivel: "info", evento: "retention.sweep", tenantId, ...resultado }),
+        );
+      }
     }
   },
 });

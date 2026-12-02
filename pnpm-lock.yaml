@@ -354,6 +354,9 @@ importers:
       '@aurea/module-platform':
         specifier: workspace:*
         version: link:../../packages/modules/platform
+      '@aurea/module-retention':
+        specifier: workspace:*
+        version: link:../../packages/modules/retention
       '@aurea/module-staff':
         specifier: workspace:*
         version: link:../../packages/modules/staff
