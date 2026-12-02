@@ -714,3 +714,64 @@ export async function paySettlement(
     return { settlementId, journalEntryId: entryId, paidAt: pago.rows[0].paid_at as string };
   });
 }
+
+// ---------------------------------------------------------------- objetivos comerciales (RRH-06, HU-045)
+
+export async function setSalesTarget(
+  context: StaffContext,
+  input: { professionalId: string; periodStart: string; periodEnd: string; targetMinor: bigint },
+): Promise<{ id: string }> {
+  if (input.targetMinor <= 0n) {
+    throw new DomainError("VALIDATION_FAILED", "el objetivo debe ser mayor que cero");
+  }
+  if (input.periodEnd < input.periodStart) {
+    throw new DomainError("VALIDATION_FAILED", "el fin del período debe ser posterior al inicio");
+  }
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO staff.sales_target
+         (tenant_id, id, professional_id, period_start, period_end, target_minor, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [
+        context.tenantId,
+        id,
+        input.professionalId,
+        input.periodStart,
+        input.periodEnd,
+        input.targetMinor,
+        context.userId ?? null,
+      ],
+    );
+    return { id };
+  });
+}
+
+/**
+ * El avance nunca se guarda: se calcula en esta misma consulta, suma de `base_minor` (la venta
+ * atribuida, no la comisión) de las entradas no reversadas de ese profesional dentro del período.
+ */
+export async function listSalesTargets(context: StaffContext, professionalId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT t.id, t.period_start::text AS period_start, t.period_end::text AS period_end,
+              t.target_minor,
+              coalesce((
+                SELECT sum(ce.base_minor) FROM staff.commission_entry ce
+                 WHERE ce.professional_id = t.professional_id
+                   AND ce.status <> 'reversed'
+                   AND ce.earned_on BETWEEN t.period_start AND t.period_end
+              ), 0) AS achieved_minor
+         FROM staff.sales_target t
+        WHERE t.professional_id = $1
+        ORDER BY t.period_start DESC`,
+      [professionalId],
+    );
+    return rows.map(
+      (row: { target_minor: string; achieved_minor: string; [key: string]: unknown }) => ({
+        ...row,
+        percentage: Math.round((Number(row.achieved_minor) / Number(row.target_minor)) * 100),
+      }),
+    );
+  });
+}

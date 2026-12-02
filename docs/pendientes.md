@@ -1598,3 +1598,26 @@ tolerancia de una hora. Mismo flake, no uno nuevo.
 
 → De las tres Should/Could de RRH, quedan `RRH-06` (objetivos) y `RRH-07` (evaluación de
 desempeño) — ninguna depende de algo externo.
+
+**✅ 2026-12-02 · HU-045 (RRH-06, Should) — objetivos comerciales**
+`POST /v1/staff/targets` fija un objetivo (monto en centavos) para un profesional en un período
+(`periodStart`/`periodEnd`). `GET /v1/staff/targets?professionalId=...` lista sus objetivos con
+`achieved_minor` y `percentage` **calculados en la consulta**, nunca guardados: es la suma de
+`base_minor` (la venta atribuida, no la comisión) de `staff.commission_entry` con `status <>
+'reversed'` y `earned_on` dentro del período. Una venta revertida o fuera del período no cuenta,
+sin excepción — está probado con los tres casos.
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: "roles comerciales" (texto del análisis funcional) se
+interpretó como cualquier profesional con filas en `staff.commission_entry` — no se inventó un
+concepto de rol nuevo. El objetivo no bloquea ni alerta nada al cumplirse (fuera de alcance,
+explícito en la historia); los períodos pueden superponerse sin validación, porque nada en el
+análisis pide impedirlo.
+
+Dos permisos nuevos (`staff.target.write`, `staff.target.read`), ninguno en los roles por
+defecto — mismo criterio que `staff.commission.read`: el objetivo es dinero, lectura sensible,
+solo admin la tiene por el catálogo dinámico.
+
+5 pruebas de aceptación nuevas.
+
+→ De las tres Should/Could de RRH, queda solo `RRH-07` (evaluación de desempeño) sin hacer —
+tampoco depende de nada externo.

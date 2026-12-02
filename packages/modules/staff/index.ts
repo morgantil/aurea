@@ -6,10 +6,12 @@ export {
   accrueForAppointment,
   createRule,
   listRules,
+  listSalesTargets,
   listSettlements,
   paySettlement,
   pendingCommissions,
   type StaffContext,
+  setSalesTarget,
   settle,
 } from "./src/application/commission.ts";
 export {

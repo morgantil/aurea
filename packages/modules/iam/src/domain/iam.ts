@@ -281,6 +281,15 @@ export const PERMISSIONS: Record<
     scope: "tenant",
     sensitive: true,
   },
+  "staff.target.write": {
+    description: "Fijar el objetivo comercial de un profesional",
+    scope: "tenant",
+  },
+  "staff.target.read": {
+    description: "Ver el avance de un objetivo comercial",
+    scope: "tenant",
+    sensitive: true,
+  },
   "reports.read": {
     description: "Ver los reportes del negocio",
     scope: "tenant",

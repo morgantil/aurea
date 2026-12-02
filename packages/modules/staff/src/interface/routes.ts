@@ -12,6 +12,7 @@ import {
   createRule,
   listFeeRates,
   listRules,
+  listSalesTargets,
   listSettlements,
   paySettlement,
   pendingCommissions,
@@ -20,6 +21,7 @@ import {
   type StaffContext,
   setAppointmentReferral,
   setProfessionalCategory,
+  setSalesTarget,
   settle,
 } from "../application/commission.ts";
 import type { Concept, RuleKind, RuleScope } from "../domain/commission.ts";
@@ -261,6 +263,49 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
           ...(query.concept ? { concept: query.concept } : {}),
         }),
       );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Fija un objetivo comercial por período (RRH-06). El avance nunca se carga, se calcula. */
+  app.post("/v1/staff/targets", async (request, reply) => {
+    try {
+      await requirePermission("staff.target.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        professionalId?: string;
+        periodStart?: string;
+        periodEnd?: string;
+        targetMinor?: number;
+      };
+      if (!body?.professionalId || !body?.periodStart || !body?.periodEnd || !body.targetMinor) {
+        throw new DomainError(
+          "VALIDATION_FAILED",
+          "professionalId, periodStart, periodEnd y targetMinor son obligatorios",
+        );
+      }
+      reply.code(201).send(
+        await setSalesTarget(contexto(request), {
+          professionalId: body.professionalId,
+          periodStart: body.periodStart,
+          periodEnd: body.periodEnd,
+          targetMinor: BigInt(body.targetMinor),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Avance de los objetivos comerciales de un profesional (RRH-06). Lectura sensible: dinero. */
+  app.get("/v1/staff/targets", async (request, reply) => {
+    try {
+      await requirePermission("staff.target.read")(request as AuthedRequest, reply);
+      const query = request.query as { professionalId?: string };
+      if (!query.professionalId) {
+        throw new DomainError("VALIDATION_FAILED", "professionalId es obligatorio");
+      }
+      reply.send({ targets: await listSalesTargets(contexto(request), query.professionalId) });
     } catch (error) {
       fallo(reply, error);
     }

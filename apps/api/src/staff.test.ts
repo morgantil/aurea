@@ -471,3 +471,131 @@ describe("derivador, honorario y reversa (HU-026)", () => {
     );
   });
 });
+
+describe("objetivos comerciales (RRH-06, HU-045)", () => {
+  const VENDEDORA = "57aff000-8888-4888-8888-57aff00057af";
+  const periodStart = fecha;
+  const periodEnd = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+  let targetId = "";
+
+  beforeAll(async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Vendedora') ON CONFLICT DO NOTHING`,
+        [tenantId, VENDEDORA, BRANCH],
+      );
+    });
+  });
+
+  it("el objetivo se fija sin avance (el avance se calcula, no se carga)", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/staff/targets",
+      headers,
+      payload: { professionalId: VENDEDORA, periodStart, periodEnd, targetMinor: 100000 },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    targetId = response.json().id;
+
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/staff/targets?professionalId=${VENDEDORA}`,
+      headers,
+    });
+    expect(lista.statusCode).toBe(200);
+    expect(lista.json().targets).toEqual([
+      expect.objectContaining({ id: targetId, achieved_minor: "0", percentage: 0 }),
+    ]);
+  });
+
+  it("una venta dentro del período se suma al avance", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO staff.commission_entry
+           (tenant_id, id, professional_id, appointment_id, base_minor, amount_minor, earned_on)
+         VALUES ($1, gen_random_uuid(), $2, gen_random_uuid(), 40000, 12000, $3::date)`,
+        [tenantId, VENDEDORA, periodStart],
+      );
+    });
+
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/staff/targets?professionalId=${VENDEDORA}`,
+      headers,
+    });
+    expect(lista.json().targets[0].achieved_minor).toBe("40000");
+    expect(lista.json().targets[0].percentage).toBe(40);
+  });
+
+  it("una comisión revertida no cuenta para el avance", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO staff.commission_entry
+           (tenant_id, id, professional_id, appointment_id, base_minor, amount_minor, earned_on, status)
+         VALUES ($1, gen_random_uuid(), $2, gen_random_uuid(), 60000, 18000, $3::date, 'reversed')`,
+        [tenantId, VENDEDORA, periodStart],
+      );
+    });
+
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/staff/targets?professionalId=${VENDEDORA}`,
+      headers,
+    });
+    expect(lista.json().targets[0].achieved_minor).toBe("40000");
+  });
+
+  it("una venta fuera del período no cuenta para el avance", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    const fueraDePeriodo = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO staff.commission_entry
+           (tenant_id, id, professional_id, appointment_id, base_minor, amount_minor, earned_on)
+         VALUES ($1, gen_random_uuid(), $2, gen_random_uuid(), 99999, 30000, $3::date)`,
+        [tenantId, VENDEDORA, fueraDePeriodo],
+      );
+    });
+
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/staff/targets?professionalId=${VENDEDORA}`,
+      headers,
+    });
+    expect(lista.json().targets[0].achieved_minor).toBe("40000");
+  });
+
+  it("sin el permiso de objetivos, no se puede fijar ni ver", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const admin = {
+      tenantId,
+      userId: headers["x-user-id"] as string,
+      token: (headers.authorization as string).replace("Bearer ", ""),
+      headers: {
+        "x-tenant-id": headers["x-tenant-id"] as string,
+        "x-user-id": headers["x-user-id"] as string,
+        authorization: headers.authorization as string,
+      },
+    };
+    const usuario = (await crearUsuarioSinPermisos(app, tenantId, admin)).headers;
+
+    const fijar = await app.inject({
+      method: "POST",
+      url: "/v1/staff/targets",
+      headers: usuario,
+      payload: { professionalId: VENDEDORA, periodStart, periodEnd, targetMinor: 1000 },
+    });
+    expect(fijar.statusCode).toBe(403);
+
+    const ver = await app.inject({
+      method: "GET",
+      url: `/v1/staff/targets?professionalId=${VENDEDORA}`,
+      headers: usuario,
+    });
+    expect(ver.statusCode).toBe(403);
+  });
+});
