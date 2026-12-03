@@ -186,6 +186,10 @@ export const PERMISSIONS: Record<
     description: "Crear recursos de agenda (salas, camillas, equipos)",
     scope: "tenant",
   },
+  "scheduling.checkin.write": {
+    description: "Registrar, llamar y cerrar un check-in de sala de espera",
+    scope: "tenant",
+  },
   "finance.charge.write": {
     description: "Cargar una venta a la cuenta corriente",
     scope: "tenant",
@@ -421,6 +425,7 @@ export const DEFAULT_ROLES: Record<string, { name: string; permissions: string[]
       "crm.patient.write",
       "crm.patient.read",
       "scheduling.appointment.write",
+      "scheduling.checkin.write",
       "sales.quote.create",
       "sales.quote.convert",
       "finance.charge.write",

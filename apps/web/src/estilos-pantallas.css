@@ -408,3 +408,48 @@
     cursor: crosshair;
   }
 }
+
+/* Pantalla pública de llamado (AGE-11, HU-051): pensada para un televisor, no para un escritorio. */
+@layer pantallas {
+  .pantalla-llamado {
+    min-block-size: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--e-5);
+    background: var(--fondo);
+    color: var(--texto);
+    text-align: center;
+  }
+
+  .pantalla-llamado-actual-etiqueta,
+  .pantalla-llamado-siguientes-etiqueta {
+    margin: 0;
+    font-size: clamp(1.25rem, 3vw, 2rem);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--texto-tenue);
+  }
+
+  .pantalla-llamado-actual-numero {
+    margin: 0;
+    font-size: clamp(6rem, 24vw, 16rem);
+    font-weight: 800;
+    line-height: 1;
+    color: var(--marca);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pantalla-llamado-siguientes-numeros {
+    margin: 0;
+    font-size: clamp(2rem, 6vw, 4rem);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pantalla-llamado-error {
+    margin: 0;
+    color: var(--peligro);
+  }
+}

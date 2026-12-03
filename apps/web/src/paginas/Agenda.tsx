@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { agenda, cambiarEstadoTurno, hora, hoy, type Turno } from "../api.ts";
+import { registrarLlegada } from "../api-agenda.ts";
 import { ListaDeEspera } from "../componentes/ListaDeEspera.tsx";
 import { NuevoTurno } from "../componentes/NuevoTurno.tsx";
 import { RecursosDeAgenda } from "../componentes/RecursosDeAgenda.tsx";
+import { SalaDeEspera } from "../componentes/SalaDeEspera.tsx";
 import { SerieDeTurnos } from "../componentes/SerieDeTurnos.tsx";
 import type { Sesion } from "../sesion.ts";
 
@@ -86,6 +88,23 @@ export function Agenda({ sesion, branchId }: { sesion: Sesion; branchId: string 
       setRefresco((valor) => valor + 1);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos cambiar el estado.");
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  async function registrarLlegadaDelTurno(turno: Turno) {
+    setOcupado(turno.id);
+    setError(null);
+    try {
+      await registrarLlegada(sesion, {
+        branchId,
+        patientId: turno.patient_id,
+        appointmentId: turno.id,
+      });
+      setRefresco((valor) => valor + 1);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos registrar la llegada.");
     } finally {
       setOcupado(null);
     }
@@ -181,6 +200,16 @@ export function Agenda({ sesion, branchId }: { sesion: Sesion; branchId: string 
                         </option>
                       ))}
                     </select>
+                    {turno.status === "scheduled" || turno.status === "confirmed" ? (
+                      <button
+                        type="button"
+                        className="chico secundario"
+                        disabled={ocupado === turno.id}
+                        onClick={() => void registrarLlegadaDelTurno(turno)}
+                      >
+                        Llegó
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -188,6 +217,8 @@ export function Agenda({ sesion, branchId }: { sesion: Sesion; branchId: string 
           </table>
         </section>
       ) : null}
+
+      <SalaDeEspera sesion={sesion} branchId={branchId} tenantId={sesion.tenant} />
 
       <ListaDeEspera sesion={sesion} branchId={branchId} />
 

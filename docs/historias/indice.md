@@ -49,6 +49,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-048 | Comparación antes/después y anotaciones  | DOC    | Should/Could | lista   |
 | HU-049 | Interfaz de agenda avanzada (recursos, series, espera) | AGE | Must/Should | lista |
 | HU-050 | Copiloto: cuatro intenciones más                 | CPL    | Should      | lista   |
+| HU-051 | Check-in y pantalla de llamado                   | AGE    | Must        | lista   |
 
 
 ## Épicas identificadas (sin desglosar todavía)

@@ -14,9 +14,9 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **724 de 727** en verde (verificado contra base real el 2026-12-03; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
-| Tablas con aislamiento | **96** verificadas por `check-rls` (verificado 2026-12-03)   |
-| Permiso fino           | **89** endpoints de escritura (de 93) + **41** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-12-03) |
+| Pruebas                | **732 de 735** en verde (verificado contra base real el 2026-12-03; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
+| Tablas con aislamiento | **97** verificadas por `check-rls` (verificado 2026-12-03)   |
+| Permiso fino           | **92** endpoints de escritura (de 96) + **41** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-12-03) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
 | Commits                | 41                                                            |
 
@@ -72,7 +72,7 @@
 
 | Quién  | Qué | Desde |
 | ------ | --- | ----- |
-| —      | nada por el momento | — |
+| Claude | `HU-051` (check-in y pantalla de llamado) lista y probada en local — commit sin `push`, migración sin aplicar a la Neon de producción, a pedido explícito del usuario ("no despleguemos hasta que yo avise") | 2026-12-03 |
 
 ## Auditoría PO+QA (2026-11-29)
 

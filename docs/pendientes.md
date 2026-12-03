@@ -1764,3 +1764,34 @@ alcance, y exceden lo que se pidió ("más intenciones, sin tocar proveedores ex
 
 → El copiloto sigue siendo, deliberadamente, un MVP de palabras clave — ampliarlo a lo que
 describe `CPL-01`..`CPL-04` es una decisión de diseño que no corresponde tomar sola.
+
+**✅ 2026-12-03 · HU-051 (AGE-10/AGE-11, Must) — check-in y pantalla de llamado**
+**Solo en local — commit sin `push`, migración sin aplicar a la Neon de producción, a pedido
+explícito del usuario.** Estas dos habían quedado descartadas en `HU-049` por una lectura
+apresurada ("necesitan arquitectura en tiempo real"); al releer el criterio de aceptación real de
+`AGE-11` ("se actualiza en pocos segundos") quedó claro que alcanza con una pantalla pública que
+se refresca sola por *polling* cada 4 segundos, sin socket ni proveedor nuevo. Se construyeron
+las dos: `POST /v1/scheduling/checkins` registra la llegada (con turno, reutilizando la
+transición a "en sala" que ya existía, o espontánea); `scheduling.checkin` es la cola unificada;
+`GET /v1/scheduling/checkins/public` es la única ruta nueva sin sesión del proyecto fuera de
+`/v1/documents/content/` — sin headers de autenticación, solo con `x-tenant-id`, igual que ya
+hace el portal del paciente.
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: la pantalla pública nunca devuelve el nombre del
+paciente, solo un número de turno correlativo por sucursal y por día — el análisis funcional no
+lo pide explícitamente, pero es una pantalla sin sesión visible por cualquiera en la sala de
+espera, y mostrar ahí la identidad de alguien sería exponer un dato de salud sin necesidad.
+
+**Bug encontrado y corregido durante la prueba en el navegador, no de esta historia**: al
+registrar la llegada desde el botón "Llegó" de la tabla de turnos, la sección "Sala de espera" no
+se actualizaba sola — cada una tenía su propio disparador de refresco, sin conectar entre sí.
+Corregido agregándole su propio *polling* cada 5 segundos a la sala de espera (además de
+reaccionar a sus propias acciones), consistente con el mismo criterio de "pocos segundos" que ya
+se usó para la pantalla pública.
+
+8 pruebas de aceptación nuevas en el backend; la pantalla completa (check-in con turno, check-in
+espontáneo, llamar, completar, pantalla pública sin nombre) se verificó de punta a punta en el
+navegador, en local.
+
+→ De `AGE`, solo queda `AGE-14` (oferta automática de huecos, *Could*, bloqueada por mensajería
+sin definir). El resto de las veinte historias de `AGE` está completo.

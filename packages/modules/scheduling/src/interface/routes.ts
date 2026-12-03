@@ -1,4 +1,11 @@
 import {
+  callNext,
+  checkIn,
+  completeCheckin,
+  publicQueue,
+  waitingRoom,
+} from "../application/checkin.ts";
+import {
   changeProfessionalStatus,
   createProfessional,
   updateProfessional,
@@ -352,6 +359,76 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       const query = request.query as { branchId?: string };
       if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
       reply.send({ resources: await listResources(contexto(request), query.branchId) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- check-in y sala de espera (AGE-10/11, HU-051)
+
+  app.post("/v1/scheduling/checkins", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.checkin.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        branchId?: string;
+        patientId?: string;
+        appointmentId?: string;
+      };
+      if (!body?.branchId || !body?.patientId) {
+        throw new DomainError("VALIDATION_FAILED", "branchId y patientId son obligatorios");
+      }
+      reply.code(201).send(
+        await checkIn(contexto(request), {
+          branchId: body.branchId,
+          patientId: body.patientId,
+          ...(body.appointmentId ? { appointmentId: body.appointmentId } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Sala de espera de la sucursal, para el staff: con nombre del paciente. */
+  app.get("/v1/scheduling/checkins", async (request, reply) => {
+    try {
+      const query = request.query as { branchId?: string };
+      if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
+      reply.send({ entries: await waitingRoom(contexto(request), query.branchId) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/scheduling/checkins/:id/call", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.checkin.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      reply.send(await callNext(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/scheduling/checkins/:id/complete", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.checkin.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      reply.send(await completeCheckin(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /**
+   * Pantalla pública (AGE-11): sin sesión por diseño (ver `tieneAutenticacionPropia` en
+   * `server.ts`). Solo números de turno, nunca el nombre del paciente.
+   */
+  app.get("/v1/scheduling/checkins/public", async (request, reply) => {
+    try {
+      const query = request.query as { branchId?: string };
+      if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
+      reply.send(await publicQueue(contexto(request), query.branchId));
     } catch (error) {
       fallo(reply, error);
     }

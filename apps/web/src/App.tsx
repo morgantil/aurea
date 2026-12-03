@@ -16,6 +16,7 @@ import { Inventario } from "./paginas/Inventario.tsx";
 import { Login } from "./paginas/Login.tsx";
 import { Pacientes } from "./paginas/Pacientes.tsx";
 import { Panel } from "./paginas/Panel.tsx";
+import { PantallaLlamado } from "./paginas/PantallaLlamado.tsx";
 import { Portal } from "./paginas/Portal.tsx";
 import { Reportes } from "./paginas/Reportes.tsx";
 import { Suscripcion } from "./paginas/Suscripcion.tsx";
@@ -159,6 +160,17 @@ export function App() {
 export function Raiz() {
   // la consola del superadmin es otra herramienta: se entra por /admin, no por la app del cliente
   if (window.location.pathname.replace(/\/+$/, "") === "/admin") return <Admin />;
+
+  // pantalla pública de llamado (AGE-11): un televisor en la sala de espera, sin sesión
+  if (window.location.pathname.replace(/\/+$/, "") === "/llamado") {
+    const parametros = new URLSearchParams(window.location.search);
+    const tenantId = parametros.get("tenant");
+    const branchId = parametros.get("branch");
+    if (tenantId && branchId) {
+      return <PantallaLlamado tenantId={tenantId} branchId={branchId} />;
+    }
+    return <p className="error">Faltan los parámetros "tenant" y "branch" en la URL.</p>;
+  }
 
   const parametro = new URLSearchParams(window.location.search).get("portal");
   if (parametro) guardarToken(parametro);

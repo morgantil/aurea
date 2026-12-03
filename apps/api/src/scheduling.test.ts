@@ -1332,3 +1332,169 @@ describe("bloqueos identifican turnos en conflicto (RRH-04, HU-043)", () => {
     expect(response.json().conflicts).toEqual([]);
   });
 });
+
+describe("check-in y pantalla de llamado (AGE-10/11, HU-051)", () => {
+  const dia = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+  let pacienteEspontaneo = "";
+  let turnoId = "";
+  let checkinConTurnoId = "";
+  let checkinEspontaneoId = "";
+
+  beforeAll(async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Espontáneo Prueba", document: `E${Date.now().toString().slice(-8)}` },
+    });
+    pacienteEspontaneo = paciente.json().patientId;
+
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        startsAt: `${dia}T09:00:00.000Z`,
+        durationMinutes: 30,
+      },
+    });
+    turnoId = turno.json().appointmentId;
+  });
+
+  it("registrar la llegada de alguien con turno lo pasa a 'en sala'", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/checkins",
+      headers,
+      payload: { branchId: BRANCH, patientId, appointmentId: turnoId },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    checkinConTurnoId = response.json().id;
+    expect(response.json().ticketNumber).toBeGreaterThan(0);
+
+    const agenda = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/agenda?branchId=${BRANCH}&day=${dia}`,
+      headers,
+    });
+    const elTurno = agenda.json().appointments.find((a: { id: string }) => a.id === turnoId);
+    expect(elTurno.status).toBe("in_room");
+  });
+
+  it("registrar la llegada de un espontáneo no exige turno", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/checkins",
+      headers,
+      payload: { branchId: BRANCH, patientId: pacienteEspontaneo },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    checkinEspontaneoId = response.json().id;
+    expect(response.json().ticketNumber).toBeGreaterThan(0);
+  });
+
+  it("la sala de espera (staff) lista a los dos, con nombre", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/checkins?branchId=${BRANCH}`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    const nombres = response.json().entries.map((e: { patient_name: string }) => e.patient_name);
+    expect(nombres).toContain("Espontáneo Prueba");
+    expect(
+      response.json().entries.find((e: { id: string }) => e.id === checkinConTurnoId).kind,
+    ).toBe("appointment");
+    expect(
+      response.json().entries.find((e: { id: string }) => e.id === checkinEspontaneoId).kind,
+    ).toBe("walk_in");
+  });
+
+  it("sin el permiso, no se puede registrar una llegada", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const admin = {
+      tenantId,
+      userId: headers["x-user-id"] as string,
+      token: (headers.authorization as string).replace("Bearer ", ""),
+      headers: {
+        "x-tenant-id": headers["x-tenant-id"] as string,
+        "x-user-id": headers["x-user-id"] as string,
+        authorization: headers.authorization as string,
+      },
+    };
+    const sinPermisos = (await crearUsuarioSinPermisos(app, tenantId, admin)).headers;
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/checkins",
+      headers: sinPermisos,
+      payload: { branchId: BRANCH, patientId: pacienteEspontaneo },
+    });
+    expect(response.statusCode).toBe(403);
+  });
+
+  it("la pantalla pública no expone el nombre del paciente", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/checkins/public?branchId=${BRANCH}`,
+      headers: { "x-tenant-id": tenantId },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    expect(JSON.stringify(response.json())).not.toContain("patient_name");
+    expect(JSON.stringify(response.json())).not.toContain("Espontáneo");
+    expect(response.json().current).toBeNull();
+    expect(response.json().next.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("llamar a alguien lo muestra como 'actual' en la pantalla pública", async () => {
+    const llamar = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/checkins/${checkinConTurnoId}/call`,
+      headers,
+    });
+    expect(llamar.statusCode, JSON.stringify(llamar.json())).toBe(200);
+
+    const publica = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/checkins/public?branchId=${BRANCH}`,
+      headers: { "x-tenant-id": tenantId },
+    });
+    expect(publica.json().current).not.toBeNull();
+  });
+
+  it("completar lo saca de la sala de espera y de la pantalla pública", async () => {
+    const completar = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/checkins/${checkinConTurnoId}/complete`,
+      headers,
+    });
+    expect(completar.statusCode, JSON.stringify(completar.json())).toBe(200);
+
+    const sala = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/checkins?branchId=${BRANCH}`,
+      headers,
+    });
+    expect(sala.json().entries.some((e: { id: string }) => e.id === checkinConTurnoId)).toBe(false);
+
+    const publica = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/checkins/public?branchId=${BRANCH}`,
+      headers: { "x-tenant-id": tenantId },
+    });
+    expect(publica.json().current).toBeNull();
+  });
+
+  it("completar dos veces la misma fila se rechaza", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/checkins/${checkinConTurnoId}/complete`,
+      headers,
+    });
+    expect(response.statusCode).toBe(404);
+  });
+});

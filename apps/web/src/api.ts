@@ -89,6 +89,7 @@ export interface Turno {
   starts_at: string;
   ends_at: string;
   status: string;
+  patient_id: string;
   patient_name: string;
   service_name: string;
   professional_name: string;

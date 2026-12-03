@@ -55,6 +55,9 @@ function tieneAutenticacionPropia(url: string): boolean {
   // enlace firmado de archivos (DOC-06): la firma es la credencial, no una sesión — se abre en
   // una pestaña nueva, sin cabeceras de sesión
   if (url.startsWith("/v1/documents/content/")) return true;
+  // pantalla pública de llamado (AGE-11): sin sesión, por diseño — solo devuelve números de
+  // turno, nunca datos del paciente, así que no necesita autenticar a quien la mira
+  if (url === "/v1/scheduling/checkins/public") return true;
   return false;
 }
 

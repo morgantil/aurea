@@ -1,8 +1,56 @@
 /**
- * Cliente de agenda avanzada: recursos (AGE-04), series (AGE-12) y lista de espera (AGE-13).
+ * Cliente de agenda avanzada: recursos (AGE-04), series (AGE-12), lista de espera (AGE-13) y
+ * check-in / sala de espera (AGE-10, AGE-11).
  */
 import { pedir } from "./api.ts";
 import type { Sesion } from "./sesion.ts";
+
+export interface EntradaSalaDeEspera {
+  id: string;
+  patient_id: string;
+  patient_name: string;
+  appointment_id: string | null;
+  kind: "appointment" | "walk_in";
+  ticket_number: number;
+  status: "waiting" | "called";
+  checked_in_at: string;
+  called_at: string | null;
+}
+
+export function registrarLlegada(
+  sesion: Sesion,
+  input: { branchId: string; patientId: string; appointmentId?: string },
+) {
+  return pedir<{ id: string; ticketNumber: number }>(sesion, "/v1/scheduling/checkins", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function salaDeEspera(sesion: Sesion, branchId: string) {
+  return pedir<{ entries: EntradaSalaDeEspera[] }>(
+    sesion,
+    `/v1/scheduling/checkins?branchId=${branchId}`,
+  );
+}
+
+export function llamarSiguiente(sesion: Sesion, checkinId: string) {
+  return pedir<{ id: string; status: string }>(
+    sesion,
+    `/v1/scheduling/checkins/${checkinId}/call`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+export function completarCheckin(sesion: Sesion, checkinId: string) {
+  return pedir<{ id: string; status: string }>(
+    sesion,
+    `/v1/scheduling/checkins/${checkinId}/complete`,
+    { method: "POST" },
+  );
+}
 
 export interface Recurso {
   id: string;
