@@ -306,6 +306,46 @@ describe("galería de fotos y organización por tipo (DOC-02/DOC-03, HU-035)", (
     ).toBe(true);
     expect(response.json().documents.length).toBeGreaterThan(0);
   });
+
+  it("anotar una foto (nueva versión) no la duplica en la galería (HU-048)", async () => {
+    const antes = await app.inject({
+      method: "GET",
+      url: `/v1/documents/gallery?patientId=${patientId}`,
+      headers,
+    });
+    const vecesAntes = antes
+      .json()
+      .photos.filter(
+        (p: { id: string; root_document_id: string }) =>
+          p.id === fotoPaciente || p.root_document_id === fotoPaciente,
+      ).length;
+    expect(vecesAntes).toBe(1);
+
+    const version = await app.inject({
+      method: "POST",
+      url: `/v1/documents/${fotoPaciente}/versions`,
+      headers,
+      payload: {
+        filename: "antes-anotada.jpg",
+        contentType: "image/jpeg",
+        content: CONTENIDO_PDF,
+      },
+    });
+    expect(version.statusCode, JSON.stringify(version.json())).toBe(201);
+    const nuevaVersionId = version.json().documentId;
+
+    const despues = await app.inject({
+      method: "GET",
+      url: `/v1/documents/gallery?patientId=${patientId}`,
+      headers,
+    });
+    const delMismoOriginal = despues
+      .json()
+      .photos.filter((p: { root_document_id: string }) => p.root_document_id === fotoPaciente);
+    expect(delMismoOriginal).toHaveLength(1);
+    expect(delMismoOriginal[0].id).toBe(nuevaVersionId);
+    expect(delMismoOriginal[0].version_number).toBe(2);
+  });
 });
 
 describe("versionado de archivos (DOC-05, HU-036)", () => {

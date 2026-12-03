@@ -304,3 +304,107 @@
     max-inline-size: 26rem;
   }
 }
+
+/* Galería de fotos: grilla, comparación antes/después y anotaciones (DOC-04/DOC-05, HU-048). */
+@layer pantallas {
+  .galeria-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: var(--e-4);
+    margin-block-end: var(--e-5);
+  }
+
+  .galeria-foto {
+    margin: 0;
+    background: var(--superficie-2);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    padding: var(--e-2);
+    display: flex;
+    flex-direction: column;
+    gap: var(--e-2);
+  }
+
+  .galeria-foto-boton {
+    display: block;
+    inline-size: 100%;
+    block-size: 9rem;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: var(--radio-sm);
+    background: var(--superficie);
+    overflow: hidden;
+    box-shadow: none;
+  }
+
+  .galeria-foto-boton img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .galeria-foto.seleccionada .galeria-foto-boton {
+    border-color: var(--marca);
+  }
+
+  .galeria-foto figcaption {
+    font-size: var(--t-xs);
+    color: var(--texto-tenue);
+  }
+
+  .comparador {
+    margin-block-start: var(--e-5);
+    padding-block-start: var(--e-4);
+    border-block-start: 1px solid var(--borde);
+  }
+
+  .comparador-fotos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-4);
+    margin-block-end: var(--e-4);
+  }
+
+  .comparador-foto {
+    margin: 0;
+    flex: 1 1 16rem;
+    text-align: center;
+  }
+
+  .comparador-foto img {
+    inline-size: 100%;
+    block-size: 18rem;
+    object-fit: contain;
+    background: var(--superficie-2);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+  }
+
+  .comparador-foto figcaption {
+    margin-block-start: var(--e-2);
+    font-size: var(--t-sm);
+    color: var(--texto-tenue);
+  }
+
+  .anotador {
+    margin-block-start: var(--e-5);
+    padding-block-start: var(--e-4);
+    border-block-start: 1px solid var(--borde);
+  }
+
+  .lienzo-envoltura {
+    max-inline-size: 100%;
+    overflow: auto;
+    margin-block-end: var(--e-4);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    background: var(--superficie-2);
+  }
+
+  .lienzo-anotacion {
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+    cursor: crosshair;
+  }
+}

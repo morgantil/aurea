@@ -339,19 +339,30 @@ export async function listDocuments(
 /**
  * Galería de fotos de un paciente (DOC-03): solo documentos de tipo "foto_*", ordenados
  * cronológicamente, con el nombre del profesional y del tratamiento resueltos para mostrar.
+ *
+ * Cada foto aparece una sola vez, con el contenido de su versión más reciente (`HU-048`): sin
+ * este filtro, anotar una foto (`createDocumentVersion`) la duplicaría en la grilla, porque cada
+ * versión es su propia fila. El orden cronológico usa la fecha de la versión original (la raíz),
+ * no la de la última anotación, para que anotar no la haga "saltar" en la línea de tiempo.
  */
 export async function photoGallery(context: DocumentsContext, patientId: string) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT d.id, d.filename, d.doc_type, d.created_at,
+      `SELECT d.id, d.filename, d.doc_type, d.root_document_id, d.version_number,
+              raiz.created_at AS created_at,
               pr.full_name AS professional_name,
               s.name AS treatment_name
          FROM documents.document d
+         JOIN documents.document raiz ON raiz.tenant_id = d.tenant_id AND raiz.id = d.root_document_id
          LEFT JOIN scheduling.professional pr ON pr.tenant_id = d.tenant_id AND pr.id = d.professional_id
          LEFT JOIN catalog.service s ON s.tenant_id = d.tenant_id AND s.id = d.treatment_id
         WHERE d.owner_type = 'patient' AND d.owner_id = $1 AND d.status = 'stored'
           AND d.doc_type LIKE 'foto_%'
-        ORDER BY d.created_at ASC`,
+          AND d.version_number = (
+            SELECT max(d2.version_number) FROM documents.document d2
+             WHERE d2.root_document_id = d.root_document_id AND d2.status = 'stored'
+          )
+        ORDER BY raiz.created_at ASC`,
       [patientId],
     );
     return rows;

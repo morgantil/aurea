@@ -43,8 +43,38 @@ export function borrarArchivo(sesion: Sesion, documentId: string, reason: string
   });
 }
 
-export function enlaceDescarga(sesion: Sesion, documentId: string) {
-  return pedir<{ url: string; filename: string }>(sesion, `/v1/documents/${documentId}`);
+export function enlaceDescarga(sesion: Sesion, documentId: string, expiresSeconds?: number) {
+  return pedir<{ url: string; filename: string }>(
+    sesion,
+    `/v1/documents/${documentId}${expiresSeconds ? `?expires=${expiresSeconds}` : ""}`,
+  );
+}
+
+export interface FotoGaleria {
+  id: string;
+  filename: string;
+  doc_type: string;
+  created_at: string;
+  root_document_id: string;
+  version_number: number;
+  professional_name: string | null;
+  treatment_name: string | null;
+}
+
+export function galeriaDe(sesion: Sesion, patientId: string) {
+  return pedir<{ photos: FotoGaleria[] }>(sesion, `/v1/documents/gallery?patientId=${patientId}`);
+}
+
+export function crearVersion(
+  sesion: Sesion,
+  documentId: string,
+  input: { filename: string; contentType: string; content: string },
+) {
+  return pedir<{ documentId: string; versionNumber: number }>(
+    sesion,
+    `/v1/documents/${documentId}/versions`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
 }
 
 /** Tamaño legible: 1536 bytes → "1,5 kB". */

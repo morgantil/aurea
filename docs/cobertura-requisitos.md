@@ -38,7 +38,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | FIN — finanzas y caja      | 20   | ✅     | cuenta corriente, cobros, antigüedad, caja con arqueo                                                                             |
 | COB — cobros y fiscal      | 10   | 🔴     | cobros sí; **factura fiscal no** (adaptador simulado)                                                                             |
 | REG — registros clínicos   | 12   | ✅     | plantillas, borrador, firma, enmienda con versión                                                                                 |
-| DOC — documentos           | 8    | 🟡     | alta, listado, descarga por **enlace firmado real** (2026-11-30, `HU-034`), borrado con motivo, registro de acceso (2026-11-30, `HU-029`), organización por tipo y galería de fotos con profesional/tratamiento (2026-12-02, `HU-035`), versionado (2026-12-02, `HU-036`). **Falta** (*Should*/*Could*): comparación antes/después (`DOC-04`), anotaciones sobre una foto (la mitad de interfaz de `DOC-05`) |
+| DOC — documentos           | 8    | ✅     | alta, listado, descarga por **enlace firmado real** (2026-11-30, `HU-034`), borrado con motivo, registro de acceso (2026-11-30, `HU-029`), organización por tipo y galería de fotos con profesional/tratamiento (2026-12-02, `HU-035`), versionado (2026-12-02, `HU-036`), retención programada (2026-12-03, `HU-047`), y ahora con pantalla: comparación antes/después (`DOC-04`) y anotaciones sobre una foto que versionan sin tocar la original (`DOC-05`), las dos en `HU-048` (2026-12-03). Los ocho requisitos completos |
 | COM — comunicación         | 10   | 🟡     | plantillas, envío, supresiones. **Falta**: adaptador real de correo/WhatsApp                                                      |
 | RET — retención            | 9    | 🟡     | plazos, vencimientos, bitácora, ejecución programada (2026-12-02, `HU-038`) para pacientes, documentos y mensajes cargados/enviados directo a un paciente (2026-12-03, `HU-047`: documentos se purgan con el mismo borrado lógico de siempre, mensajes se eliminan de verdad). **Falta** (deuda técnica propia del módulo, no un requisito del documento fuente): `sales` (archivar sin una decisión de negocio sobre qué reportes deben seguir contándolas), `records` (anonimizar texto libre clínico no es seguro de automatizar) y `audit` (su modelo no es por paciente, necesita un mecanismo distinto) — ver supuestos de `HU-047`. **Nota de nombres**: esta sigla del análisis funcional real es "Retención y CRM" (segmentos, campañas, fidelización) — un backlog grande y distinto que el código de este módulo no toca; ver `HU-038` |
 | CMS — comisiones/honorarios | 7    | ✅     | reglas, derivador, cálculo por sesión, reversa, liquidación, honorario por categoría, reporte (`HU-013`, `HU-026`)                |
@@ -53,8 +53,8 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 
 | Estado         | Módulos | Reqs |
 | -------------- | ------- | ---- |
-| ✅ Cumplido    | 13      | 147  |
-| 🟡 Parcial     | 8       | 82   |
+| ✅ Cumplido    | 14      | 155  |
+| 🟡 Parcial     | 7       | 74   |
 | 🔴 No iniciado | 2       | 28   |
 
 **139 de 257 completos (54 %). 229 tienen algo construido (89 %).**

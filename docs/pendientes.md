@@ -1676,3 +1676,31 @@ lo es). Ninguna de las tres se inventó una respuesta.
 → De las cinco entidades que `RetentionEntity` siempre prometió, quedan tres sin tratar, cada una
 con su razón documentada — no es deuda oculta, es deuda explícita con el motivo de por qué sigue
 ahí.
+
+**✅ 2026-12-03 · HU-048 (DOC-04 Should / DOC-05 Could, mitad de interfaz) — comparación antes/después y anotaciones**
+Primera pantalla real de `apps/web` para archivos más allá de la lista genérica
+(`componentes/Archivos.tsx`): una `Galería` por paciente, con comparación de dos fotos lado a
+lado (`DOC-04`) y anotado a mano alzada sobre una foto (`DOC-05`), probado de punta a punta en el
+navegador (login, carga de dos fotos de prueba, selección y comparación, dibujo sobre el canvas,
+guardado, verificación de que la original quedó intacta como versión 1 y la anotada como
+versión 2 — ver `GET /v1/documents/:id/versions`).
+
+**Bug encontrado y corregido, no de esta historia pero recién visible con ella**: `photoGallery`
+(`HU-035`) nunca filtraba por versión — anotar una foto (`createDocumentVersion`, `HU-036`) la
+hacía aparecer dos veces en la galería (la original y la anotada), porque cada versión es su
+propia fila. Nunca se notó porque hasta ahora no existía ninguna pantalla que llamara a
+`photoGallery` después de versionar algo. Quedó corregido: la consulta ahora deja una sola fila
+por foto (la versión más reciente, aún guardada), ordenada por la fecha de la versión original
+para que anotar no la haga "saltar" en la línea de tiempo. Un documento sin versiones no cambia
+de comportamiento.
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: "anotar" se construyó como una sola herramienta
+(línea a mano alzada, color y grosor fijos, sin deshacer) — el análisis funcional solo pide
+"marcas sobre una foto", no un editor de imágenes. El guardado reutiliza el mecanismo de
+versionado que ya existía (`POST /v1/documents/:id/versions`, de `HU-036`): no se construyó
+backend nuevo para "conservar la original sin alterar", esa garantía ya la daba esa ruta.
+
+1 prueba de aceptación nueva en el backend (gallería no duplica tras versionar); el resto de la
+historia se verificó manualmente en el navegador, como corresponde a una pantalla.
+
+→ Con esta historia, las ocho historias de `DOC` quedan completas.

@@ -46,6 +46,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-045 | Objetivos comerciales                    | STAFF  | Should      | lista    |
 | HU-046 | Evaluación de desempeño                  | HR     | Could       | lista    |
 | HU-047 | Retención: documentos y mensajes vencen  | RETENTION | Deuda técnica | lista |
+| HU-048 | Comparación antes/después y anotaciones  | DOC    | Should/Could | lista   |
 
 
 ## Épicas identificadas (sin desglosar todavía)
