@@ -1704,3 +1704,12 @@ backend nuevo para "conservar la original sin alterar", esa garantía ya la daba
 historia se verificó manualmente en el navegador, como corresponde a una pantalla.
 
 → Con esta historia, las ocho historias de `DOC` quedan completas.
+
+**✅ 2026-12-03 · fix de despliegue (sin historia, infraestructura) — faltaba el fallback de SPA en Vercel**
+Al armar accesos de demo para probar el sistema ya desplegado, `https://aurea-web-mocha.vercel.app/admin`
+(la consola de superadmin) devolvía 404 directo del hosting, antes de que React llegara a
+decidir qué pantalla mostrar. Causa: `apps/web/vercel.json` tenía un `rewrite` propio para
+`/api/:path*`, y declarar `rewrites` a mano **reemplaza** el fallback automático de SPA que Vercel
+pone para proyectos Vite — cualquier ruta que no fuera exactamente `/` quedaba sin servir.
+Corregido agregando un `rewrite` catch-all a `index.html` después del de `/api`. Verificado en
+producción: `/admin` carga, el token de superadmin autentica y la consola lista los negocios.
