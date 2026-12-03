@@ -57,8 +57,17 @@ export interface FotoGaleria {
   created_at: string;
   root_document_id: string;
   version_number: number;
+  shared_with_patient: boolean;
   professional_name: string | null;
   treatment_name: string | null;
+}
+
+export function compartirFoto(sesion: Sesion, documentId: string, shared: boolean) {
+  return pedir<{ documentId: string; sharedWithPatient: boolean }>(
+    sesion,
+    `/v1/documents/${documentId}/share`,
+    { method: "POST", body: JSON.stringify({ shared }) },
+  );
 }
 
 export function galeriaDe(sesion: Sesion, patientId: string) {

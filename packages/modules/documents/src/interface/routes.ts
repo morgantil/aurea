@@ -15,6 +15,7 @@ import {
   listDocumentVersions,
   photoGallery,
   readDocumentByKey,
+  setPhotoSharing,
   uploadDocument,
 } from "../application/document.ts";
 
@@ -133,6 +134,21 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
       const query = request.query as { patientId?: string };
       if (!query.patientId) throw new DomainError("VALIDATION_FAILED", "patientId es obligatorio");
       reply.send({ photos: await photoGallery(contexto(request), query.patientId) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Comparte (o deja de compartir) una foto con el paciente desde el portal (POR-07). */
+  app.post("/v1/documents/:id/share", async (request, reply) => {
+    try {
+      await requirePermission("documents.document.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { shared?: boolean };
+      if (body?.shared === undefined) {
+        throw new DomainError("VALIDATION_FAILED", "shared es obligatorio");
+      }
+      reply.send(await setPhotoSharing(contexto(request), id, body.shared));
     } catch (error) {
       fallo(reply, error);
     }

@@ -8,6 +8,7 @@
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { listConsentDocuments, publishConsentDocument } from "../application/consent-document.ts";
 import {
   assignTag,
   type CrmContext,
@@ -175,6 +176,36 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
       const body = request.body as { tagId?: string };
       if (!body?.tagId) throw new DomainError("VALIDATION_FAILED", "tagId es obligatorio");
       reply.send(await assignTag(contexto(request), id, body.tagId));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Publica una versión nueva de un consentimiento (POR-05): la anterior queda inactiva, nunca editada. */
+  app.post("/v1/crm/consent-documents", async (request, reply) => {
+    try {
+      await requirePermission("crm.consent_document.write")(request as AuthedRequest, reply);
+      const body = request.body as { kind?: string; title?: string; body?: string };
+      if (!body?.kind || !body?.title || !body?.body) {
+        throw new DomainError("VALIDATION_FAILED", "kind, title y body son obligatorios");
+      }
+      reply.code(201).send(
+        await publishConsentDocument(contexto(request), {
+          kind: body.kind,
+          title: body.title,
+          body: body.body,
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/crm/consent-documents", async (request, reply) => {
+    try {
+      const query = request.query as { kind?: string };
+      if (!query.kind) throw new DomainError("VALIDATION_FAILED", "indicá ?kind=");
+      reply.send({ versions: await listConsentDocuments(contexto(request), query.kind) });
     } catch (error) {
       fallo(reply, error);
     }

@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { crearVersion, enlaceDescarga, type FotoGaleria, galeriaDe } from "../api-archivos.ts";
+import {
+  compartirFoto,
+  crearVersion,
+  enlaceDescarga,
+  type FotoGaleria,
+  galeriaDe,
+} from "../api-archivos.ts";
 import type { Sesion } from "../sesion.ts";
 
 /** El backend ya antepone "/v1/..."; acá solo se agrega el prefijo del proxy de la API. */
@@ -62,6 +68,16 @@ export function Galeria({ sesion, patientId }: { sesion: Sesion; patientId: stri
     });
   }
 
+  async function alternarCompartir(foto: FotoGaleria) {
+    setError(null);
+    try {
+      await compartirFoto(sesion, foto.id, !foto.shared_with_patient);
+      setRefresco((valor) => valor + 1);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos actualizar el estado.");
+    }
+  }
+
   const comparando = seleccionadas
     .map((id) => fotos.find((foto) => foto.id === id))
     .filter((foto): foto is FotoGaleria => Boolean(foto));
@@ -120,6 +136,7 @@ export function Galeria({ sesion, patientId }: { sesion: Sesion; patientId: stri
               <strong>{foto.doc_type.replace(/^foto_/, "")}</strong>
               {foto.treatment_name ? <> · {foto.treatment_name}</> : null}
               {foto.version_number > 1 ? <> · anotada</> : null}
+              {foto.shared_with_patient ? <> · compartida con el paciente</> : null}
               <br />
               <span className="ayuda">{new Date(foto.created_at).toLocaleDateString()}</span>
             </figcaption>
@@ -129,6 +146,13 @@ export function Galeria({ sesion, patientId }: { sesion: Sesion; patientId: stri
               onClick={() => setAnotandoId(foto.id)}
             >
               Anotar
+            </button>{" "}
+            <button
+              type="button"
+              className="chico secundario"
+              onClick={() => void alternarCompartir(foto)}
+            >
+              {foto.shared_with_patient ? "Dejar de compartir" : "Compartir con el paciente"}
             </button>
           </figure>
         ))}

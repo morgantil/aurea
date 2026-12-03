@@ -8,6 +8,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { publishEvent, withPlatformTx, withTenantTx } from "@aurea/db";
 import type { TenantId, UserId } from "@aurea/kernel";
 import { createEvent, DomainError } from "@aurea/kernel";
+import type { ConsentKind } from "@aurea/module-crm";
+import {
+  activeConsentDocument,
+  activeConsentDocuments,
+  setConsent,
+  signConsentDocument,
+} from "@aurea/module-crm";
+import { getDocument, listDocuments, sharedPhotoGallery } from "@aurea/module-documents";
 import { assertAppointmentBookable, createAppointment } from "@aurea/module-scheduling";
 import {
   assertActiveLimit,
@@ -431,4 +439,90 @@ export async function revokeToken(
     if (!rows[0]) throw new DomainError("NOT_FOUND", "el enlace no existe", { tokenId });
     return { tokenId, revoked: true };
   });
+}
+
+// ---------------------------------------------------------------- POR-05: consentimientos con firma
+
+/** Versión vigente del consentimiento y si este paciente ya la firmó. */
+export async function consentDocument(session: PortalSession, kind: string) {
+  return activeConsentDocument({ tenantId: session.tenantId }, kind, session.patientId);
+}
+
+/** Todos los consentimientos vigentes, con si este paciente ya firmó cada uno. */
+export async function consentDocuments(session: PortalSession) {
+  return activeConsentDocuments({ tenantId: session.tenantId }, session.patientId);
+}
+
+/** Firma la versión vigente — queda vinculada a esa fila exacta, de solo inserción. */
+export async function signConsent(session: PortalSession, kind: string, ip?: string) {
+  const firma = await signConsentDocument(
+    { tenantId: session.tenantId },
+    { kind, patientId: session.patientId, ...(ip ? { ip } : {}) },
+  );
+  await withTenantTx(session, async (tx) => {
+    await tx.query(
+      `INSERT INTO portal.activity (tenant_id, patient_id, action, detail)
+       VALUES ($1,$2,'sign_consent',$3)`,
+      [session.tenantId, session.patientId, kind],
+    );
+  });
+  return firma;
+}
+
+// ---------------------------------------------------------------- POR-06: documentos y recetas
+
+/** Documentos propios del paciente (POR-06): nunca los de otro. */
+export async function myDocuments(session: PortalSession) {
+  return listDocuments(
+    { tenantId: session.tenantId },
+    { ownerType: "patient", ownerId: session.patientId },
+  );
+}
+
+/** Enlace firmado de un documento propio — se verifica el dueño antes de entregarlo. */
+export async function myDocumentLink(session: PortalSession, documentId: string) {
+  const documento = await getDocument({ tenantId: session.tenantId }, documentId, {
+    expiresSeconds: 300,
+  });
+  if (documento.owner_type !== "patient" || documento.owner_id !== session.patientId) {
+    throw new DomainError("FORBIDDEN", "ese documento no es tuyo");
+  }
+  return { url: documento.url, filename: documento.filename };
+}
+
+// ---------------------------------------------------------------- POR-07: fotos compartidas
+
+/** Fotos de evolución que el negocio decidió compartir — nunca todas, solo las marcadas. */
+export async function myPhotos(session: PortalSession) {
+  return sharedPhotoGallery({ tenantId: session.tenantId }, session.patientId);
+}
+
+// ---------------------------------------------------------------- POR-08: preferencias de contacto
+
+export async function myConsents(session: PortalSession) {
+  return withTenantTx(session, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT kind, granted, source FROM crm.consent WHERE patient_id = $1",
+      [session.patientId],
+    );
+    return rows;
+  });
+}
+
+export async function updateMyConsent(session: PortalSession, kind: ConsentKind, granted: boolean) {
+  const resultado = await setConsent(
+    { tenantId: session.tenantId },
+    session.patientId,
+    kind,
+    granted,
+    "portal",
+  );
+  await withTenantTx(session, async (tx) => {
+    await tx.query(
+      `INSERT INTO portal.activity (tenant_id, patient_id, action, detail)
+       VALUES ($1,$2,'update_consent',$3)`,
+      [session.tenantId, session.patientId, `${kind}=${granted}`],
+    );
+  });
+  return resultado;
 }

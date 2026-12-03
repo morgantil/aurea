@@ -349,6 +349,7 @@ export async function photoGallery(context: DocumentsContext, patientId: string)
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT d.id, d.filename, d.doc_type, d.root_document_id, d.version_number,
+              d.shared_with_patient,
               raiz.created_at AS created_at,
               pr.full_name AS professional_name,
               s.name AS treatment_name
@@ -358,6 +359,46 @@ export async function photoGallery(context: DocumentsContext, patientId: string)
          LEFT JOIN catalog.service s ON s.tenant_id = d.tenant_id AND s.id = d.treatment_id
         WHERE d.owner_type = 'patient' AND d.owner_id = $1 AND d.status = 'stored'
           AND d.doc_type LIKE 'foto_%'
+          AND d.version_number = (
+            SELECT max(d2.version_number) FROM documents.document d2
+             WHERE d2.root_document_id = d.root_document_id AND d2.status = 'stored'
+          )
+        ORDER BY raiz.created_at ASC`,
+      [patientId],
+    );
+    return rows;
+  });
+}
+
+/** Marca o quita una foto de "compartida con el paciente" (POR-07): decisión explícita del negocio. */
+export async function setPhotoSharing(
+  context: DocumentsContext,
+  documentId: string,
+  shared: boolean,
+): Promise<{ documentId: string; sharedWithPatient: boolean }> {
+  return withTenantTx(context, async (tx) => {
+    const { rowCount } = await tx.query(
+      `UPDATE documents.document
+          SET shared_with_patient = $2, updated_at = now(), version = version + 1
+        WHERE id = $1 AND status = 'stored'`,
+      [documentId, shared],
+    );
+    if (!rowCount) {
+      throw new DomainError("NOT_FOUND", "el documento no existe", { documentId });
+    }
+    return { documentId, sharedWithPatient: shared };
+  });
+}
+
+/** Fotos que el negocio decidió compartir con el paciente (POR-07): lo que ve desde el portal. */
+export async function sharedPhotoGallery(context: DocumentsContext, patientId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT d.id, d.doc_type, raiz.created_at AS created_at
+         FROM documents.document d
+         JOIN documents.document raiz ON raiz.tenant_id = d.tenant_id AND raiz.id = d.root_document_id
+        WHERE d.owner_type = 'patient' AND d.owner_id = $1 AND d.status = 'stored'
+          AND d.doc_type LIKE 'foto_%' AND d.shared_with_patient
           AND d.version_number = (
             SELECT max(d2.version_number) FROM documents.document d2
              WHERE d2.root_document_id = d.root_document_id AND d2.status = 'stored'

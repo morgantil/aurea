@@ -9,6 +9,8 @@ export {
   listDocuments,
   patientOwnedDocuments,
   readDocumentByKey,
+  setPhotoSharing,
+  sharedPhotoGallery,
   uploadDocument,
 } from "./src/application/document.ts";
 export {

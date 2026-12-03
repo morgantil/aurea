@@ -1795,3 +1795,36 @@ navegador, en local.
 
 → De `AGE`, solo queda `AGE-14` (oferta automática de huecos, *Could*, bloqueada por mensajería
 sin definir). El resto de las veinte historias de `AGE` está completo.
+
+**✅ 2026-12-03 · HU-052 (POR-05/POR-08 Must, POR-06/POR-07 Should) — portal: consentimientos, documentos, fotos, preferencias**
+**Solo en local — commit sin `push`, migraciones sin aplicar a la Neon de producción, a pedido
+explícito del usuario.** Cuatro autogestiones del portal sin depender de ningún proveedor externo
+(a diferencia de `POR-04`, pago online, que sigue bloqueado): `crm.consent_document` +
+`crm.consent_signature` dan consentimientos versionados con firma trazable (mismo patrón de
+corrección-por-reemplazo que `documents.document`/`records.record`, firma de solo inserción como
+`audit.log`); el portal ya puede listar y descargar los documentos propios del paciente, nunca los
+de otro (verificado con 403 real); `documents.document.shared_with_patient` deja que el negocio
+decida qué foto de evolución se ve desde el portal; y `/v1/portal/consents` reusa el
+`crm.consent`/`setConsent` que ya existía desde antes de esta sesión, para preferencias de
+contacto con baja efectiva.
+
+**Bug de datos encontrado y corregido, no de esta historia**: `portal.activity` tiene un `CHECK`
+cerrado sobre los valores de `action` (ya se había ampliado una vez, en `HU-021`, para sumar
+"reschedule"). Firmar un consentimiento o cambiar una preferencia rompía con un 500 porque
+"sign_consent"/"update_consent" no estaban en la lista. Se agregó una migración puntual
+(`0054-portal-activity-consentimientos.sql`) que amplía el mismo `CHECK`, igual que la vez
+anterior.
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: el `kind` de un consentimiento es texto libre que
+define el negocio (ej. `tratamiento_laser`), sin un catálogo cerrado — el análisis funcional no lo
+define. Compartir una foto es una acción explícita del staff, nunca automática al subirla,
+coherente con "el negocio controla qué se muestra" de `POR-07`. No se construyó pantalla de alta
+de consentimientos en `apps/web`: publicar uno es por API, a propósito, porque ninguna historia la
+pidió.
+
+8 pruebas de aceptación nuevas (`portal.test.ts`); las cuatro autogestiones se verificaron también
+de punta a punta en el navegador, en local: firmar un consentimiento, abrir un documento propio
+(enlace firmado real, con contenido verificado), ver una foto compartida (y no verla cuando se
+deja de compartir), y retirar una preferencia de contacto con efecto inmediato.
+
+→ De `POR`, solo queda `POR-04` (pago online), bloqueado por no tener un medio de pago definido.

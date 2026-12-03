@@ -6,6 +6,7 @@
  */
 
 import { DomainError, toProblem } from "@aurea/kernel";
+import type { ConsentKind } from "@aurea/module-crm";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -14,11 +15,19 @@ import {
   book,
   bookableServices,
   cancel,
+  consentDocument,
+  consentDocuments,
   issueToken,
+  myConsents,
+  myDocumentLink,
+  myDocuments,
+  myPhotos,
   type PortalSession,
   profile,
   reschedule,
   revokeToken,
+  signConsent,
+  updateMyConsent,
 } from "../application/portal.ts";
 import { setup } from "../application/setup.ts";
 
@@ -158,6 +167,85 @@ export async function portalRoutes(app: FastifyInstance): Promise<void> {
         throw new DomainError("VALIDATION_FAILED", "startsAt es obligatorio");
       }
       reply.send(await reschedule(await sesion(request), id, body.startsAt));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- POR-05: consentimientos
+
+  app.get("/v1/portal/consent-documents", async (request, reply) => {
+    try {
+      reply.send({ consentDocuments: await consentDocuments(await sesion(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/portal/consent-documents/:kind", async (request, reply) => {
+    try {
+      const { kind } = request.params as { kind: string };
+      reply.send(await consentDocument(await sesion(request), kind));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/portal/consent-documents/:kind/sign", async (request, reply) => {
+    try {
+      const { kind } = request.params as { kind: string };
+      reply.code(201).send(await signConsent(await sesion(request), kind, request.ip));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- POR-06: documentos y recetas
+
+  app.get("/v1/portal/documents", async (request, reply) => {
+    try {
+      reply.send({ documents: await myDocuments(await sesion(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/portal/documents/:id", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send(await myDocumentLink(await sesion(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- POR-07: fotos compartidas
+
+  app.get("/v1/portal/photos", async (request, reply) => {
+    try {
+      reply.send({ photos: await myPhotos(await sesion(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- POR-08: preferencias de contacto
+
+  app.get("/v1/portal/consents", async (request, reply) => {
+    try {
+      reply.send({ consents: await myConsents(await sesion(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/portal/consents", async (request, reply) => {
+    try {
+      const body = request.body as { kind?: ConsentKind; granted?: boolean };
+      if (!body?.kind || body.granted === undefined) {
+        throw new DomainError("VALIDATION_FAILED", "kind y granted son obligatorios");
+      }
+      reply.send(await updateMyConsent(await sesion(request), body.kind, body.granted));
     } catch (error) {
       fallo(reply, error);
     }

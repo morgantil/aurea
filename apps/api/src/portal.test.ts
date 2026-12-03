@@ -358,3 +358,237 @@ describe("portal del paciente", () => {
     expect(me.statusCode).toBe(200);
   });
 });
+
+describe("consentimientos, documentos, fotos y preferencias (POR-05/06/07/08, HU-052)", () => {
+  let tokenPropio = "";
+  let tokenOtro = "";
+  let documentoId = "";
+  let fotoId = "";
+
+  beforeAll(async () => {
+    const emitido = await app.inject({
+      method: "POST",
+      url: "/v1/portal/tokens",
+      headers,
+      payload: { patientId },
+    });
+    tokenPropio = emitido.json().token;
+
+    const emitidoOtro = await app.inject({
+      method: "POST",
+      url: "/v1/portal/tokens",
+      headers,
+      payload: { patientId: otherPatientId },
+    });
+    tokenOtro = emitidoOtro.json().token;
+
+    const CONTENIDO = Buffer.from("%PDF-1.4 receta de prueba").toString("base64");
+    const documento = await app.inject({
+      method: "POST",
+      url: "/v1/documents",
+      headers,
+      payload: {
+        ownerType: "patient",
+        ownerId: patientId,
+        filename: "receta.pdf",
+        contentType: "application/pdf",
+        content: CONTENIDO,
+      },
+    });
+    documentoId = documento.json().documentId;
+
+    const foto = await app.inject({
+      method: "POST",
+      url: "/v1/documents",
+      headers,
+      payload: {
+        ownerType: "patient",
+        ownerId: patientId,
+        filename: "evolucion.jpg",
+        contentType: "image/jpeg",
+        content: CONTENIDO,
+        docType: "foto_evolucion",
+      },
+    });
+    fotoId = foto.json().documentId;
+  });
+
+  it("POR-05: sin un consentimiento publicado, no hay nada para firmar", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/v1/portal/consent-documents/politica_privacidad",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it("POR-05: publica un consentimiento, el paciente lo lee y lo firma", async () => {
+    const publicado = await app.inject({
+      method: "POST",
+      url: "/v1/crm/consent-documents",
+      headers,
+      payload: {
+        kind: "politica_privacidad",
+        title: "Política de privacidad",
+        body: "Texto de la política, versión 1.",
+      },
+    });
+    expect(publicado.statusCode, JSON.stringify(publicado.json())).toBe(201);
+    expect(publicado.json().versionNumber).toBe(1);
+
+    const leido = await app.inject({
+      method: "GET",
+      url: "/v1/portal/consent-documents/politica_privacidad",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    expect(leido.statusCode, JSON.stringify(leido.json())).toBe(200);
+    expect(leido.json().signedByMe).toBe(false);
+
+    const firmado = await app.inject({
+      method: "POST",
+      url: "/v1/portal/consent-documents/politica_privacidad/sign",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    expect(firmado.statusCode, JSON.stringify(firmado.json())).toBe(201);
+    expect(firmado.json().consentDocumentId).toBe(leido.json().id);
+
+    const releido = await app.inject({
+      method: "GET",
+      url: "/v1/portal/consent-documents/politica_privacidad",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    expect(releido.json().signedByMe).toBe(true);
+  });
+
+  it("POR-05: una versión nueva pide firmar de nuevo, aunque ya hubiera firmado la anterior", async () => {
+    const nuevaVersion = await app.inject({
+      method: "POST",
+      url: "/v1/crm/consent-documents",
+      headers,
+      payload: {
+        kind: "politica_privacidad",
+        title: "Política de privacidad",
+        body: "Texto de la política, versión 2.",
+      },
+    });
+    expect(nuevaVersion.json().versionNumber).toBe(2);
+
+    const leido = await app.inject({
+      method: "GET",
+      url: "/v1/portal/consent-documents/politica_privacidad",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    expect(leido.json().versionNumber).toBe(2);
+    expect(leido.json().signedByMe).toBe(false);
+
+    const versiones = await app.inject({
+      method: "GET",
+      url: "/v1/crm/consent-documents?kind=politica_privacidad",
+      headers,
+    });
+    expect(versiones.json().versions).toHaveLength(2);
+    expect(
+      versiones.json().versions.find((v: { active: boolean }) => v.active).version_number,
+    ).toBe(2);
+  });
+
+  it("POR-05: lista todos los consentimientos vigentes en un solo pedido", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/v1/portal/consent-documents",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const politica = response
+      .json()
+      .consentDocuments.find((c: { kind: string }) => c.kind === "politica_privacidad");
+    expect(politica).toMatchObject({ version_number: 2, signed_by_me: false });
+  });
+
+  it("POR-06: el paciente ve sus propios documentos, nunca los de otro", async () => {
+    const propios = await app.inject({
+      method: "GET",
+      url: "/v1/portal/documents",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    expect(propios.statusCode).toBe(200);
+    expect(propios.json().documents.some((d: { id: string }) => d.id === documentoId)).toBe(true);
+
+    const enlace = await app.inject({
+      method: "GET",
+      url: `/v1/portal/documents/${documentoId}`,
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    expect(enlace.statusCode, JSON.stringify(enlace.json())).toBe(200);
+    expect(enlace.json().url).toBeTruthy();
+    expect(enlace.json().filename).toBeTruthy();
+    // nunca se filtra la clave interna de almacenamiento
+    expect(JSON.stringify(enlace.json())).not.toContain("storage_key");
+
+    const ajeno = await app.inject({
+      method: "GET",
+      url: `/v1/portal/documents/${documentoId}`,
+      headers: { authorization: `Bearer ${tokenOtro}` },
+    });
+    expect(ajeno.statusCode).toBe(403);
+  });
+
+  it("POR-07: una foto solo se ve si el negocio la compartió", async () => {
+    const antes = await app.inject({
+      method: "GET",
+      url: "/v1/portal/photos",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    expect(antes.json().photos).toEqual([]);
+
+    const compartida = await app.inject({
+      method: "POST",
+      url: `/v1/documents/${fotoId}/share`,
+      headers,
+      payload: { shared: true },
+    });
+    expect(compartida.statusCode, JSON.stringify(compartida.json())).toBe(200);
+    expect(compartida.json().sharedWithPatient).toBe(true);
+
+    const despues = await app.inject({
+      method: "GET",
+      url: "/v1/portal/photos",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    expect(despues.json().photos.some((p: { id: string }) => p.id === fotoId)).toBe(true);
+
+    const otro = await app.inject({
+      method: "GET",
+      url: "/v1/portal/photos",
+      headers: { authorization: `Bearer ${tokenOtro}` },
+    });
+    expect(otro.json().photos).toEqual([]);
+  });
+
+  it("POR-08: retirar un consentimiento de contacto desde el portal es efectivo", async () => {
+    const antes = await app.inject({
+      method: "GET",
+      url: "/v1/portal/consents",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    expect(antes.statusCode).toBe(200);
+
+    const retirado = await app.inject({
+      method: "POST",
+      url: "/v1/portal/consents",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+      payload: { kind: "whatsapp", granted: false },
+    });
+    expect(retirado.statusCode, JSON.stringify(retirado.json())).toBe(200);
+    expect(retirado.json().granted).toBe(false);
+
+    const despues = await app.inject({
+      method: "GET",
+      url: "/v1/portal/consents",
+      headers: { authorization: `Bearer ${tokenPropio}` },
+    });
+    const whatsapp = despues.json().consents.find((c: { kind: string }) => c.kind === "whatsapp");
+    expect(whatsapp.granted).toBe(false);
+    expect(whatsapp.source).toBe("portal");
+  });
+});

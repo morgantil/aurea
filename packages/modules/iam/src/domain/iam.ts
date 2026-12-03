@@ -155,6 +155,10 @@ export const PERMISSIONS: Record<
   // ---- ampliación 2026-11-29: permiso fino por acción (antes solo existía en iam) ----
   "crm.patient.write": { description: "Crear y editar pacientes", scope: "cartera" },
   "crm.tag.write": { description: "Crear etiquetas de pacientes", scope: "tenant" },
+  "crm.consent_document.write": {
+    description: "Publicar una versión de un consentimiento para firmar",
+    scope: "tenant",
+  },
 
   "scheduling.professional.write": {
     description: "Crear y editar profesionales",

@@ -3,6 +3,13 @@
  */
 
 export {
+  activeConsentDocument,
+  activeConsentDocuments,
+  listConsentDocuments,
+  publishConsentDocument,
+  signConsentDocument,
+} from "./src/application/consent-document.ts";
+export {
   assertCanBook,
   assignTag,
   type CreatePatientResult,
