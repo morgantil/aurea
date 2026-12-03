@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { agenda, cambiarEstadoTurno, hora, hoy, type Turno } from "../api.ts";
+import { ListaDeEspera } from "../componentes/ListaDeEspera.tsx";
 import { NuevoTurno } from "../componentes/NuevoTurno.tsx";
+import { RecursosDeAgenda } from "../componentes/RecursosDeAgenda.tsx";
+import { SerieDeTurnos } from "../componentes/SerieDeTurnos.tsx";
 import type { Sesion } from "../sesion.ts";
 
 /** Estados con su nombre en castellano: el valor técnico no se muestra al usuario. */
@@ -124,6 +127,13 @@ export function Agenda({ sesion, branchId }: { sesion: Sesion; branchId: string 
         onCreado={() => setRefresco((valor) => valor + 1)}
       />
 
+      <SerieDeTurnos
+        sesion={sesion}
+        branchId={branchId}
+        dia={dia}
+        onCreada={() => setRefresco((valor) => valor + 1)}
+      />
+
       {!cargando && turnos.length === 0 && !error ? (
         <p className="ayuda">No hay turnos para ese día.</p>
       ) : null}
@@ -178,6 +188,10 @@ export function Agenda({ sesion, branchId }: { sesion: Sesion; branchId: string 
           </table>
         </section>
       ) : null}
+
+      <ListaDeEspera sesion={sesion} branchId={branchId} />
+
+      <RecursosDeAgenda sesion={sesion} branchId={branchId} />
     </>
   );
 }

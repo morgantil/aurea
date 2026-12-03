@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { buscarPacientes, instanteDesde, type Paciente, pedir } from "../api.ts";
+import { type Recurso, recursos } from "../api-agenda.ts";
 import { profesionales } from "../api-comisiones.ts";
 import { type Servicio, servicios } from "../api-ventas.ts";
 import type { Sesion } from "../sesion.ts";
@@ -33,6 +34,8 @@ export function NuevoTurno({
   >([]);
   const [servicio, setServicio] = useState("");
   const [profesional, setProfesional] = useState("");
+  const [recursosDeLaSede, setRecursosDeLaSede] = useState<Recurso[]>([]);
+  const [recursosElegidos, setRecursosElegidos] = useState<string[]>([]);
   const [hora, setHora] = useState(() => {
     const ahora = new Date();
     const maniana = new Date(ahora.getTime() + 60 * 60 * 1000);
@@ -46,10 +49,11 @@ export function NuevoTurno({
   useEffect(() => {
     if (!abierto || !branchId) return;
     let cancelado = false;
-    Promise.all([servicios(sesion, branchId), profesionales(sesion)])
-      .then(([servs, profs]) => {
+    Promise.all([servicios(sesion, branchId), profesionales(sesion), recursos(sesion, branchId)])
+      .then(([servs, profs, recs]) => {
         if (cancelado) return;
         setCatalogo(servs.services);
+        setRecursosDeLaSede(recs.resources);
         const deLaSede = profs.professionals.filter((p) => p.branch_id === branchId);
         setProfesionalesDel(deLaSede.length > 0 ? deLaSede : profs.professionals);
         const primero = servs.services[0];
@@ -107,11 +111,13 @@ export function NuevoTurno({
           professionalId: profesional,
           startsAt: inicio,
           durationMinutes: Number(duracion),
+          ...(recursosElegidos.length > 0 ? { resourceIds: recursosElegidos } : {}),
         }),
       });
       setAviso(`Turno de ${paciente.full_name} agendado para las ${hora}.`);
       setPaciente(null);
       setConsulta("");
+      setRecursosElegidos([]);
       setAbierto(false);
       onCreado();
     } catch (fallo) {
@@ -218,6 +224,28 @@ export function NuevoTurno({
               ))}
             </select>
           </div>
+
+          {recursosDeLaSede.length > 0 ? (
+            <fieldset className="campo">
+              <legend>Recursos (opcional, para reservar sala/camilla/equipo junto al turno)</legend>
+              {recursosDeLaSede.map((recurso) => (
+                <label key={recurso.id} className="campo-inline">
+                  <input
+                    type="checkbox"
+                    checked={recursosElegidos.includes(recurso.id)}
+                    onChange={(evento) =>
+                      setRecursosElegidos((actual) =>
+                        evento.target.checked
+                          ? [...actual, recurso.id]
+                          : actual.filter((id) => id !== recurso.id),
+                      )
+                    }
+                  />{" "}
+                  {recurso.name}
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
 
           <div className="barra">
             <div className="campo campo-inline">

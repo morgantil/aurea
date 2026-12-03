@@ -1713,3 +1713,30 @@ decidir qué pantalla mostrar. Causa: `apps/web/vercel.json` tenía un `rewrite`
 pone para proyectos Vite — cualquier ruta que no fuera exactamente `/` quedaba sin servir.
 Corregido agregando un `rewrite` catch-all a `index.html` después del de `/api`. Verificado en
 producción: `/admin` carga, el token de superadmin autentica y la consola lista los negocios.
+
+**✅ 2026-12-03 · HU-049 (AGE-04 Must / AGE-12 y AGE-13 Should, interfaz) — agenda avanzada: recursos, series y lista de espera**
+`AGE-04`, `AGE-12` y `AGE-13` ya tenían API y base construidas (`HU-002`, `HU-041`, `HU-042`),
+pero ninguna tenía pantalla. Se agregaron las tres a `apps/web`: un selector de recursos opcional
+en el alta de turno (oculto si la sucursal no tiene ninguno cargado), una pantalla de serie de
+turnos con el resumen de creados/omitidos y botón para cancelar la serie completa, y una pantalla
+de lista de espera con alta, listado, baja y consulta manual de coincidencias para un hueco.
+Probado de punta a punta en el navegador (alta de recurso → turno con dos recursos → serie de 4
+turnos → cancelación de la serie → anotación en espera → coincidencia encontrada → baja).
+
+**Hueco de backend cerrado de paso, no pedido por ninguna historia previa**: `scheduling.resource`
+(la tabla de salas/camillas/equipos) existía desde el principio y ya se podía *referenciar* al
+agendar, pero no había ninguna ruta para darlos de alta ni listarlos — el mismo hueco que ya se
+había encontrado y cerrado para profesionales en `HU-025`. Se agregó `POST`/`GET
+/v1/scheduling/resources` con su propio permiso (`scheduling.resource.write`, no asignado a los
+roles por defecto, mismo criterio que el resto de la configuración de agenda).
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: se extrajo `BuscadorPaciente.tsx` (antes solo vivía
+adentro de `NuevoTurno.tsx`) porque esta historia lo necesitaba en dos pantallas más — recién con
+un tercer uso real se justifica sacarlo, no antes.
+
+3 pruebas de aceptación nuevas en el backend (alta/listado de recursos, incluida la de permiso);
+el resto de la historia (las tres pantallas) se verificó manualmente en el navegador.
+
+→ De `AGE`, solo queda sin resolver lo que depende de una decisión ajena a esta sesión: sala de
+espera/check-in/pantalla de llamado (arquitectura en tiempo real) y el aviso automático de
+`AGE-14` (mensajería sin definir).

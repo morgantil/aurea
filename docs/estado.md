@@ -14,9 +14,9 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **717 de 720** en verde (verificado contra base real el 2026-12-03; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
-| Tablas con aislamiento | **96** verificadas por `check-rls` (verificado 2026-12-02)   |
-| Permiso fino           | **88** endpoints de escritura (de 92) + **41** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-12-02) |
+| Pruebas                | **720 de 723** en verde (verificado contra base real el 2026-12-03; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
+| Tablas con aislamiento | **96** verificadas por `check-rls` (verificado 2026-12-03)   |
+| Permiso fino           | **89** endpoints de escritura (de 93) + **41** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-12-03) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
 | Commits                | 41                                                            |
 
@@ -51,7 +51,7 @@
 | ------------------------------- | ------------------------------------------------------------------------------- |
 | Clientes (fase 1)               | ✅ alta con duplicados, búsqueda con trigramas, etiquetas y consentimiento      |
 | Catálogo y precios (fase 1)     | ✅ servicios, precios con vigencia por sucursal y paquetes                      |
-| Agenda (fase 1)                 | ✅ turnos sin superposición (restricción de exclusión), agenda y disponibilidad que respeta horario de atención, bloqueos y feriados, con sobrecupo por permiso (`HU-027`), reserva atómica de varios recursos a la vez (`AGE-04`/`HU-002`), series y recurrencias (`AGE-12`/`HU-041`), lista de espera (`AGE-13`/`HU-042`, 2026-12-02) |
+| Agenda (fase 1)                 | ✅ turnos sin superposición (restricción de exclusión), agenda y disponibilidad que respeta horario de atención, bloqueos y feriados, con sobrecupo por permiso (`HU-027`), reserva atómica de varios recursos a la vez (`AGE-04`/`HU-002`), series y recurrencias (`AGE-12`/`HU-041`), lista de espera (`AGE-13`/`HU-042`, 2026-12-02) — las tres con pantalla propia y alta de recursos (`HU-049`, 2026-12-03) |
 | Ventas (fase 2)                 | ✅ presupuesto, descuento con motivo y conversión con prorrateo exacto          |
 | Finanzas (fase 2)               | ✅ libro inmutable de partida doble, cuenta corriente y caja con arqueo         |
 | Cobros (fase 2)                 | ✅ imputación FIFO, recibos numerados y antigüedad de deuda                     |

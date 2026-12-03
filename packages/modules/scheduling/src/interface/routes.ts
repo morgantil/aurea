@@ -3,6 +3,7 @@ import {
   createProfessional,
   updateProfessional,
 } from "../application/professionals.ts";
+import { createResource, listResources, type ResourceKind } from "../application/resources.ts";
 /**
  * Rutas de agenda.
  */
@@ -319,6 +320,38 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       await requirePermission("scheduling.appointment.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send(await cancelWaitlistEntry(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- recursos (AGE-04, HU-049)
+
+  /** Alta de un recurso (sala, camilla, equipo): sin esto no se puede agendar más de uno a la vez. */
+  app.post("/v1/scheduling/resources", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.resource.write")(request as AuthedRequest, reply);
+      const body = request.body as { branchId?: string; name?: string; kind?: ResourceKind };
+      if (!body?.branchId || !body?.name) {
+        throw new DomainError("VALIDATION_FAILED", "branchId y name son obligatorios");
+      }
+      reply.code(201).send(
+        await createResource(contexto(request), {
+          branchId: body.branchId,
+          name: body.name,
+          ...(body.kind ? { kind: body.kind } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/scheduling/resources", async (request, reply) => {
+    try {
+      const query = request.query as { branchId?: string };
+      if (!query.branchId) throw new DomainError("VALIDATION_FAILED", "indicá ?branchId=");
+      reply.send({ resources: await listResources(contexto(request), query.branchId) });
     } catch (error) {
       fallo(reply, error);
     }

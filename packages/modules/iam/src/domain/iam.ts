@@ -182,6 +182,10 @@ export const PERMISSIONS: Record<
     scope: "tenant",
     sensitive: true,
   },
+  "scheduling.resource.write": {
+    description: "Crear recursos de agenda (salas, camillas, equipos)",
+    scope: "tenant",
+  },
   "finance.charge.write": {
     description: "Cargar una venta a la cuenta corriente",
     scope: "tenant",

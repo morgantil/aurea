@@ -47,6 +47,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-046 | Evaluación de desempeño                  | HR     | Could       | lista    |
 | HU-047 | Retención: documentos y mensajes vencen  | RETENTION | Deuda técnica | lista |
 | HU-048 | Comparación antes/después y anotaciones  | DOC    | Should/Could | lista   |
+| HU-049 | Interfaz de agenda avanzada (recursos, series, espera) | AGE | Must/Should | lista |
 
 
 ## Épicas identificadas (sin desglosar todavía)

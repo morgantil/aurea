@@ -728,6 +728,72 @@ describe("horario propio del profesional, con excepciones por fecha (HU-032)", (
   });
 });
 
+describe("alta y listado de recursos (AGE-04, HU-049)", () => {
+  it("se da de alta un recurso y aparece en el listado de su sucursal", async () => {
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/resources",
+      headers,
+      payload: { branchId: BRANCH, name: "Camilla de prueba", kind: "equipment" },
+    });
+    expect(alta.statusCode, JSON.stringify(alta.json())).toBe(201);
+    const resourceId = alta.json().resourceId;
+
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/resources?branchId=${BRANCH}`,
+      headers,
+    });
+    expect(lista.statusCode).toBe(200);
+    expect(lista.json().resources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: resourceId, name: "Camilla de prueba", kind: "equipment" }),
+      ]),
+    );
+  });
+
+  it("sin nombre o sin sucursal se rechaza", async () => {
+    const sinNombre = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/resources",
+      headers,
+      payload: { branchId: BRANCH },
+    });
+    expect(sinNombre.statusCode).toBe(400);
+
+    const sinSucursal = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/resources",
+      headers,
+      payload: { name: "Sin sucursal" },
+    });
+    expect(sinSucursal.statusCode).toBe(400);
+  });
+
+  it("sin el permiso, no se puede dar de alta un recurso", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const admin = {
+      tenantId,
+      userId: headers["x-user-id"] as string,
+      token: (headers.authorization as string).replace("Bearer ", ""),
+      headers: {
+        "x-tenant-id": headers["x-tenant-id"] as string,
+        "x-user-id": headers["x-user-id"] as string,
+        authorization: headers.authorization as string,
+      },
+    };
+    const sinPermisos = (await crearUsuarioSinPermisos(app, tenantId, admin)).headers;
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/resources",
+      headers: sinPermisos,
+      payload: { branchId: BRANCH, name: "Otra camilla" },
+    });
+    expect(response.statusCode).toBe(403);
+  });
+});
+
 describe("reserva con varios recursos (AGE-04, HU-002)", () => {
   const dia = new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10);
   const horaMultirecurso = `${dia}T09:00:00.000Z`;
