@@ -1645,3 +1645,34 @@ permisos (`staff.target.*`, de `HU-045`) no estaban en la lista `GETS_SENSIBLES`
 
 → Con esta historia, las ocho historias de `RRH` quedan completas. El módulo `hr` pasa de
 scaffold vacío a dos flujos reales (fichaje y evaluación) en un mismo arco de trabajo.
+
+**✅ 2026-12-03 · HU-047 (deuda técnica, sin requisito numerado) — retención: documentos y mensajes también vencen**
+`expiryReport`/`sweepRetention` (`HU-038`) solo trataba `patients`, aunque `retention.policy` ya
+venía con plazos de fábrica sembrados en `0020-retention.sql` para `records`/`documents`/`sales`/
+`messages` (con su fundamento legal citado ahí mismo, nunca inventado acá). Ahora también trata
+`documents` (cargados directo a un paciente, `owner_type = 'patient'`): se purgan con el mismo
+borrado lógico que ya existía (`deleteDocument` de `HU-029` — marca, borra el binario, conserva la
+fila), y `messages` (con `patient_id` directo): se eliminan de verdad, fila y bitácora, porque a
+diferencia de un documento no tienen obligación de guarda detrás.
+
+**Bug encontrado y corregido, no de esta historia pero recién visible con ella**: la política de
+fábrica (negocio cero) y una política propia del negocio para la misma entidad convivían como dos
+filas distintas en `retention.policy` (conflicto por `(tenant_id, entity)`, no por `entity` sola).
+`expiryReport` las recorría a las dos, generando una fila por candidato *por cada política*, y
+`sweepRetention` tomaba la primera que encontraba — podía ser la de fábrica (sin vencer todavía)
+tapando la del negocio (sí vencida). Nunca se notó porque `patients` nunca tuvo fila de fábrica.
+Quedó corregido: la consulta ahora toma, por entidad, la política propia del negocio si existe, y
+si no la de fábrica (`DISTINCT ON (entity) ... ORDER BY entity, tenant_id <> '0000...' DESC`).
+
+**Supuesto tomado (regla 2 de AGENTS.md), con su razón**: `sales` (archivar), `records`
+(anonimizar) y `audit` quedan sin tratar — no por tiempo, sino porque cada una necesita una
+decisión que no es técnica (ver el detalle completo en `HU-047`): archivar una venta sin saber qué
+reportes deben seguir contándola, anonimizar texto libre clínico sin garantía de no dejar datos
+sueltos, y la bitácora de auditoría ni siquiera es por paciente (el modelo entero de este barrido
+lo es). Ninguna de las tres se inventó una respuesta.
+
+3 pruebas de aceptación nuevas.
+
+→ De las cinco entidades que `RetentionEntity` siempre prometió, quedan tres sin tratar, cada una
+con su razón documentada — no es deuda oculta, es deuda explícita con el motivo de por qué sigue
+ahí.

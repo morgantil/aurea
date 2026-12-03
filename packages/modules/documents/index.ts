@@ -7,6 +7,7 @@ export {
   deleteDocument,
   getDocument,
   listDocuments,
+  patientOwnedDocuments,
   readDocumentByKey,
   uploadDocument,
 } from "./src/application/document.ts";

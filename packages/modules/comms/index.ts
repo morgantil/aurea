@@ -10,6 +10,8 @@ export {
   listTemplates,
   messageHistory,
   messageTrail,
+  patientMessages,
+  purgeMessage,
   scheduleAppointmentReminder,
 } from "./src/application/message.ts";
 export {

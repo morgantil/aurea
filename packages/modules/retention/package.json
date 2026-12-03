@@ -11,6 +11,8 @@
   "dependencies": {
     "@aurea/db": "workspace:*",
     "@aurea/kernel": "workspace:*",
+    "@aurea/module-comms": "workspace:*",
+    "@aurea/module-documents": "workspace:*",
     "@aurea/module-iam": "workspace:*"
   }
 }

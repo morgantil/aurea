@@ -232,3 +232,174 @@ describe("ejecución programada (RET, HU-038)", () => {
     expect(resultado.anonymized).not.toContain(vencidoId);
   });
 });
+
+describe("documentos y mensajes también vencen (HU-047)", () => {
+  const tenantRet = `4e7e0000-3333-4333-8333-${Date.now().toString().slice(-12)}`;
+  let headersRet: Record<string, string>;
+  let pacienteBloqueado = "";
+  let pacienteVencido = "";
+  let pacienteReciente = "";
+  let documentoVencidoId = "";
+  let documentoRecienteId = "";
+  let documentoBloqueadoId = "";
+  let mensajeVencidoId = "";
+  let mensajeRecienteId = "";
+
+  const haceDosMeses = () => {
+    const fecha = new Date();
+    fecha.setMonth(fecha.getMonth() - 2);
+    return fecha.toISOString();
+  };
+
+  const CONTENIDO = Buffer.from("contenido de prueba").toString("base64");
+
+  beforeAll(async () => {
+    headersRet = (await crearSesionDePrueba(app, tenantRet)).headers;
+
+    for (const [entity, action, legalBasis] of [
+      ["documents", "purge", "prueba HU-047"],
+      ["messages", "purge", "prueba HU-047"],
+    ] as const) {
+      const politica = await app.inject({
+        method: "PUT",
+        url: "/v1/retention/policies",
+        headers: headersRet,
+        payload: { entity, retentionMonths: 1, action, legalBasis },
+      });
+      expect(politica.statusCode, JSON.stringify(politica.json())).toBe(200);
+    }
+
+    const altaPaciente = async (fullName: string) => {
+      const paciente = await app.inject({
+        method: "POST",
+        url: "/v1/crm/patients",
+        headers: headersRet,
+        payload: { fullName, document: `D${Date.now()}${Math.random().toString(36).slice(2, 6)}` },
+      });
+      return paciente.json().patientId as string;
+    };
+    pacienteBloqueado = await altaPaciente("Bloqueado Prueba");
+    pacienteVencido = await altaPaciente("Vencido Documentos Prueba");
+    pacienteReciente = await altaPaciente("Reciente Documentos Prueba");
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/retention/patients/${pacienteBloqueado}/holds`,
+      headers: headersRet,
+      payload: { reason: "reclamo judicial en curso, no tocar nada" },
+    });
+
+    const subirDocumento = async (patientId: string) => {
+      const subida = await app.inject({
+        method: "POST",
+        url: "/v1/documents",
+        headers: headersRet,
+        payload: {
+          ownerType: "patient",
+          ownerId: patientId,
+          filename: "estudio.pdf",
+          contentType: "application/pdf",
+          content: CONTENIDO,
+        },
+      });
+      return subida.json().documentId as string;
+    };
+    documentoVencidoId = await subirDocumento(pacienteVencido);
+    documentoRecienteId = await subirDocumento(pacienteReciente);
+    documentoBloqueadoId = await subirDocumento(pacienteBloqueado);
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantRet as never }, async (tx) => {
+      await tx.query("UPDATE documents.document SET created_at = $2 WHERE id = $1", [
+        documentoVencidoId,
+        haceDosMeses(),
+      ]);
+      await tx.query("UPDATE documents.document SET created_at = $2 WHERE id = $1", [
+        documentoBloqueadoId,
+        haceDosMeses(),
+      ]);
+
+      mensajeVencidoId = crypto.randomUUID();
+      await tx.query(
+        `INSERT INTO comms.message (tenant_id, id, channel, kind, patient_id, to_address, body, status, created_at)
+         VALUES ($1,$2,'email','transactional',$3,'paciente@ejemplo.test','recordatorio viejo','sent',$4)`,
+        [tenantRet, mensajeVencidoId, pacienteVencido, haceDosMeses()],
+      );
+      mensajeRecienteId = crypto.randomUUID();
+      await tx.query(
+        `INSERT INTO comms.message (tenant_id, id, channel, kind, patient_id, to_address, body, status)
+         VALUES ($1,$2,'email','transactional',$3,'paciente@ejemplo.test','recordatorio nuevo','sent')`,
+        [tenantRet, mensajeRecienteId, pacienteReciente],
+      );
+    });
+  });
+
+  it("el informe de vencimientos encuentra documentos y mensajes vencidos, respetando el bloqueo", async () => {
+    const { expiryReport } = await import("@aurea/module-retention");
+    const reporte = await expiryReport({ tenantId: tenantRet as never });
+
+    const items = reporte.items as {
+      entity: string;
+      itemId?: string;
+      eligible: boolean;
+      reason?: string;
+    }[];
+
+    const documentoVencido = items.find(
+      (item) => item.entity === "documents" && item.itemId === documentoVencidoId,
+    );
+    expect(documentoVencido?.eligible).toBe(true);
+
+    const documentoReciente = items.find(
+      (item) => item.entity === "documents" && item.itemId === documentoRecienteId,
+    );
+    expect(documentoReciente?.eligible).toBe(false);
+
+    const documentoBloqueado = items.find(
+      (item) => item.entity === "documents" && item.itemId === documentoBloqueadoId,
+    );
+    expect(documentoBloqueado?.eligible).toBe(false);
+    expect(documentoBloqueado?.reason).toContain("bloqueo legal");
+
+    const mensajeVencido = items.find(
+      (item) => item.entity === "messages" && item.itemId === mensajeVencidoId,
+    );
+    expect(mensajeVencido?.eligible).toBe(true);
+
+    const mensajeReciente = items.find(
+      (item) => item.entity === "messages" && item.itemId === mensajeRecienteId,
+    );
+    expect(mensajeReciente?.eligible).toBe(false);
+  });
+
+  it("la ejecución programada purga el documento y el mensaje vencidos, sin tocar lo reciente ni lo bloqueado", async () => {
+    const { sweepRetention } = await import("@aurea/module-retention");
+    const resultado = await sweepRetention({ tenantId: tenantRet as never });
+
+    expect(resultado.purgedDocuments).toContain(documentoVencidoId);
+    expect(resultado.purgedDocuments).not.toContain(documentoRecienteId);
+    expect(resultado.purgedDocuments).not.toContain(documentoBloqueadoId);
+    expect(resultado.purgedMessages).toContain(mensajeVencidoId);
+    expect(resultado.purgedMessages).not.toContain(mensajeRecienteId);
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantRet as never }, async (tx) => {
+      const documento = await tx.query("SELECT status FROM documents.document WHERE id = $1", [
+        documentoVencidoId,
+      ]);
+      expect(documento.rows[0].status).toBe("deleted");
+
+      const mensaje = await tx.query("SELECT id FROM comms.message WHERE id = $1", [
+        mensajeVencidoId,
+      ]);
+      expect(mensaje.rows).toHaveLength(0);
+    });
+  });
+
+  it("correrla de nuevo no reprocesa lo ya purgado", async () => {
+    const { sweepRetention } = await import("@aurea/module-retention");
+    const resultado = await sweepRetention({ tenantId: tenantRet as never });
+    expect(resultado.purgedDocuments).not.toContain(documentoVencidoId);
+    expect(resultado.purgedMessages).not.toContain(mensajeVencidoId);
+  });
+});

@@ -45,6 +45,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-044 | Fichaje del personal                     | HR     | Should      | lista    |
 | HU-045 | Objetivos comerciales                    | STAFF  | Should      | lista    |
 | HU-046 | Evaluación de desempeño                  | HR     | Could       | lista    |
+| HU-047 | Retención: documentos y mensajes vencen  | RETENTION | Deuda técnica | lista |
 
 
 ## Épicas identificadas (sin desglosar todavía)

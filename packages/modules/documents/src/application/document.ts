@@ -433,3 +433,25 @@ export async function deleteDocument(
     return { documentId, status: "deleted" as const };
   });
 }
+
+/**
+ * Documentos cargados directo a un paciente, aún guardados, para el barrido de retención: el
+ * módulo de `retention` decide elegibilidad (plazo, bloqueo legal, turno próximo) y, si corresponde
+ * purgar, llama a `deleteDocument` — el borrado lógico de siempre, no uno nuevo para este caso.
+ */
+export async function patientOwnedDocuments(
+  context: DocumentsContext,
+): Promise<{ id: string; patientId: string; lastActivity: string }[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, owner_id AS patient_id, created_at::date::text AS last_activity
+         FROM documents.document
+        WHERE owner_type = 'patient' AND status = 'stored'`,
+    );
+    return rows.map((row: { id: string; patient_id: string; last_activity: string }) => ({
+      id: row.id,
+      patientId: row.patient_id,
+      lastActivity: row.last_activity,
+    }));
+  });
+}

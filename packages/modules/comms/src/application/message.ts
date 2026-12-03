@@ -352,3 +352,38 @@ export async function messageTrail(context: CommsContext, messageId: string) {
     return rows;
   });
 }
+
+/** Mensajes con destinatario paciente, para el barrido de retención: candidatos a purgar. */
+export async function patientMessages(
+  context: CommsContext,
+): Promise<{ id: string; patientId: string; lastActivity: string }[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, patient_id, created_at::date::text AS last_activity
+         FROM comms.message WHERE patient_id IS NOT NULL`,
+    );
+    return rows.map((row: { id: string; patient_id: string; last_activity: string }) => ({
+      id: row.id,
+      patientId: row.patient_id,
+      lastActivity: row.last_activity,
+    }));
+  });
+}
+
+/**
+ * Purga un mensaje (RET, minimización de datos): a diferencia de un documento, un mensaje no
+ * tiene historial legal que conservar, así que acá sí se borra la fila, junto con su bitácora.
+ */
+export async function purgeMessage(
+  context: CommsContext,
+  messageId: string,
+): Promise<{ messageId: string; purged: true }> {
+  return withTenantTx(context, async (tx) => {
+    await tx.query("DELETE FROM comms.message_event WHERE message_id = $1", [messageId]);
+    const { rowCount } = await tx.query("DELETE FROM comms.message WHERE id = $1", [messageId]);
+    if (rowCount === 0) {
+      throw new DomainError("NOT_FOUND", "el mensaje no existe", { messageId });
+    }
+    return { messageId, purged: true as const };
+  });
+}

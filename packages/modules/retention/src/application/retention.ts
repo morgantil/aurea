@@ -4,12 +4,15 @@
 
 import { publishEvent, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { patientMessages, purgeMessage } from "@aurea/module-comms";
+import { deleteDocument, patientOwnedDocuments } from "@aurea/module-documents";
 import {
   anonymizePatient,
   assertHoldReason,
   assertPolicy,
   assertReleasable,
   eligibility,
+  type HoldRow,
   type Policy,
   type RetentionAction,
   type RetentionEntity,
@@ -123,6 +126,41 @@ export async function activeHolds(context: RetentionContext, patientId: string) 
   });
 }
 
+/** Bloqueos vigentes y turnos futuros de un grupo de pacientes, en un solo viaje a la base. */
+async function holdsAndFutureFor(
+  context: RetentionContext,
+  patientIds: string[],
+): Promise<{ holdsByPatient: Map<string, HoldRow[]>; conTurnoFuturo: Set<string> }> {
+  return withTenantTx(context, async (tx) => {
+    const holds = await tx.query(
+      "SELECT patient_id, reason, placed_at, released_at FROM retention.legal_hold WHERE patient_id = ANY($1)",
+      [patientIds],
+    );
+    const futuros = await tx.query(
+      `SELECT DISTINCT patient_id FROM scheduling.appointment
+        WHERE patient_id = ANY($1) AND starts_at > now() AND status IN ('scheduled','confirmed')`,
+      [patientIds],
+    );
+
+    const holdsByPatient = new Map<string, HoldRow[]>();
+    for (const hold of holds.rows as {
+      patient_id: string;
+      reason: string;
+      placed_at: string;
+      released_at: string | null;
+    }[]) {
+      const lista = holdsByPatient.get(hold.patient_id) ?? [];
+      lista.push({ reason: hold.reason, placedAt: hold.placed_at, releasedAt: hold.released_at });
+      holdsByPatient.set(hold.patient_id, lista);
+    }
+
+    return {
+      holdsByPatient,
+      conTurnoFuturo: new Set(futuros.rows.map((row: { patient_id: string }) => row.patient_id)),
+    };
+  });
+}
+
 /**
  * Informe de vencimientos: qué se podría tratar hoy, sin tocar nada.
  * Es la vista que se revisa antes de ejecutar cualquier purga.
@@ -130,25 +168,35 @@ export async function activeHolds(context: RetentionContext, patientId: string) 
 export async function expiryReport(context: RetentionContext, today?: string) {
   const hoy = today ?? new Date().toISOString().slice(0, 10);
 
-  return withTenantTx(context, async (tx) => {
-    const politicas = await tx.query(
-      "SELECT entity, retention_months, action FROM retention.policy WHERE active",
-    );
+  const filas: {
+    entity: string;
+    patientId: string | null;
+    itemId?: string;
+    lastActivity: string;
+    action: string;
+    eligible: boolean;
+    reason?: string;
+  }[] = [];
 
-    const filas: {
-      entity: string;
-      patientId: string | null;
-      lastActivity: string;
-      action: string;
-      eligible: boolean;
-      reason?: string;
-    }[] = [];
+  // si el negocio fijó su propia política para una entidad, esa gana sobre el plazo de fábrica
+  // (fila global, tenant_id cero) — nunca se evalúan las dos para la misma entidad
+  const { rows: politicas } = await withTenantTx(context, (tx) =>
+    tx.query(
+      `SELECT DISTINCT ON (entity) entity, retention_months, action
+         FROM retention.policy
+        WHERE active
+        ORDER BY entity, (tenant_id <> '00000000-0000-0000-0000-000000000000') DESC`,
+    ),
+  );
 
-    for (const politica of politicas.rows) {
-      const entidad = politica.entity as RetentionEntity;
+  for (const politica of politicas) {
+    const entidad = politica.entity as RetentionEntity;
+    const accion = politica.action as RetentionAction;
+    const plazo = Number(politica.retention_months);
 
-      if (entidad === "patients") {
-        const { rows } = await tx.query(
+    if (entidad === "patients") {
+      const { rows } = await withTenantTx(context, (tx) =>
+        tx.query(
           `SELECT p.id, GREATEST(
                     COALESCE((SELECT max(starts_at) FROM scheduling.appointment WHERE patient_id = p.id), p.created_at),
                     p.created_at
@@ -162,49 +210,67 @@ export async function expiryReport(context: RetentionContext, today?: string) {
                  WHERE al.patient_id = p.id AND al.entity = 'patients' AND al.action = $1
               )`,
           [politica.action],
-        );
-        for (const fila of rows) {
-          const holds = await tx.query(
-            "SELECT reason, placed_at, released_at FROM retention.legal_hold WHERE patient_id = $1",
-            [fila.id],
-          );
-          const futuro = await tx.query(
-            `SELECT 1 FROM scheduling.appointment
-              WHERE patient_id = $1 AND starts_at > now() AND status IN ('scheduled','confirmed') LIMIT 1`,
-            [fila.id],
-          );
-          const decision = eligibility({
-            policy: {
-              entity: entidad,
-              retentionMonths: Number(politica.retention_months),
-              action: politica.action as RetentionAction,
-              legalBasis: "",
-            },
-            lastActivity: fila.last_activity,
-            today: hoy,
-            holds: holds.rows.map(
-              (hold: { reason: string; placed_at: string; released_at: string | null }) => ({
-                reason: hold.reason,
-                placedAt: hold.placed_at,
-                releasedAt: hold.released_at,
-              }),
-            ),
-            hasOpenAppointment: Boolean(futuro.rows[0]),
-          });
-          filas.push({
-            entity: entidad,
-            patientId: fila.id,
-            lastActivity: fila.last_activity,
-            action: politica.action,
-            eligible: decision.allowed,
-            ...(decision.reason ? { reason: decision.reason } : {}),
-          });
-        }
+        ),
+      );
+      if (rows.length === 0) continue;
+
+      const { holdsByPatient, conTurnoFuturo } = await holdsAndFutureFor(
+        context,
+        rows.map((fila: { id: string }) => fila.id),
+      );
+      for (const fila of rows as { id: string; last_activity: string }[]) {
+        const decision = eligibility({
+          policy: { entity: entidad, retentionMonths: plazo, action: accion, legalBasis: "" },
+          lastActivity: fila.last_activity,
+          today: hoy,
+          holds: holdsByPatient.get(fila.id) ?? [],
+          hasOpenAppointment: conTurnoFuturo.has(fila.id),
+        });
+        filas.push({
+          entity: entidad,
+          patientId: fila.id,
+          itemId: fila.id,
+          lastActivity: fila.last_activity,
+          action: politica.action,
+          eligible: decision.allowed,
+          ...(decision.reason ? { reason: decision.reason } : {}),
+        });
+      }
+    } else if (entidad === "documents" || entidad === "messages") {
+      // solo lo cargado/enviado directo a un paciente — ver Supuestos de HU-047
+      const candidatos =
+        entidad === "documents"
+          ? await patientOwnedDocuments(context)
+          : await patientMessages(context);
+      if (candidatos.length === 0) continue;
+
+      const { holdsByPatient, conTurnoFuturo } = await holdsAndFutureFor(
+        context,
+        candidatos.map((candidato) => candidato.patientId),
+      );
+      for (const candidato of candidatos) {
+        const decision = eligibility({
+          policy: { entity: entidad, retentionMonths: plazo, action: accion, legalBasis: "" },
+          lastActivity: candidato.lastActivity,
+          today: hoy,
+          holds: holdsByPatient.get(candidato.patientId) ?? [],
+          hasOpenAppointment: conTurnoFuturo.has(candidato.patientId),
+        });
+        filas.push({
+          entity: entidad,
+          patientId: candidato.patientId,
+          itemId: candidato.id,
+          lastActivity: candidato.lastActivity,
+          action: politica.action,
+          eligible: decision.allowed,
+          ...(decision.reason ? { reason: decision.reason } : {}),
+        });
       }
     }
+    // sales, records y audit: fuera de alcance de HU-047, ver Supuestos
+  }
 
-    return { asOf: hoy, items: filas, eligible: filas.filter((fila) => fila.eligible).length };
-  });
+  return { asOf: hoy, items: filas, eligible: filas.filter((fila) => fila.eligible).length };
 }
 
 /**
@@ -379,34 +445,55 @@ export async function retentionLog(context: RetentionContext, limit = 100) {
 
 /**
  * Ejecución programada (pensada para el worker, no para una request): recorre las políticas
- * activas, encuentra lo elegible con `expiryReport` y lo trata con `anonymizePatientData`. No
- * reemplaza al botón manual — lo complementa, para el negocio que nunca entra a tocarlo.
+ * activas, encuentra lo elegible con `expiryReport` y lo trata — `patients` se anonimiza,
+ * `documents` y `messages` se purgan (ver Supuestos de `HU-038` y `HU-047`). No reemplaza al botón
+ * manual — lo complementa, para el negocio que nunca entra a tocarlo.
  */
-export async function sweepRetention(
-  context: RetentionContext,
-): Promise<{
+export async function sweepRetention(context: RetentionContext): Promise<{
   eligible: number;
   anonymized: string[];
-  failed: { patientId: string; reason: string }[];
+  purgedDocuments: string[];
+  purgedMessages: string[];
+  failed: { entity: string; itemId: string; reason: string }[];
 }> {
   const reporte = await expiryReport(context);
-  const candidatos = reporte.items.filter(
-    (item): item is typeof item & { patientId: string } => item.eligible && Boolean(item.patientId),
-  );
+  const elegibles = reporte.items.filter((item) => item.eligible);
 
   const anonymized: string[] = [];
-  const failed: { patientId: string; reason: string }[] = [];
-  for (const candidato of candidatos) {
+  const purgedDocuments: string[] = [];
+  const purgedMessages: string[] = [];
+  const failed: { entity: string; itemId: string; reason: string }[] = [];
+
+  for (const item of elegibles) {
+    const itemId = item.itemId ?? item.patientId ?? "";
     try {
-      await anonymizePatientData(context, candidato.patientId);
-      anonymized.push(candidato.patientId);
+      if (item.entity === "patients" && item.action === "anonymize" && item.patientId) {
+        await anonymizePatientData(context, item.patientId);
+        anonymized.push(item.patientId);
+      } else if (item.entity === "documents" && item.action === "purge" && item.itemId) {
+        await deleteDocument(
+          context,
+          item.itemId,
+          `retención programada: plazo vencido (última actividad ${item.lastActivity})`,
+        );
+        purgedDocuments.push(item.itemId);
+      } else if (item.entity === "messages" && item.action === "purge" && item.itemId) {
+        await purgeMessage(context, item.itemId);
+        purgedMessages.push(item.itemId);
+      } else {
+        throw new DomainError(
+          "PRECONDITION_FAILED",
+          `la acción "${item.action}" para "${item.entity}" todavía no está implementada`,
+        );
+      }
     } catch (error) {
       failed.push({
-        patientId: candidato.patientId,
+        entity: item.entity,
+        itemId,
         reason: error instanceof DomainError ? error.message : String(error),
       });
     }
   }
 
-  return { eligible: candidatos.length, anonymized, failed };
+  return { eligible: elegibles.length, anonymized, purgedDocuments, purgedMessages, failed };
 }
