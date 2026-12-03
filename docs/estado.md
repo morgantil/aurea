@@ -14,7 +14,7 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **720 de 723** en verde (verificado contra base real el 2026-12-03; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
+| Pruebas                | **724 de 727** en verde (verificado contra base real el 2026-12-03; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
 | Tablas con aislamiento | **96** verificadas por `check-rls` (verificado 2026-12-03)   |
 | Permiso fino           | **89** endpoints de escritura (de 93) + **41** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-12-03) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
@@ -66,6 +66,7 @@
 | Personal — objetivos (fase 4)   | ✅ objetivo comercial por período y profesional, con avance calculado siempre desde las comisiones devengadas no revertidas, nunca cargado a mano (`RRH-06`/`HU-045`, 2026-12-02) |
 | Personal — evaluación (fase 4)  | ✅ evaluación de desempeño por período, con criterios libres (nombre + puntaje 1-5) y evaluador siempre el usuario autenticado — cierra las ocho historias de `RRH` (`RRH-07`/`HU-046`, 2026-12-02) |
 | Retención (fase 4)              | 🟡 plazos, bloqueo legal, anonimización, exportación y ejecución programada para pacientes (`HU-038`, 2026-12-02), extendida a documentos y mensajes cargados/enviados directo a un paciente (`HU-047`, 2026-12-03) — falta `sales`/`records`/`audit`, cada una bloqueada por una decisión de negocio, no por falta de tiempo (ver supuestos de `HU-047`) |
+| Copiloto (fase 4)               | 🟡 diez consultas determinísticas contra datos reales, con verificación de que el modelo no invente cifras (`HU-050`, 2026-12-03, suma agenda de mañana/inasistencias/stock bajo/comisiones pendientes a las seis de origen) — sigue siendo un MVP de palabras clave, no el catálogo de métricas con permisos y trazabilidad formal que describe el análisis funcional |
 
 ## En curso
 

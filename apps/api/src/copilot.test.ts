@@ -128,3 +128,138 @@ describe("copiloto", () => {
     expect(response.statusCode).toBe(400);
   });
 });
+
+describe("copiloto: más intenciones (HU-050)", () => {
+  const BRANCH = "c0901700-0000-4000-8000-00000000000a";
+  const PROFESSIONAL = "c0901700-3333-4333-8333-c0901700c090";
+  let patientId = "";
+  let serviceId = "";
+
+  beforeAll(async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Copiloto') ON CONFLICT DO NOTHING`,
+        [tenantId, PROFESSIONAL, BRANCH],
+      ),
+    );
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Copiloto Tres", document: `C${Date.now().toString().slice(-8)}` },
+    });
+    patientId = paciente.json().patientId;
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: "copiloto-test",
+        name: "Tratamiento Copiloto",
+        durationMinutes: 30,
+        price: "500.00",
+      },
+    });
+    serviceId = servicio.json().serviceId;
+  });
+
+  it("responde la agenda de mañana, no la de hoy", async () => {
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        startsAt: new Date(Date.now() + 25 * 3_600_000).toISOString(),
+        durationMinutes: 30,
+      },
+    });
+    expect(turno.statusCode, JSON.stringify(turno.json())).toBe(201);
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/copilot/ask",
+      headers,
+      payload: { question: "¿Cómo está la agenda de mañana?" },
+    });
+    expect(response.json().intent).toBe("turnos_manana");
+    expect(Number(response.json().facts.turnos)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("cuenta las inasistencias del mes", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    const turnoId = crypto.randomUUID();
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query(
+        `INSERT INTO scheduling.appointment
+           (tenant_id, id, branch_id, patient_id, service_id, professional_id, starts_at, ends_at, status)
+         VALUES ($1,$2,$3,$4,$5,$6, date_trunc('month', now()) + interval '1 day',
+                 date_trunc('month', now()) + interval '1 day 30 minutes', 'no_show')`,
+        [tenantId, turnoId, BRANCH, patientId, serviceId, PROFESSIONAL],
+      ),
+    );
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/copilot/ask",
+      headers,
+      payload: { question: "¿Cuántas inasistencias hubo este mes?" },
+    });
+    expect(response.json().intent).toBe("inasistencias_mes");
+    expect(Number(response.json().facts.inasistencias)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("cuenta los productos con stock bajo", async () => {
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: { code: "copiloto-insumo", name: "Insumo Copiloto", minStock: 10 },
+    });
+    expect(producto.statusCode, JSON.stringify(producto.json())).toBe(201);
+    const productId = producto.json().productId;
+
+    const ajuste = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/adjust",
+      headers,
+      payload: { branchId: BRANCH, productId, counted: 2, reason: "stock inicial bajo" },
+    });
+    expect(ajuste.statusCode, JSON.stringify(ajuste.json())).toBe(200);
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/copilot/ask",
+      headers,
+      payload: { question: "¿Qué productos tienen poco stock?" },
+    });
+    expect(response.json().intent).toBe("stock_bajo");
+    expect(Number(response.json().facts.productos)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("suma las comisiones pendientes de liquidar", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query(
+        `INSERT INTO staff.commission_entry
+           (tenant_id, id, professional_id, appointment_id, base_minor, amount_minor, earned_on)
+         VALUES ($1, gen_random_uuid(), $2, gen_random_uuid(), 50000, 15000, current_date)`,
+        [tenantId, PROFESSIONAL],
+      ),
+    );
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/copilot/ask",
+      headers,
+      payload: { question: "¿Cuánto hay de comisiones pendientes de liquidar?" },
+    });
+    expect(response.json().intent).toBe("comisiones_pendientes");
+    expect(Number(response.json().facts.entradas)).toBeGreaterThanOrEqual(1);
+  });
+});

@@ -13,6 +13,10 @@ export const INTENTS = [
   "ingresos_periodo",
   "servicios_top",
   "pacientes_inactivos",
+  "turnos_manana",
+  "inasistencias_mes",
+  "stock_bajo",
+  "comisiones_pendientes",
 ] as const;
 
 export type Intent = (typeof INTENTS)[number];
@@ -39,6 +43,12 @@ export function classify(question: string): IntentMatch | null {
   if (/(inactiv|no vinieron|hace cuanto)/.test(texto)) {
     return { intent: "pacientes_inactivos", params: {}, confidence: "alta" };
   }
+  if (/(inasistenc|no show|falto|faltaron|no asisti)/.test(texto)) {
+    return { intent: "inasistencias_mes", params: {}, confidence: "alta" };
+  }
+  if (/(agenda|turnos?).*(manana)|manana.*(agenda|turnos?)/.test(texto)) {
+    return { intent: "turnos_manana", params: {}, confidence: "alta" };
+  }
   if (/(agenda|turnos).*(hoy)|hoy.*(agenda|turnos)/.test(texto)) {
     return { intent: "agenda_hoy", params: {}, confidence: "alta" };
   }
@@ -48,11 +58,17 @@ export function classify(question: string): IntentMatch | null {
   if (/turnos?/.test(texto) && /(paciente|cliente)/.test(texto)) {
     return { intent: "turnos_paciente", params: {}, confidence: "media" };
   }
+  if (/comision/.test(texto) && /(pendient|liquidar|deb)/.test(texto)) {
+    return { intent: "comisiones_pendientes", params: {}, confidence: "media" };
+  }
   if (/(ingres|factur|cobr)/.test(texto)) {
     return { intent: "ingresos_periodo", params: {}, confidence: "media" };
   }
   if (/(servicio|tratamiento).*(vend|mas|top)|top.*servicio/.test(texto)) {
     return { intent: "servicios_top", params: {}, confidence: "media" };
+  }
+  if (/(stock|insumo)/.test(texto) && /(bajo|falta|agotad|poco)/.test(texto)) {
+    return { intent: "stock_bajo", params: {}, confidence: "media" };
   }
   return null;
 }
@@ -64,13 +80,15 @@ export function classify(question: string): IntentMatch | null {
 export function refusal(): { answer: string; suggestions: string[] } {
   return {
     answer:
-      "No puedo responder eso con los datos del sistema. Puedo consultar agenda del día, turnos de un paciente, saldo, ingresos del período, servicios más vendidos y pacientes inactivos.",
+      "No puedo responder eso con los datos del sistema. Puedo consultar agenda de hoy o mañana, turnos de un paciente, saldo, ingresos del período, servicios más vendidos, pacientes inactivos, inasistencias del mes, stock bajo y comisiones pendientes de liquidar.",
     suggestions: [
       "¿Cómo está la agenda de hoy?",
       "¿Cuántos turnos tiene Ana Gómez?",
       "¿Cuánto debe Ana Gómez?",
       "¿Cuánto facturamos este mes?",
       "¿Cuáles son los servicios más vendidos?",
+      "¿Cuántas inasistencias hubo este mes?",
+      "¿Qué productos tienen poco stock?",
     ],
   };
 }
@@ -146,6 +164,14 @@ export function renderFacts(intent: Intent, facts: Record<string, string | numbe
       return `El servicio más vendido es ${facts.primero ?? "sin datos"}.`;
     case "pacientes_inactivos":
       return `Hay ${facts.inactivos ?? 0} pacientes sin turnos en los últimos 90 días.`;
+    case "turnos_manana":
+      return `Mañana hay ${facts.turnos ?? 0} turnos agendados y ${facts.confirmados ?? 0} confirmados.`;
+    case "inasistencias_mes":
+      return `Hubo ${facts.inasistencias ?? 0} inasistencias este mes.`;
+    case "stock_bajo":
+      return `Hay ${facts.productos ?? 0} producto(s) por debajo de su stock mínimo.`;
+    case "comisiones_pendientes":
+      return `Hay ${facts.entradas ?? 0} comisión(es) devengada(s) pendientes de liquidar, por ${facts.total ?? 0} pesos.`;
     default:
       return "No hay datos para esa consulta.";
   }

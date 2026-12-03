@@ -1740,3 +1740,27 @@ el resto de la historia (las tres pantallas) se verificó manualmente en el nave
 → De `AGE`, solo queda sin resolver lo que depende de una decisión ajena a esta sesión: sala de
 espera/check-in/pantalla de llamado (arquitectura en tiempo real) y el aviso automático de
 `AGE-14` (mensajería sin definir).
+
+**✅ 2026-12-03 · HU-050 (Should, sin requisito numerado propio) — copiloto: cuatro intenciones más**
+Se sumaron cuatro consultas al clasificador por palabras clave del copiloto (`agenda de mañana`,
+`inasistencias del mes`, `stock bajo`, `comisiones pendientes de liquidar`), mismo mecanismo que
+ya existía: sin modelo real, sin camino para que se invente una cifra (`assertGrounded` sigue
+cubriendo también estos cuatro). Cada una reutiliza un dato que ya respondía otro reporte o caso
+de uso propio (inasistencias de `AGE-16`, stock mínimo de inventario, comisiones devengadas de
+`staff.commission_entry`) — no se calculó nada nuevo.
+
+**Honestidad de documentación, no bug**: al escribir esta historia releí el análisis funcional
+completo de `CPL` (ocho requisitos, `CPL-01` a `CPL-08`) y encontré que la nota de cobertura
+anterior ("falta modelo real, más intenciones") quedaba corta: lo construido es un MVP de
+palabras clave sin catálogo de métricas con permiso declarado (`CPL-01`), sin que el modelo elija
+herramienta (`CPL-02`), sin trazabilidad formal con la consulta ejecutada (`CPL-03`), sin
+permisos por alcance — hoy cualquiera con `copilot.ask` puede preguntar el saldo de cualquier
+paciente, no solo los de su cartera (`CPL-04`), y sin alertas, dictado ni cuotas (`CPL-05`/`06`/
+`07`). Quedó corregido en `cobertura-requisitos.md`, nombrando cada uno. No se intentó cerrar
+ninguno de esos huecos en esta historia — son un rediseño de arquitectura, no una ampliación de
+alcance, y exceden lo que se pidió ("más intenciones, sin tocar proveedores externos").
+
+4 pruebas de aceptación nuevas.
+
+→ El copiloto sigue siendo, deliberadamente, un MVP de palabras clave — ampliarlo a lo que
+describe `CPL-01`..`CPL-04` es una decisión de diseño que no corresponde tomar sola.

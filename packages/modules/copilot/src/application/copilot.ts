@@ -126,6 +126,53 @@ async function factsFor(
         return { facts: { inactivos: rows[0].n }, refs: ["crm.patient"] };
       }
 
+      case "turnos_manana": {
+        const { rows } = await tx.query(
+          `SELECT count(*)::int AS total,
+                  count(*) FILTER (WHERE status = 'confirmed')::int AS confirmados
+             FROM scheduling.appointment
+            WHERE starts_at >= current_date + interval '1 day'
+              AND starts_at < current_date + interval '2 days'
+              AND status <> 'cancelled'`,
+        );
+        return {
+          facts: { turnos: rows[0].total, confirmados: rows[0].confirmados },
+          refs: ["scheduling.appointment"],
+        };
+      }
+
+      case "inasistencias_mes": {
+        const { rows } = await tx.query(
+          `SELECT count(*)::int AS n FROM scheduling.appointment
+            WHERE status = 'no_show' AND starts_at >= date_trunc('month', now())`,
+        );
+        return { facts: { inasistencias: rows[0].n }, refs: ["scheduling.appointment"] };
+      }
+
+      case "stock_bajo": {
+        const { rows } = await tx.query(
+          `SELECT count(*)::int AS n
+             FROM inventory.stock s
+             JOIN inventory.product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
+            WHERE p.track_stock AND p.active AND s.quantity < p.min_stock`,
+        );
+        return { facts: { productos: rows[0].n }, refs: ["inventory.stock", "inventory.product"] };
+      }
+
+      case "comisiones_pendientes": {
+        const { rows } = await tx.query(
+          `SELECT count(*)::int AS entradas, COALESCE(sum(amount_minor), 0) AS total
+             FROM staff.commission_entry WHERE status = 'accrued'`,
+        );
+        return {
+          facts: {
+            entradas: rows[0].entradas,
+            total: (BigInt(rows[0].total) / 100n).toString(),
+          },
+          refs: ["staff.commission_entry"],
+        };
+      }
+
       default:
         return { facts: {}, refs: [] };
     }
