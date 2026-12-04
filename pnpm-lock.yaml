@@ -364,6 +364,12 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      '@aurea/module-comms':
+        specifier: workspace:*
+        version: link:../../packages/modules/comms
+      '@aurea/module-inventory':
+        specifier: workspace:*
+        version: link:../../packages/modules/inventory
       '@aurea/module-platform':
         specifier: workspace:*
         version: link:../../packages/modules/platform

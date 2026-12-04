@@ -313,6 +313,22 @@ export async function cancel(session: PortalSession, appointmentId: string, reas
       [session.tenantId, session.patientId, appointmentId],
     );
 
+    // Mismo evento que publica `changeAppointmentStatus` cuando cancela el personal — sin esto,
+    // el trabajador no se entera de las cancelaciones hechas desde el portal (HU-055).
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "scheduling.appointment.status_changed",
+        tenantId: session.tenantId,
+        payload: {
+          appointmentId,
+          from: turno.status,
+          to: "cancelled",
+          reason: reason || "cancelado por el paciente",
+        },
+      }),
+    );
+
     return { appointmentId, status: "cancelled" };
   });
 }

@@ -472,6 +472,16 @@ Debería usar la zona de la sucursal. Hoy usa getUTCHours, que para Argentina ad
 **2026-11-25 · Sin plantillas por WhatsApp con formato aprobado**
 WhatsApp exige plantillas preaprobadas por Meta; el modelo actual no lo contempla.
 
+**2026-12-04 · Reprogramar un turno no cancela el recordatorio del horario viejo**
+`HU-055` cerró "los recordatorios no se cancelan al cancelar el turno" (ver "Resueltos"), pero
+solo para cancelación. Al investigar encontramos que reprogramar tiene el mismo problema:
+`scheduling.appointment.rescheduled` no es el mismo evento que `status_changed`, el trabajador no
+lo escucha, y el turno viejo (que queda `rescheduled`) puede tener un recordatorio en cola para un
+horario que ya no es el del paciente. No se tocó porque la entrada original (2026-11-25) solo
+pedía la cancelación — no inventar alcance, regla 2 de `AGENTS.md`.
+→ Lo destraba: escuchar también `scheduling.appointment.rescheduled` en el trabajador y cancelar
+los recordatorios del `appointmentId` viejo con la misma `cancelAppointmentReminders` que ya existe.
+
 ---
 
 ## Deuda técnica de archivos (fase 3)
@@ -898,6 +908,39 @@ Además `staff.settlement` es inmutable (`forbid_mutation`), así que no se pod�
 `apps/api/src/staff.test.ts` que, otra vez, no se pudo correr: no hay Postgres en esta máquina.
 Con esto, comisiones (fase 4) queda funcionalmente completo a falta de esa verificación contra
 base viva.
+
+**✅ 2026-12-04 · El consumo no se dispara al atender (entrada 2026-11-27, "Deuda técnica de
+inventario")**
+`apps/worker/src/handlers.ts` ahora escucha el mismo evento que ya disparaba el devengo de
+comisión (`scheduling.appointment.status_changed`, `to: "attended"`) y además llama a
+`consumeForAppointment`. Se le agregó una guarda de idempotencia por `(tenant, turno)` —no
+existía—, porque antes solo la llamaba la ruta manual y ahora la puede llamar también el
+trabajador. Probado en `apps/api/src/inventory.test.ts` (pedirlo dos veces no descuenta el doble)
+y, para el enganche en sí, con los puertos simulados en `apps/worker/src/handlers.test.ts` (ver
+`HU-055`).
+
+**✅ 2026-12-04 · El despacho no corre solo (entrada 2026-11-25, "Deuda técnica de
+comunicación")**
+`apps/worker` ahora tiene una tarea programada (`comms.dispatch_due`) que recorre cada negocio
+activo y llama `dispatchDue`, cada minuto por defecto (`COMMS_DISPATCH_INTERVAL_MS`). Antes
+`schedule()` solo soportaba un intervalo general (una hora); se le agregó intervalo por tarea
+porque despachar mensajes una vez por hora no cumplía lo que pedía esta misma entrada. Ver
+`HU-055`.
+
+**✅ 2026-12-04 · Los recordatorios no se cancelan al cancelar el turno (entrada 2026-11-25,
+"Deuda técnica de comunicación") — y además `portal.cancel()` nunca publicaba el evento**
+Al investigar encontramos que la cancelación hecha por el personal (`changeAppointmentStatus`) sí
+publicaba `scheduling.appointment.status_changed`, pero la cancelación hecha por el paciente desde
+el portal (`portal.cancel()`, `HU-021`) nunca lo publicó — así que, sin corregir eso primero, la
+cancelación de recordatorios no se iba a disparar nunca para el camino más común. Se agregó: una
+columna `appointment_id` en `comms.message` (migración `0057`), una función
+`cancelAppointmentReminders` que el trabajador llama al recibir el evento con `to: "cancelled"`, y
+el `publishEvent` que le faltaba a `portal.cancel()`. Probado en `apps/api/src/comms.test.ts`
+(cancela el mensaje en cola) y en `apps/api/src/portal.test.ts` (la cancelación desde el portal
+ahora deja el evento en `events.outbox_event`). Ver `HU-055`, que documenta como supuesto por qué
+la reprogramación queda con el mismo problema (no cancela el recordatorio del turno viejo) y no se
+tocó: la entrada original solo pedía la cancelación, no la reprogramación. Queda anotado como
+deuda nueva más abajo, en "Deuda técnica de comunicación (fase 3)".
 
 ## Operación — entorno local
 

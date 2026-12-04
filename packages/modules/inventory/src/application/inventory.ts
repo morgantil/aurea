@@ -257,9 +257,21 @@ export async function setConsumption(
  * Descuenta el consumo de un turno.
  * Si un insumo no alcanza, se informa y se sigue: no se puede impedir atender a un paciente porque
  * falta una crema.
+ *
+ * Idempotente por (tenant, turno): desde que el trabajador la puede disparar sola al marcar
+ * "attended" (HU-055), además de la ruta manual de siempre, hace falta que llamarla dos veces
+ * para el mismo turno no descuente stock dos veces.
  */
 export async function consumeForAppointment(context: InventoryContext, appointmentId: string) {
   return withTenantTx(context, async (tx) => {
+    const yaConsumido = await tx.query(
+      "SELECT 1 FROM inventory.movement WHERE tenant_id = $1 AND kind = 'out' AND reference = $2 LIMIT 1",
+      [context.tenantId, appointmentId],
+    );
+    if (yaConsumido.rows[0]) {
+      return { appointmentId, applied: [], missing: [], alreadyConsumed: true as const };
+    }
+
     const turno = await tx.query(
       "SELECT service_id, branch_id FROM scheduling.appointment WHERE id = $1",
       [appointmentId],
@@ -302,7 +314,12 @@ export async function consumeForAppointment(context: InventoryContext, appointme
       aplicados.push({ productId: consumo.product_id, quantity: movimiento.quantity });
     }
 
-    return { appointmentId, applied: aplicados, missing: faltantes };
+    return {
+      appointmentId,
+      applied: aplicados,
+      missing: faltantes,
+      alreadyConsumed: false as const,
+    };
   });
 }
 

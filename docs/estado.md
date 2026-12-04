@@ -14,11 +14,11 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **747 de 750** en verde (verificado contra base real el 2026-12-04; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
+| Pruebas                | **754 de 757** en verde (verificado contra base real el 2026-12-04; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
 | Tablas con aislamiento | **100** verificadas por `check-rls` (verificado 2026-12-04)   |
 | Permiso fino           | **94** endpoints de escritura (de 102) + **41** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-04) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
-| Commits                | 43                                                            |
+| Commits                | 188 (`git rev-list --count HEAD`, 2026-12-04 — el número venía desactualizado hace rato, quedó corregido). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
 
 ## Qué está listo
 
@@ -57,7 +57,7 @@
 | Cobros (fase 2)                 | ✅ imputación FIFO, recibos numerados y antigüedad de deuda                     |
 | Fichas clínicas (fase 3)        | ✅ plantillas, firma inmutable, enmienda versionada y acceso auditado           |
 | Archivos (fase 3)               | ✅ tipos cerrados, enlaces firmados con vencimiento **que ahora sí se sirven** (`HU-034`, 2026-11-30), borrado auditado, galería de fotos por tipo/profesional/tratamiento y versionado (`HU-035`/`HU-036`, 2026-12-02), retención programada (`HU-047`, 2026-12-03) — con pantalla propia: grilla de galería, comparación antes/después y anotaciones que versionan sin tocar la original (`DOC-04`/`DOC-05`/`HU-048`, 2026-12-03) — cierra las ocho historias de `DOC` |
-| Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora, y adaptador real de Twilio para WhatsApp (sandbox) y SMS detrás del mismo `MessagePort` de siempre, elegido solo si están las credenciales (`HU-054`, 2026-12-04) — el correo real sigue sin adaptador propio (otro proveedor) y el SMS en vivo sigue bloqueado hasta que exista un número propio, ver `pendientes.md` |
+| Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora, adaptador real de Twilio para WhatsApp (sandbox) y SMS (`HU-054`, 2026-12-04), y ahora el despacho corre solo cada minuto y un turno cancelado cancela su recordatorio con él, sin importar si lo canceló el personal o el paciente desde el portal (`HU-055`, 2026-12-04) — el correo real sigue sin adaptador propio (otro proveedor) y el SMS en vivo sigue bloqueado hasta que exista un número propio, ver `pendientes.md` |
 | Reportes (fase 4)               | ✅ los 6 reportes esenciales de `02-alcance-v1.md`: tablero/ingresos, turnos, servicios, saldos (en Cobros), control de caja, primeras consultas y rentabilidad por sesión |
 | Planes y suscripciones (fase 4) | ✅ catálogo, límites por uso **bloqueados de verdad al exceder** (pacientes, sucursales, mensajes, archivos), cambio prorrateado y factura inmutable |
 | Comisiones y personal (fase 4)  | ✅ devengo automático, derivador, honorario por categoría, reversa, liquidación quincenal, pago con asiento contable, reporte y pantalla propia — verificado contra base real (`HU-013`, `HU-026`) |
@@ -68,12 +68,13 @@
 | Retención (fase 4)              | 🟡 plazos, bloqueo legal, anonimización, exportación y ejecución programada para pacientes (`HU-038`, 2026-12-02), extendida a documentos y mensajes cargados/enviados directo a un paciente (`HU-047`, 2026-12-03) — falta `sales`/`records`/`audit`, cada una bloqueada por una decisión de negocio, no por falta de tiempo (ver supuestos de `HU-047`) |
 | Copiloto (fase 4)               | 🟡 diez consultas determinísticas contra datos reales, con verificación de que el modelo no invente cifras (`HU-050`, 2026-12-03, suma agenda de mañana/inasistencias/stock bajo/comisiones pendientes a las seis de origen) — sigue siendo un MVP de palabras clave, no el catálogo de métricas con permisos y trazabilidad formal que describe el análisis funcional |
 | Pagos (fase 4)                  | ✅ pago del saldo total desde el portal con Mercado Pago (Checkout Pro), acreditado a la cuenta corriente solo al confirmar el webhook contra el proveedor — nunca a partir de su cuerpo solo —, reutilizando el mismo libro mayor (`finance.registerPayment`, método `online`) y el mismo patrón de resolución de negocio sin sesión que ya usa `portal.authenticate` (`POR-04`/`HU-053`, 2026-12-04 — primera historia real del módulo `payments`, antes un scaffold vacío). Seña al reservar queda fuera de alcance, con el modelo de datos ya preparado para no pedir una migración nueva el día que se agregue |
+| Trabajador — enganches automáticos (fase 5) | ✅ un turno que queda "attended" descuenta el stock del tratamiento solo, además de devengar la comisión que ya disparaba solo desde antes (`HU-012`, deuda cerrada en `HU-055`, 2026-12-04) — idempotente por turno, así la ruta manual y el trabajador no descuentan dos veces si los dos la llaman |
 
 ## En curso
 
 | Quién  | Qué | Desde |
 | ------ | --- | ----- |
-| Claude | `HU-051` (check-in y pantalla de llamado), `HU-052` (portal: consentimientos, documentos, fotos, preferencias), `HU-053` (pago de saldo con Mercado Pago) y `HU-054` (adaptador real de Twilio) listas y probadas en local — commits sin `push`, migraciones sin aplicar a la Neon de producción, a pedido explícito del usuario ("no despleguemos hasta que yo avise, juntemos varios commits") | 2026-12-03 |
+| Claude | `HU-053` (Mercado Pago) y `HU-054` (Twilio) ya pusheadas a `origin/main` (2026-12-04, a pedido explícito del usuario); `HU-055` (enganches automáticos del trabajador: consumo de inventario, despacho de mensajes y cancelación de recordatorios al cancelar un turno) lista y probada en local, todavía sin pushear | 2026-12-04 |
 
 ## Auditoría PO+QA (2026-11-29)
 

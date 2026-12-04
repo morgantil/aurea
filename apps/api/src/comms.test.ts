@@ -1,7 +1,12 @@
 /**
  * Pruebas de aceptación de comunicación: supresión sin consentimiento, despacho y bitácora.
  */
-import { MemoryAdapter, type MessagePort, setMessagePort } from "@aurea/module-comms";
+import {
+  cancelAppointmentReminders,
+  MemoryAdapter,
+  type MessagePort,
+  setMessagePort,
+} from "@aurea/module-comms";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
 import { crearSesionDePrueba } from "./test-helpers.ts";
@@ -187,6 +192,109 @@ describe("comunicación", () => {
       headers,
     });
     expect(rastro.json().events[0].event).toBe("suppressed");
+  });
+
+  // HU-055: si el turno se cancela, su recordatorio en cola se cancela con él. Esta prueba
+  // ejercita la función que usa el trabajador (no hay ruta HTTP: nadie más la llama).
+  it("cancelar los recordatorios de un turno deja su mensaje en cola como 'cancelled'", async () => {
+    const entidad = await app.inject({
+      method: "POST",
+      url: "/v1/org/legal-entities",
+      headers,
+      payload: {
+        legalName: "Recordatorios SRL",
+        taxId: `30-${Date.now().toString().slice(-8)}-1`,
+        taxCondition: "responsable_inscripto",
+      },
+    });
+    const sucursal = await app.inject({
+      method: "POST",
+      url: "/v1/org/branches",
+      headers,
+      payload: {
+        name: "Sede Recordatorios",
+        legalEntityId: entidad.json().id,
+        timeZone: "America/Argentina/Buenos_Aires",
+      },
+    });
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: { code: "comms-serv", name: "Consulta comms", durationMinutes: 30, price: "100.00" },
+    });
+
+    const professionalId = crypto.randomUUID();
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1,$2,$3,'Dra. Recordatorios') ON CONFLICT DO NOTHING`,
+        [tenantId, professionalId, sucursal.json().id],
+      );
+    });
+
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: sucursal.json().id,
+        patientId,
+        serviceId: servicio.json().serviceId,
+        professionalId,
+        startsAt: `${new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)}T15:00:00.000Z`,
+        durationMinutes: 30,
+      },
+    });
+    const turnoAppointmentId = turno.json().appointmentId;
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: {
+        code: "recordatorio-cancelable",
+        channel: "email",
+        kind: "transactional",
+        subject: "Turno",
+        body: "Hola {{nombre}}, te esperamos el {{fecha}} para {{tratamiento}}.",
+      },
+    });
+
+    const recordatorio = await app.inject({
+      method: "POST",
+      url: `/v1/comms/appointments/${turnoAppointmentId}/reminder`,
+      headers,
+      payload: { templateCode: "recordatorio-cancelable" },
+    });
+    expect(recordatorio.statusCode, JSON.stringify(recordatorio.json())).toBe(201);
+    expect(recordatorio.json().status).toBe("queued");
+
+    const resultado = await cancelAppointmentReminders(
+      { tenantId: tenantId as never },
+      turnoAppointmentId,
+    );
+    expect(resultado.cancelled).toBe(1);
+
+    const historial = await app.inject({
+      method: "GET",
+      url: `/v1/comms/patients/${patientId}/messages`,
+      headers,
+    });
+    const mensaje = historial
+      .json()
+      .messages.find(
+        (m: { template_code: string }) => m.template_code === "recordatorio-cancelable",
+      );
+    expect(mensaje.status).toBe("cancelled");
+
+    // ya cancelado: una segunda cancelación no encuentra nada más para tocar
+    const segunda = await cancelAppointmentReminders(
+      { tenantId: tenantId as never },
+      turnoAppointmentId,
+    );
+    expect(segunda.cancelled).toBe(0);
   });
 
   it("quien pidió no ser contactado queda suprimido aunque tenga consentimiento", async () => {

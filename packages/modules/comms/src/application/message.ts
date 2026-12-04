@@ -80,6 +80,7 @@ export async function enqueueMessage(
     kind?: MessageKind;
     to?: string;
     scheduledAt?: string;
+    appointmentId?: string;
   },
 ): Promise<{ messageId: string; status: string; reason?: string | undefined }> {
   await assertCanAdd(context, "messages_month");
@@ -132,8 +133,8 @@ export async function enqueueMessage(
       await tx.query(
         `INSERT INTO comms.message
            (tenant_id, id, channel, kind, patient_id, template_code, to_address, subject, body,
-            status, suppression_reason, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'suppressed',$10,$11)`,
+            status, suppression_reason, appointment_id, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'suppressed',$10,$11,$12)`,
         [
           context.tenantId,
           messageId,
@@ -145,6 +146,7 @@ export async function enqueueMessage(
           render.subject ?? null,
           render.body,
           decision.reason ?? "sin consentimiento",
+          input.appointmentId ?? null,
           context.userId ?? null,
         ],
       );
@@ -170,8 +172,8 @@ export async function enqueueMessage(
     await tx.query(
       `INSERT INTO comms.message
          (tenant_id, id, channel, kind, patient_id, template_code, to_address, subject, body,
-          status, scheduled_at, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'queued',$10,$11)`,
+          status, scheduled_at, appointment_id, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'queued',$10,$11,$12)`,
       [
         context.tenantId,
         messageId,
@@ -183,6 +185,7 @@ export async function enqueueMessage(
         render.subject ?? null,
         render.body,
         programado.toISOString(),
+        input.appointmentId ?? null,
         context.userId ?? null,
       ],
     );
@@ -325,7 +328,35 @@ export async function scheduleAppointmentReminder(
       },
       kind: "transactional",
       scheduledAt: cuando.toISOString(),
+      appointmentId: input.appointmentId,
     });
+  });
+}
+
+/**
+ * Cancela los recordatorios que todavía están en cola para un turno.
+ * La llama el trabajador cuando el turno se cancela (HU-055); no es destructivo, solo cambia el
+ * estado — la bitácora de cada mensaje queda con el evento `cancelled`.
+ */
+export async function cancelAppointmentReminders(
+  context: CommsContext,
+  appointmentId: string,
+): Promise<{ appointmentId: string; cancelled: number }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `UPDATE comms.message
+          SET status = 'cancelled', updated_at = now(), version = version + 1
+        WHERE appointment_id = $1 AND status = 'queued'
+        RETURNING id`,
+      [appointmentId],
+    );
+    for (const fila of rows) {
+      await tx.query(
+        `INSERT INTO comms.message_event (tenant_id, message_id, event) VALUES ($1,$2,'cancelled')`,
+        [context.tenantId, fila.id],
+      );
+    }
+    return { appointmentId, cancelled: rows.length };
   });
 }
 

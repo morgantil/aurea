@@ -331,6 +331,20 @@ describe("portal del paciente", () => {
     });
     expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
     expect(response.json().status).toBe("cancelled");
+
+    // HU-055: sin este evento, el trabajador nunca se enteraría de las cancelaciones hechas
+    // desde el portal, y el recordatorio en cola para este turno seguiría vivo para siempre.
+    const { withTenantTx } = await import("@aurea/db");
+    const evento = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query(
+        `SELECT payload FROM events.outbox_event
+          WHERE tenant_id = $1 AND type = 'scheduling.appointment.status_changed'
+          ORDER BY occurred_at DESC LIMIT 1`,
+        [tenantId],
+      );
+      return rows[0];
+    });
+    expect(evento?.payload).toMatchObject({ appointmentId, to: "cancelled" });
   });
 
   it("un enlace anulado ya no sirve", async () => {

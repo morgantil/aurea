@@ -5,10 +5,11 @@
  * proceso muere después de procesar y antes de marcar, el registro en `inbox_event` evita repetir.
  */
 import type { TenantId } from "@aurea/kernel";
+import { dispatchDue } from "@aurea/module-comms";
 import { finalizeClosures, listActiveTenantIds } from "@aurea/module-platform";
 import { sweepRetention } from "@aurea/module-retention";
-import { accrueForAppointment } from "@aurea/module-staff";
 import { on, run, stop } from "./dispatcher.ts";
+import { handleAppointmentStatusChanged } from "./handlers.ts";
 import { schedule, startScheduler } from "./scheduled.ts";
 
 /**
@@ -29,25 +30,7 @@ on("iam.user.created", async (_payload, eventId) => {
   console.log(JSON.stringify({ nivel: "info", evento: "iam.user.created", id: eventId }));
 });
 
-/**
- * Un turno atendido devenga la comisión del profesional. El caso de uso ya es idempotente por
- * (turno, profesional); acá solo se filtra el estado y se delega.
- */
-on("scheduling.appointment.status_changed", async (payload, eventId, tenantId) => {
-  const { appointmentId, to } = payload as { appointmentId: string; to: string };
-  if (to !== "attended") return;
-
-  const resultado = await accrueForAppointment({ tenantId: tenantId as TenantId }, appointmentId);
-  console.log(
-    JSON.stringify({
-      nivel: "info",
-      evento: "scheduling.appointment.status_changed",
-      id: eventId,
-      appointmentId,
-      resultado,
-    }),
-  );
-});
+on("scheduling.appointment.status_changed", handleAppointmentStatusChanged);
 
 schedule({
   name: "platform.finalize_closures",
@@ -78,15 +61,37 @@ schedule({
   },
 });
 
+/**
+ * Despacho de mensajes (COM, HU-055): antes había que llamar `POST /v1/comms/dispatch` a mano.
+ * Corre cada minuto por defecto — mucho más seguido que las demás tareas, que alcanzan con la
+ * hora — porque un recordatorio o una notificación tienen que salir cerca de su hora programada,
+ * no cuando alguien se acuerde de pedirlo.
+ */
+schedule({
+  name: "comms.dispatch_due",
+  intervalMs: Number(process.env.COMMS_DISPATCH_INTERVAL_MS ?? 60 * 1000),
+  run: async () => {
+    const tenantIds = await listActiveTenantIds();
+    for (const tenantId of tenantIds) {
+      const resultado = await dispatchDue({ tenantId: tenantId as TenantId });
+      if (resultado.taken > 0) {
+        console.log(
+          JSON.stringify({ nivel: "info", evento: "comms.dispatch_due", tenantId, ...resultado }),
+        );
+      }
+    }
+  },
+});
+
 const SCHEDULED_INTERVAL_MS = Number(process.env.SCHEDULED_INTERVAL_MS ?? 60 * 60 * 1000);
-const schedulerHandle = startScheduler(SCHEDULED_INTERVAL_MS);
+const schedulerHandles = startScheduler(SCHEDULED_INTERVAL_MS);
 
 process.on("SIGINT", () => {
-  clearInterval(schedulerHandle);
+  schedulerHandles.forEach(clearInterval);
   stop();
 });
 process.on("SIGTERM", () => {
-  clearInterval(schedulerHandle);
+  schedulerHandles.forEach(clearInterval);
   stop();
 });
 

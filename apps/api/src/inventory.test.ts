@@ -182,6 +182,28 @@ describe("inventario", () => {
     expect(fila?.quantity).toBe("10.000");
   });
 
+  // HU-055: el trabajador puede disparar el mismo consumo que la ruta manual al marcar
+  // "attended" — pedirlo dos veces para el mismo turno no puede descontar el doble.
+  it("pedir el consumo dos veces para el mismo turno no descuenta el doble", async () => {
+    const segundaVez = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/appointments/${appointmentId}/consume`,
+      headers,
+    });
+    expect(segundaVez.statusCode, JSON.stringify(segundaVez.json())).toBe(200);
+    expect(segundaVez.json().alreadyConsumed).toBe(true);
+
+    const stock = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/stock?branchId=${BRANCH}`,
+      headers,
+    });
+    const fila = (stock.json().stock as { productId: string; quantity: string }[]).find(
+      (s) => s.productId === productId,
+    );
+    expect(fila?.quantity).toBe("10.000");
+  });
+
   it("los movimientos quedan registrados con su motivo", async () => {
     const response = await app.inject({
       method: "GET",

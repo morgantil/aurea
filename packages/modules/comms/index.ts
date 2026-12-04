@@ -4,6 +4,7 @@
 
 export {
   type CommsContext,
+  cancelAppointmentReminders,
   createTemplate,
   dispatchDue,
   enqueueMessage,
