@@ -1,6 +1,7 @@
 /**
  * Pruebas de aceptación de comunicación: supresión sin consentimiento, despacho y bitácora.
  */
+import { createHmac } from "node:crypto";
 import {
   cancelAppointmentReminders,
   MemoryAdapter,
@@ -18,12 +19,27 @@ let headers: Record<string, string>;
 let patientId = "";
 let mensajeSuprimido = "";
 
+// HU-056: deterministico sin importar si .env ya trae credenciales reales de Twilio puestas.
+const TWILIO_AUTH_TOKEN_PRUEBA = "token-de-prueba-twilio";
+const ORIGINAL_TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN;
+const ORIGINAL_API_PUBLIC_URL = process.env.API_PUBLIC_URL;
+const WEBHOOK_URL = "http://api.localhost:4000/v1/comms/webhooks/twilio/status";
+
+function firmarWebhookTwilio(params: Record<string, string>): string {
+  const base = Object.keys(params)
+    .sort()
+    .reduce((acumulado, clave) => `${acumulado}${clave}${params[clave]}`, WEBHOOK_URL);
+  return createHmac("sha1", TWILIO_AUTH_TOKEN_PRUEBA).update(base, "utf8").digest("base64");
+}
+
 beforeEach(() => {
   // determinístico sin importar si el entorno tiene credenciales de Twilio puestas (HU-054)
   setMessagePort(new MemoryAdapter());
 });
 
 beforeAll(async () => {
+  process.env.TWILIO_AUTH_TOKEN = TWILIO_AUTH_TOKEN_PRUEBA;
+  process.env.API_PUBLIC_URL = "http://api.localhost:4000";
   await app.ready();
   headers = (await crearSesionDePrueba(app, tenantId)).headers;
   const paciente = await app.inject({
@@ -41,6 +57,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  process.env.TWILIO_AUTH_TOKEN = ORIGINAL_TWILIO_AUTH_TOKEN;
+  process.env.API_PUBLIC_URL = ORIGINAL_API_PUBLIC_URL;
   await app.close();
   const { closePools } = await import("@aurea/db");
   await closePools();
@@ -295,6 +313,165 @@ describe("comunicación", () => {
       turnoAppointmentId,
     );
     expect(segunda.cancelled).toBe(0);
+  });
+
+  // HU-056: el webhook de entrega de Twilio hace que un mensaje "sent" pueda llegar a
+  // "delivered" o "bounced" (antes se quedaba en "sent" para siempre, por nuestro lado).
+  it("el webhook de Twilio marca 'delivered' cuando el proveedor confirma la entrega", async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Entrega Confirmada",
+        document: `E${Date.now().toString().slice(-8)}`,
+        email: "entrega@ejemplo.test",
+      },
+    });
+    const otroPatientId = paciente.json().patientId;
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: {
+        patientId: otroPatientId,
+        channel: "email",
+        templateCode: "recordatorio-turno",
+        scheduledAt: new Date(Date.now() - 60_000).toISOString(),
+        vars: { nombre: "Entrega", fecha: "ayer", tratamiento: "Limpieza" },
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/comms/dispatch",
+      headers,
+      payload: { limit: 10 },
+    });
+
+    const { withTenantTx } = await import("@aurea/db");
+    const fila = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query(
+        "SELECT id, provider_id, status FROM comms.message WHERE patient_id = $1",
+        [otroPatientId],
+      );
+      return rows[0];
+    });
+    expect(fila.status).toBe("sent");
+
+    const payload = { MessageSid: fila.provider_id as string, MessageStatus: "delivered" };
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/comms/webhooks/twilio/status",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": firmarWebhookTwilio(payload),
+      },
+      payload: new URLSearchParams(payload).toString(),
+    });
+    expect(respuesta.statusCode).toBe(204);
+
+    const final = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query("SELECT status FROM comms.message WHERE id = $1", [fila.id]);
+      return rows[0];
+    });
+    expect(final.status).toBe("delivered");
+  });
+
+  it("un rebote duro marca 'bounced' y suprime la dirección para los próximos envíos", async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Rebote Duro",
+        document: `R${Date.now().toString().slice(-8)}`,
+        email: "rebote@ejemplo.test",
+      },
+    });
+    const patientIdRebote = paciente.json().patientId;
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: {
+        patientId: patientIdRebote,
+        channel: "email",
+        templateCode: "recordatorio-turno",
+        scheduledAt: new Date(Date.now() - 60_000).toISOString(),
+        vars: { nombre: "Rebote", fecha: "ayer", tratamiento: "Limpieza" },
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/comms/dispatch",
+      headers,
+      payload: { limit: 10 },
+    });
+
+    const { withTenantTx } = await import("@aurea/db");
+    const fila = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query(
+        "SELECT id, provider_id FROM comms.message WHERE patient_id = $1",
+        [patientIdRebote],
+      );
+      return rows[0];
+    });
+
+    const payload = { MessageSid: fila.provider_id as string, MessageStatus: "undelivered" };
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/comms/webhooks/twilio/status",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": firmarWebhookTwilio(payload),
+      },
+      payload: new URLSearchParams(payload).toString(),
+    });
+    expect(respuesta.statusCode).toBe(204);
+
+    const final = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const mensaje = await tx.query("SELECT status FROM comms.message WHERE id = $1", [fila.id]);
+      const supresion = await tx.query(
+        "SELECT reason FROM comms.suppression WHERE tenant_id = $1 AND channel = 'email' AND to_address = 'rebote@ejemplo.test'",
+        [tenantId],
+      );
+      return { status: mensaje.rows[0].status, supresion: supresion.rows[0] };
+    });
+    expect(final.status).toBe("bounced");
+    expect(final.supresion).toBeDefined();
+
+    // un mensaje nuevo a esa misma dirección queda suprimido, no se vuelve a intentar
+    const siguiente = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: {
+        patientId: patientIdRebote,
+        channel: "email",
+        templateCode: "recordatorio-turno",
+        vars: { nombre: "Rebote", fecha: "hoy", tratamiento: "Limpieza" },
+      },
+    });
+    expect(siguiente.json().status).toBe("suppressed");
+    expect(siguiente.json().reason).toContain("rebote duro");
+  });
+
+  it("un aviso de Twilio con firma inválida se rechaza sin tocar ningún mensaje", async () => {
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/comms/webhooks/twilio/status",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": "firma-inventada",
+      },
+      payload: new URLSearchParams({
+        MessageSid: "SMnoexiste",
+        MessageStatus: "delivered",
+      }).toString(),
+    });
+    expect(respuesta.statusCode).toBe(403);
   });
 
   it("quien pidió no ser contactado queda suprimido aunque tenga consentimiento", async () => {

@@ -54,6 +54,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-053 | Pago de saldo con Mercado Pago            | PAY    | Should      | lista   |
 | HU-054 | Adaptador real de Twilio (WhatsApp y SMS) | COM    | Should      | lista   |
 | HU-055 | Enganches automáticos del trabajador (inventario, despacho, recordatorios) | COM/INV | Should | lista |
+| HU-056 | Webhook de entrega de Twilio (delivered/bounced, supresión)               | COM    | Should | lista |
 
 
 ## Épicas identificadas (sin desglosar todavía)

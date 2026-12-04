@@ -10,7 +10,15 @@ import { DomainError } from "@aurea/kernel";
 
 export type Channel = "email" | "sms" | "whatsapp" | "internal";
 export type MessageKind = "transactional" | "marketing" | "clinical";
-export type MessageStatus = "queued" | "sending" | "sent" | "failed" | "suppressed" | "cancelled";
+export type MessageStatus =
+  | "queued"
+  | "sending"
+  | "sent"
+  | "delivered"
+  | "bounced"
+  | "failed"
+  | "suppressed"
+  | "cancelled";
 
 const PLACEHOLDER = /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g;
 

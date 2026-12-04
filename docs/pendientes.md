@@ -342,6 +342,10 @@ está explicado en la interfaz.
 **2026-11-27 · Los permisos se otorgan a mano por esquema**
 Otra vez un esquema nuevo sin GRANT para urea_platform (migración 0023). Conviene que el
 ejecutor de migraciones aplique los permisos base a todo esquema nuevo automáticamente.
+**Tercera vez que pasa** (payments/0056, 2026-12-04; comms/0059, 2026-12-04 — este último
+encontrado al probar el webhook de `HU-056`): cada vez que un módulo nuevo necesita resolver el
+tenant desde un webhook con `withPlatformTx`, aparece el mismo permiso faltante. Ya no es una
+casualidad — conviene resolverlo de raíz la próxima vez que se toque el ejecutor de migraciones.
 
 ---
 
@@ -458,9 +462,12 @@ Solo hay MemoryAdapter, que no envía nada. El puerto MessagePort está listo pa
 dispatchDue existe y funciona, pero no está enganchado al trabajador. Falta que el trabajador lo
 llame cada minuto junto con el despachador de eventos.
 
-**2026-11-25 · No hay webhooks de entrega**
-No se procesan acuses de entrega, rebotes ni quejas de spam del proveedor; solo se registra el
-envío. Un rebote duro debería suprimir la dirección para siempre.
+**✅ 2026-12-04 · No hay webhooks de entrega (parcial: Twilio sí, correo no)**
+`HU-056` agrega el webhook de estado de Twilio: un envío llega a "delivered" o "bounced" de
+verdad, y un rebote duro suprime la dirección para siempre (`comms.suppression`). Queda sin
+resolver la parte de correo: no hay adaptador real de correo todavía (ver `HU-054`), así que no
+hay webhook de correo que procesar. Tampoco se distingue el `ErrorCode` real de Twilio — ver
+supuestos de `HU-056`.
 
 **2026-11-25 · Los recordatorios no se cancelan al cancelar el turno**
 Si el turno se cancela, el mensaje programado sigue en cola. Falta enganchar
@@ -481,6 +488,23 @@ horario que ya no es el del paciente. No se tocó porque la entrada original (20
 pedía la cancelación — no inventar alcance, regla 2 de `AGENTS.md`.
 → Lo destraba: escuchar también `scheduling.appointment.rescheduled` en el trabajador y cancelar
 los recordatorios del `appointmentId` viejo con la misma `cancelAppointmentReminders` que ya existe.
+
+**2026-12-04 · Falta la bandeja de conversaciones (`COM-08`)**
+`HU-056` cerró `COM-07` (estado real de entrega). Queda `COM-08`: mensajes entrantes (WhatsApp/SMS
+que contesta el paciente), resolver el paciente por el número de teléfono, un hilo por
+cliente/canal y poder responder desde el sistema. Se dejó explícitamente afuera de `HU-056` para
+no mezclar dos alcances grandes en una historia (regla 1 de `AGENTS.md`).
+→ Lo destraba: una historia propia. Necesita, además del backend, configurar en la consola de
+Twilio la URL de "A Message Comes In" (hoy solo se configuró el `StatusCallback`, por mensaje, no
+hace falta tocar la consola) y probablemente una pantalla (mismo patrón que `AGE`/`DOC`: API
+primero, pantalla después).
+
+**2026-12-04 · El webhook de entrega trata cualquier "undelivered"/"failed" como rebote duro**
+Simplificación consciente de `HU-056` (ver sus supuestos): no distingue el `ErrorCode` real de
+Twilio, que tiene decenas y está documentado como sujeto a cambio. Una dirección puede quedar
+suprimida por un error que en realidad era transitorio.
+→ Lo destraba: mirar los `ErrorCode` reales que aparecen en producción y decidir cuáles ameritan
+supresión permanente vs. solo reintentar.
 
 ---
 

@@ -45,13 +45,20 @@ export class TwilioAdapter implements MessagePort {
   }): Promise<{ providerId: string }> {
     const credenciales = Buffer.from(`${this.apiKeySid}:${this.apiKeySecret}`).toString("base64");
 
+    const parametros: Record<string, string> = { From: input.from, To: input.to, Body: input.body };
+    // Sin URL pública (desarrollo local) Twilio no tiene a quién avisarle: se manda sin
+    // StatusCallback, y el mensaje se queda en "sent" para siempre — HU-056.
+    if (process.env.API_PUBLIC_URL) {
+      parametros.StatusCallback = `${process.env.API_PUBLIC_URL}/v1/comms/webhooks/twilio/status`;
+    }
+
     const respuesta = await fetch(`${BASE_URL}/Accounts/${this.accountSid}/Messages.json`, {
       method: "POST",
       headers: {
         Authorization: `Basic ${credenciales}`,
         "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({ From: input.from, To: input.to, Body: input.body }),
+      body: new URLSearchParams(parametros),
     });
 
     const cuerpo = (await respuesta.json()) as { sid?: string; message?: string };

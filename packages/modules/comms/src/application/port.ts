@@ -27,7 +27,10 @@ export class MemoryAdapter implements MessagePort {
     body: string;
   }): Promise<{ providerId: string }> {
     this.sent.push(message);
-    return { providerId: `mem-${this.sent.length}` };
+    // único de verdad (no solo por instancia): dos pruebas que corren en paralelo contra la misma
+    // base no pueden terminar compartiendo un provider_id, que el webhook de Twilio (HU-056)
+    // asume único como lo es un MessageSid real.
+    return { providerId: `mem-${crypto.randomUUID()}` };
   }
 }
 

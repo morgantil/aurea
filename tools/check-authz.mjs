@@ -18,6 +18,8 @@
  *    usuario con rol.
  *  - `/v1/payments/webhooks/mercadopago`: mismo motivo — lo llama Mercado Pago, no un usuario con
  *    rol (POR-04, HU-053).
+ *  - `/v1/comms/webhooks/twilio/status`: mismo motivo — lo llama Twilio, con firma propia
+ *    verificada en la ruta (`verifyTwilioSignature`), no un usuario con rol (HU-056).
  *
  * Uso: node tools/check-authz.mjs
  */
@@ -87,6 +89,9 @@ function mutacionExenta(modulo, metodo, url) {
     return true;
   }
   if (modulo === "payments" && metodo === "post" && url === "/v1/payments/webhooks/mercadopago") {
+    return true;
+  }
+  if (modulo === "comms" && metodo === "post" && url === "/v1/comms/webhooks/twilio/status") {
     return true;
   }
   return false;

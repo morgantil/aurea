@@ -10,11 +10,13 @@ import {
   createTemplate,
   dispatchDue,
   enqueueMessage,
+  handleTwilioStatusCallback,
   listTemplates,
   messageHistory,
   messageTrail,
   scheduleAppointmentReminder,
 } from "../application/message.ts";
+import { verifyTwilioSignature } from "../application/twilio-signature.ts";
 import type { Channel, MessageKind } from "../domain/message.ts";
 
 function contexto(request: FastifyRequest): CommsContext {
@@ -35,6 +37,45 @@ function fallo(reply: FastifyReply, error: unknown): void {
 }
 
 export async function commsRoutes(app: FastifyInstance): Promise<void> {
+  // Twilio manda form-urlencoded, no JSON. El parser queda encapsulado a este plugin (Fastify no
+  // lo propaga a otras rutas de la API).
+  app.addContentTypeParser(
+    "application/x-www-form-urlencoded",
+    { parseAs: "string" },
+    (_request, cuerpo, done) => {
+      try {
+        done(null, Object.fromEntries(new URLSearchParams(cuerpo as string)));
+      } catch (error) {
+        done(error as Error, undefined);
+      }
+    },
+  );
+
+  // Webhook de Twilio: lo llama el proveedor con firma, no un usuario con rol — exento en
+  // check-authz, igual que el de Mercado Pago.
+  app.post("/v1/comms/webhooks/twilio/status", async (request, reply) => {
+    const authToken = process.env.TWILIO_AUTH_TOKEN;
+    const firma = request.headers["x-twilio-signature"];
+    const parametros = (request.body ?? {}) as Record<string, string>;
+    const url = `${process.env.API_PUBLIC_URL ?? ""}/v1/comms/webhooks/twilio/status`;
+
+    if (
+      !authToken ||
+      typeof firma !== "string" ||
+      !verifyTwilioSignature(authToken, url, parametros, firma)
+    ) {
+      reply.code(403).send();
+      return;
+    }
+
+    try {
+      await handleTwilioStatusCallback(parametros);
+    } catch (error) {
+      console.error("error procesando el estado de un mensaje de Twilio", error);
+    }
+    reply.code(204).send();
+  });
+
   app.get("/v1/comms/templates", async (request, reply) => {
     try {
       reply.send({ templates: await listTemplates(contexto(request)) });

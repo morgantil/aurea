@@ -2,7 +2,7 @@
  * Casos de uso de comunicación.
  */
 
-import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
+import { publishEvent, type Tx, withPlatformTx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
 import { assertCanAdd } from "@aurea/module-billing";
 import {
@@ -127,9 +127,23 @@ export async function enqueueMessage(
       input.to ??
       (input.channel === "email" ? (persona.email as string) : (persona.phone as string));
 
+    // HU-056: un rebote duro informado por el proveedor (webhook de entrega) suprime la
+    // dirección para siempre — no tiene sentido seguir intentándole a un número o correo que ya
+    // sabemos que no llega.
+    const suprimida = destino
+      ? await tx.query(
+          "SELECT 1 FROM comms.suppression WHERE tenant_id = $1 AND channel = $2 AND to_address = $3",
+          [context.tenantId, input.channel, destino],
+        )
+      : { rows: [] };
+    const rebotada = (suprimida.rows.length ?? 0) > 0;
+
     const messageId = uuidv7();
 
-    if (!decision.send) {
+    if (!decision.send || rebotada) {
+      const motivo = rebotada
+        ? "dirección con rebote duro, no se vuelve a intentar"
+        : (decision.reason ?? "sin consentimiento");
       await tx.query(
         `INSERT INTO comms.message
            (tenant_id, id, channel, kind, patient_id, template_code, to_address, subject, body,
@@ -145,7 +159,7 @@ export async function enqueueMessage(
           destino ?? "",
           render.subject ?? null,
           render.body,
-          decision.reason ?? "sin consentimiento",
+          motivo,
           input.appointmentId ?? null,
           context.userId ?? null,
         ],
@@ -153,9 +167,9 @@ export async function enqueueMessage(
       await tx.query(
         `INSERT INTO comms.message_event (tenant_id, message_id, event, detail, created_by)
          VALUES ($1,$2,'suppressed',$3,$4)`,
-        [context.tenantId, messageId, decision.reason ?? null, context.userId ?? null],
+        [context.tenantId, messageId, motivo, context.userId ?? null],
       );
-      return { messageId, status: "suppressed", reason: decision.reason };
+      return { messageId, status: "suppressed", reason: motivo };
     }
 
     if (!destino) {
@@ -417,4 +431,73 @@ export async function purgeMessage(
     }
     return { messageId, purged: true as const };
   });
+}
+
+const ESTADOS_TWILIO_ENTREGADOS = new Set(["delivered", "read"]);
+const ESTADOS_TWILIO_REBOTADOS = new Set(["undelivered", "failed"]);
+
+/**
+ * Procesa el aviso de estado de Twilio (HU-055/HU-056, COM-07): resuelve el negocio igual que el
+ * webhook de Mercado Pago, buscando por `provider_id` en una transacción de plataforma, porque
+ * Twilio no manda ninguna cabecera de tenant.
+ *
+ * Simplificación anotada como supuesto en `HU-056`: cualquier estado "undelivered" o "failed"
+ * posterior al envío se trata como rebote duro y suprime la dirección para siempre — no se
+ * distingue por `ErrorCode` (Twilio tiene decenas, y una lista a mano quedaría vieja enseguida).
+ * Una supresión de más la deshace quien la mire; reintentar para siempre a una dirección muerta
+ * es el error que sale más caro.
+ */
+export async function handleTwilioStatusCallback(payload: {
+  MessageSid?: string;
+  MessageStatus?: string;
+}): Promise<void> {
+  const { MessageSid: providerId, MessageStatus: estado } = payload;
+  if (!providerId || !estado) return;
+
+  const mensaje = await withPlatformTx(async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT tenant_id, id, channel, to_address FROM comms.message WHERE provider_id = $1",
+      [providerId],
+    );
+    return rows[0] ?? null;
+  });
+  if (!mensaje) return; // no es un mensaje nuestro
+
+  const tenantId = mensaje.tenant_id as TenantId;
+
+  if (ESTADOS_TWILIO_ENTREGADOS.has(estado)) {
+    await withTenantTx({ tenantId }, async (tx) => {
+      await tx.query(
+        `UPDATE comms.message SET status = 'delivered', updated_at = now(), version = version + 1
+          WHERE id = $1 AND status = 'sent'`,
+        [mensaje.id],
+      );
+      await tx.query(
+        `INSERT INTO comms.message_event (tenant_id, message_id, event) VALUES ($1,$2,'delivered')`,
+        [tenantId, mensaje.id],
+      );
+    });
+    return;
+  }
+
+  if (ESTADOS_TWILIO_REBOTADOS.has(estado)) {
+    await withTenantTx({ tenantId }, async (tx) => {
+      await tx.query(
+        `UPDATE comms.message SET status = 'bounced', updated_at = now(), version = version + 1
+          WHERE id = $1 AND status IN ('sent', 'sending')`,
+        [mensaje.id],
+      );
+      await tx.query(
+        `INSERT INTO comms.message_event (tenant_id, message_id, event, detail) VALUES ($1,$2,'bounced',$3)`,
+        [tenantId, mensaje.id, estado],
+      );
+      await tx.query(
+        `INSERT INTO comms.suppression (tenant_id, channel, to_address, reason)
+         VALUES ($1,$2,$3,'rebote informado por el proveedor')
+         ON CONFLICT (tenant_id, channel, to_address) DO NOTHING`,
+        [tenantId, mensaje.channel, mensaje.to_address],
+      );
+    });
+  }
+  // otros estados (queued, sending, sent): ya los refleja dispatchDue, no hay nada que actualizar
 }

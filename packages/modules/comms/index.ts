@@ -8,6 +8,7 @@ export {
   createTemplate,
   dispatchDue,
   enqueueMessage,
+  handleTwilioStatusCallback,
   listTemplates,
   messageHistory,
   messageTrail,

@@ -55,6 +55,8 @@ function tieneAutenticacionPropia(url: string): boolean {
   if (url.startsWith("/v1/portal/") && !url.startsWith("/v1/portal/tokens")) return true;
   // webhook de Mercado Pago (POR-04): sin sesión, lo llama el proveedor, no un usuario
   if (url.startsWith("/v1/payments/webhooks/")) return true;
+  // webhook de Twilio (HU-056): sin sesión, lo llama Twilio — la firma la verifica la ruta misma
+  if (url.startsWith("/v1/comms/webhooks/")) return true;
   // enlace firmado de archivos (DOC-06): la firma es la credencial, no una sesión — se abre en
   // una pestaña nueva, sin cabeceras de sesión
   if (url.startsWith("/v1/documents/content/")) return true;
