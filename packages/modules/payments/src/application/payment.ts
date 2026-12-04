@@ -1,0 +1,119 @@
+/**
+ * Casos de uso de pagos: iniciar el pago del saldo y procesar el aviso del proveedor.
+ */
+import { withPlatformTx, withTenantTx } from "@aurea/db";
+import { DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { accountStatement, registerPayment } from "@aurea/module-finance";
+import { assertHasBalance } from "../domain/payment.ts";
+import { getPaymentPort } from "./port.ts";
+
+export interface PaymentsContext {
+  tenantId: TenantId;
+  userId?: UserId;
+}
+
+/** Inicia el pago del saldo total del paciente. */
+export async function createBalancePayment(
+  context: PaymentsContext,
+  input: { patientId: string },
+): Promise<{ paymentIntentId: string; initPoint: string }> {
+  const estado = await accountStatement(context, input.patientId);
+  const balanceMinor = BigInt(estado.balanceMinor);
+  assertHasBalance(balanceMinor);
+
+  const { id } = await withTenantTx(context, async (tx) => {
+    const sucursal = await tx.query("SELECT id FROM app.branch WHERE active ORDER BY name LIMIT 1");
+    if (!sucursal.rows[0]) {
+      throw new DomainError("PRECONDITION_FAILED", "el negocio no tiene una sucursal activa");
+    }
+    const branchId = sucursal.rows[0].id as string;
+    const id = uuidv7();
+
+    await tx.query(
+      `INSERT INTO payments.payment_intent
+         (tenant_id, id, patient_id, branch_id, external_id, amount_minor, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [context.tenantId, id, input.patientId, branchId, id, balanceMinor, context.userId ?? null],
+    );
+
+    return { id, branchId };
+  });
+
+  const preferencia = await getPaymentPort().createPreference({
+    externalReference: id,
+    amountMinor: balanceMinor,
+    currency: "ARS",
+    description: "Saldo de cuenta — AUREA",
+    notificationUrl: `${process.env.API_PUBLIC_URL ?? ""}/v1/payments/webhooks/mercadopago`,
+  });
+
+  return { paymentIntentId: id, initPoint: preferencia.initPoint };
+}
+
+/**
+ * Procesa el aviso de Mercado Pago. El cuerpo del webhook solo dice "fijate este pago" — nunca se
+ * confía en su contenido, siempre se confirma con el proveedor antes de acreditar nada.
+ *
+ * Resuelve el negocio igual que `portal.authenticate`: sin cabecera de tenant, busca el
+ * `payment_intent` por su `external_id` en una transacción de plataforma.
+ */
+export async function handleMercadoPagoWebhook(payload: {
+  type?: string;
+  data?: { id?: string };
+}): Promise<void> {
+  if (payload.type !== "payment" || !payload.data?.id) return;
+  const providerPaymentId = payload.data.id;
+
+  const pago = await getPaymentPort().fetchPayment(providerPaymentId);
+  if (!pago.externalReference) return;
+
+  const tenantId = await withPlatformTx(async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT tenant_id FROM payments.payment_intent WHERE external_id = $1",
+      [pago.externalReference],
+    );
+    return (rows[0]?.tenant_id as TenantId | undefined) ?? null;
+  });
+  if (!tenantId) return; // de otra integración, o un intento ya cancelado: no es un error nuestro
+
+  const intento = await withTenantTx({ tenantId }, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT id, patient_id, branch_id, amount_minor, status FROM payments.payment_intent WHERE external_id = $1",
+      [pago.externalReference],
+    );
+    return rows[0] ?? null;
+  });
+  if (intento?.status !== "pending") return; // ya resuelto: webhook idempotente
+
+  if (pago.status === "approved") {
+    const { paymentId } = await registerPayment(
+      { tenantId },
+      {
+        patientId: intento.patient_id as string,
+        branchId: intento.branch_id as string,
+        method: "online",
+        amountMinor: BigInt(intento.amount_minor as string),
+        idempotencyKey: `payment-intent:${intento.id}`,
+      },
+    );
+    await withTenantTx({ tenantId }, async (tx) => {
+      await tx.query(
+        `UPDATE payments.payment_intent
+            SET status = 'paid', payment_id = $2, provider_payment_id = $3,
+                updated_at = now(), version = version + 1
+          WHERE id = $1 AND status = 'pending'`,
+        [intento.id, paymentId, providerPaymentId],
+      );
+    });
+  } else if (pago.status === "rejected") {
+    await withTenantTx({ tenantId }, async (tx) => {
+      await tx.query(
+        `UPDATE payments.payment_intent
+            SET status = 'rejected', provider_payment_id = $2, updated_at = now(), version = version + 1
+          WHERE id = $1 AND status = 'pending'`,
+        [intento.id, providerPaymentId],
+      );
+    });
+  }
+  // 'pending'/'other': se deja igual, Mercado Pago vuelve a avisar cuando cambie
+}

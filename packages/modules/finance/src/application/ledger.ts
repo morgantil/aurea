@@ -151,7 +151,7 @@ export async function registerPayment(
   input: {
     patientId: string;
     branchId: string;
-    method: "cash" | "card" | "transfer" | "other";
+    method: "cash" | "card" | "transfer" | "other" | "online";
     amountMinor: bigint;
     idempotencyKey?: string;
   },

@@ -265,6 +265,9 @@ importers:
       '@aurea/module-org':
         specifier: workspace:*
         version: link:../../packages/modules/org
+      '@aurea/module-payments':
+        specifier: workspace:*
+        version: link:../../packages/modules/payments
       '@aurea/module-platform':
         specifier: workspace:*
         version: link:../../packages/modules/platform
@@ -573,7 +576,17 @@ importers:
         specifier: workspace:*
         version: link:../iam
 
-  packages/modules/payments: {}
+  packages/modules/payments:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aurea/module-finance':
+        specifier: workspace:*
+        version: link:../finance
 
   packages/modules/plans: {}
 
@@ -612,6 +625,9 @@ importers:
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam
+      '@aurea/module-payments':
+        specifier: workspace:*
+        version: link:../payments
       '@aurea/module-scheduling':
         specifier: workspace:*
         version: link:../scheduling

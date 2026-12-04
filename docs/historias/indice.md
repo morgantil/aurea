@@ -51,6 +51,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-050 | Copiloto: cuatro intenciones más                 | CPL    | Should      | lista   |
 | HU-051 | Check-in y pantalla de llamado                   | AGE    | Must        | lista   |
 | HU-052 | Portal: consentimientos, documentos, fotos, preferencias | POR | Must/Should | lista |
+| HU-053 | Pago de saldo con Mercado Pago            | PAY    | Should      | lista   |
 
 
 ## Épicas identificadas (sin desglosar todavía)

@@ -8,6 +8,7 @@
 import { DomainError, toProblem } from "@aurea/kernel";
 import type { ConsentKind } from "@aurea/module-crm";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
+import { createBalancePayment } from "@aurea/module-payments";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   appointments,
@@ -246,6 +247,24 @@ export async function portalRoutes(app: FastifyInstance): Promise<void> {
         throw new DomainError("VALIDATION_FAILED", "kind y granted son obligatorios");
       }
       reply.send(await updateMyConsent(await sesion(request), body.kind, body.granted));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- POR-04: pago del saldo
+
+  app.post("/v1/portal/payments", async (request, reply) => {
+    try {
+      const sesionActual = await sesion(request);
+      reply
+        .code(201)
+        .send(
+          await createBalancePayment(
+            { tenantId: sesionActual.tenantId },
+            { patientId: sesionActual.patientId },
+          ),
+        );
     } catch (error) {
       fallo(reply, error);
     }

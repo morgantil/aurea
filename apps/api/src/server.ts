@@ -18,6 +18,7 @@ import { countUsers, iamRoutes, sessionUser } from "@aurea/module-iam";
 import { integrationsRoutes } from "@aurea/module-integrations";
 import { inventoryRoutes } from "@aurea/module-inventory";
 import { orgRoutes } from "@aurea/module-org";
+import { paymentsRoutes } from "@aurea/module-payments";
 import { platformRoutes } from "@aurea/module-platform";
 import { portalRoutes } from "@aurea/module-portal";
 import { recordsRoutes } from "@aurea/module-records";
@@ -52,6 +53,8 @@ function tieneAutenticacionPropia(url: string): boolean {
   if (url.startsWith("/v1/platform/")) return true;
   if (url === "/v1/tenant/resolve") return true;
   if (url.startsWith("/v1/portal/") && !url.startsWith("/v1/portal/tokens")) return true;
+  // webhook de Mercado Pago (POR-04): sin sesión, lo llama el proveedor, no un usuario
+  if (url.startsWith("/v1/payments/webhooks/")) return true;
   // enlace firmado de archivos (DOC-06): la firma es la credencial, no una sesión — se abre en
   // una pestaña nueva, sin cabeceras de sesión
   if (url.startsWith("/v1/documents/content/")) return true;
@@ -188,6 +191,7 @@ export function buildServer() {
   app.register(hrRoutes);
   app.register(inventoryRoutes);
   app.register(portalRoutes);
+  app.register(paymentsRoutes);
   app.register(copilotRoutes);
   app.register(integrationsRoutes);
 

@@ -3,7 +3,7 @@
 > Único tablero. Se actualiza en cada commit que avance trabajo.
 > Si algo no está acá, no está pasando.
 
-**Última actualización**: 2026-12-03
+**Última actualización**: 2026-12-04
 
 ## Dónde estamos
 
@@ -14,11 +14,11 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **739 de 742** en verde (verificado contra base real el 2026-12-03; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
-| Tablas con aislamiento | **99** verificadas por `check-rls` (verificado 2026-12-03)   |
-| Permiso fino           | **94** endpoints de escritura (de 100) + **41** lecturas sensibles, de 16 módulos, verificado por `check-authz` y por prueba (2026-12-03) |
+| Pruebas                | **737 de 740** en verde (verificado contra base real el 2026-12-04; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
+| Tablas con aislamiento | **100** verificadas por `check-rls` (verificado 2026-12-04)   |
+| Permiso fino           | **94** endpoints de escritura (de 102) + **41** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-04) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
-| Commits                | 41                                                            |
+| Commits                | 42                                                            |
 
 ## Qué está listo
 
@@ -67,12 +67,13 @@
 | Personal — evaluación (fase 4)  | ✅ evaluación de desempeño por período, con criterios libres (nombre + puntaje 1-5) y evaluador siempre el usuario autenticado — cierra las ocho historias de `RRH` (`RRH-07`/`HU-046`, 2026-12-02) |
 | Retención (fase 4)              | 🟡 plazos, bloqueo legal, anonimización, exportación y ejecución programada para pacientes (`HU-038`, 2026-12-02), extendida a documentos y mensajes cargados/enviados directo a un paciente (`HU-047`, 2026-12-03) — falta `sales`/`records`/`audit`, cada una bloqueada por una decisión de negocio, no por falta de tiempo (ver supuestos de `HU-047`) |
 | Copiloto (fase 4)               | 🟡 diez consultas determinísticas contra datos reales, con verificación de que el modelo no invente cifras (`HU-050`, 2026-12-03, suma agenda de mañana/inasistencias/stock bajo/comisiones pendientes a las seis de origen) — sigue siendo un MVP de palabras clave, no el catálogo de métricas con permisos y trazabilidad formal que describe el análisis funcional |
+| Pagos (fase 4)                  | ✅ pago del saldo total desde el portal con Mercado Pago (Checkout Pro), acreditado a la cuenta corriente solo al confirmar el webhook contra el proveedor — nunca a partir de su cuerpo solo —, reutilizando el mismo libro mayor (`finance.registerPayment`, método `online`) y el mismo patrón de resolución de negocio sin sesión que ya usa `portal.authenticate` (`POR-04`/`HU-053`, 2026-12-04 — primera historia real del módulo `payments`, antes un scaffold vacío). Seña al reservar queda fuera de alcance, con el modelo de datos ya preparado para no pedir una migración nueva el día que se agregue |
 
 ## En curso
 
 | Quién  | Qué | Desde |
 | ------ | --- | ----- |
-| Claude | `HU-051` (check-in y pantalla de llamado) y `HU-052` (portal: consentimientos, documentos, fotos, preferencias) listas y probadas en local — commits sin `push`, migraciones sin aplicar a la Neon de producción, a pedido explícito del usuario ("no despleguemos hasta que yo avise, juntemos varios commits") | 2026-12-03 |
+| Claude | `HU-051` (check-in y pantalla de llamado), `HU-052` (portal: consentimientos, documentos, fotos, preferencias) y `HU-053` (pago de saldo con Mercado Pago) listas y probadas en local — commits sin `push`, migraciones sin aplicar a la Neon de producción, a pedido explícito del usuario ("no despleguemos hasta que yo avise, juntemos varios commits") | 2026-12-03 |
 
 ## Auditoría PO+QA (2026-11-29)
 

@@ -46,7 +46,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | RRH — personal             | 8    | ✅     | legajo (`RRH-01`/`HU-025`), servicios habilitados (`RRH-02`/`HU-030`), horario propio con excepciones (`RRH-03`/`HU-032`), bloqueos y ausencias que identifican turnos en conflicto (`RRH-04`/`HU-043`), baja y desvinculación (`RRH-08`/`HU-031`), fichaje con corrección autorizada (`RRH-05`/`HU-044`, 2026-12-02 — primera historia real del módulo `hr`, antes un scaffold vacío), objetivo comercial por período con avance calculado desde las comisiones devengadas, nunca cargado a mano (`RRH-06`/`HU-045`, 2026-12-02), y evaluación de desempeño por período con criterios libres y evaluador siempre el usuario autenticado (`RRH-07`/`HU-046`, 2026-12-02). Los ocho requisitos completos |
 | REP — reportes             | 12   | ✅     | tablero, serie, medios de pago, control de caja, primeras consultas, rentabilidad por sesión, permiso (`reports.read`), exportación a CSV (`REP-03`)             |
 | CPL — copiloto             | 8    | 🟡     | diez consultas determinísticas (2026-12-03, `HU-050`: agenda de mañana, inasistencias del mes, stock bajo y comisiones pendientes, sumadas a las seis de origen). **Falta**: catálogo de métricas administrable, herramientas elegidas por el modelo, trazabilidad formal, permisos por alcance, alertas proactivas, dictado a ficha, cuotas por plan (`CPL-01`, `CPL-02`, `CPL-03`, `CPL-04`, `CPL-05`, `CPL-06`, `CPL-07` del análisis funcional) — lo construido es un MVP de palabras clave, no la arquitectura que describe el documento fuente |
-| POR — portal del paciente  | 8    | 🟡     | reserva, cancelación, reprogramación, saldo, acceso del cliente, consentimientos con firma versionada (`POR-05`), documentos y recetas propios (`POR-06`), historial de fotos que el negocio decide compartir (`POR-07`), preferencias de contacto con baja efectiva (`POR-08`) — las cuatro de 2026-12-03, `HU-052`. **Falta**: pago online (`POR-04`, depende del módulo `payments`, hoy vacío)                    |
+| POR — portal del paciente  | 8    | ✅     | reserva, cancelación, reprogramación, saldo, acceso del cliente, consentimientos con firma versionada (`POR-05`), documentos y recetas propios (`POR-06`), historial de fotos que el negocio decide compartir (`POR-07`), preferencias de contacto con baja efectiva (`POR-08`) — las cuatro de 2026-12-03, `HU-052` — y pago del saldo con Mercado Pago, acreditado solo al confirmar el webhook con el proveedor (`POR-04`/`HU-053`, 2026-12-04 — primera historia real del módulo `payments`, antes un scaffold vacío). Los ocho requisitos completos (seña por turno queda fuera de alcance, ver `HU-053`) |
 | INT — integraciones        | 7    | 🔴     | puertos definidos, **adaptadores simulados**; webhooks sin consumidores                                                           |
 
 ## Resumen
@@ -63,6 +63,10 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 > `docs/pendientes.md`), pero esta tabla cuenta por **módulo**, no por requisito individual, así
 > que estos dos totales (96/222) no se recalcularon fila por fila. Tratarlos como "al menos esto",
 > no como el número exacto del día.
+>
+> Nota (2026-12-04): `POR` pasó a ✅ (`POR-04`/`HU-053`, pago de saldo con Mercado Pago). El
+> resumen de abajo ya venía desactualizado desde antes de este cambio (compará contra las filas de
+> arriba) — no se recalculó entero acá, mismo criterio que la nota anterior.
 
 ## Cómo completarlo requisito por requisito
 

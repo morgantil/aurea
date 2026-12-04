@@ -16,6 +16,8 @@
  *    negocio — salvo `/v1/portal/tokens*`, que sí es una acción del consultorio.
  *  - `/v1/integrations/webhooks/:provider`: lo llama el proveedor externo con firma, no un
  *    usuario con rol.
+ *  - `/v1/payments/webhooks/mercadopago`: mismo motivo — lo llama Mercado Pago, no un usuario con
+ *    rol (POR-04, HU-053).
  *
  * Uso: node tools/check-authz.mjs
  */
@@ -82,6 +84,9 @@ function mutacionExenta(modulo, metodo, url) {
     metodo === "post" &&
     url.startsWith("/v1/integrations/webhooks/")
   ) {
+    return true;
+  }
+  if (modulo === "payments" && metodo === "post" && url === "/v1/payments/webhooks/mercadopago") {
     return true;
   }
   return false;

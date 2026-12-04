@@ -1828,3 +1828,47 @@ de punta a punta en el navegador, en local: firmar un consentimiento, abrir un d
 deja de compartir), y retirar una preferencia de contacto con efecto inmediato.
 
 → De `POR`, solo queda `POR-04` (pago online), bloqueado por no tener un medio de pago definido.
+
+**✅ 2026-12-04 · HU-053 (POR-04, Should) — pago de saldo con Mercado Pago**
+**Solo en local — commit sin `push`, migraciones sin aplicar a la Neon de producción, a pedido
+explícito del usuario.** `POR-04` ya no está bloqueado: se consiguió una cuenta real de Mercado
+Pago y se creó una app dedicada ("AUREA Estetica", Checkout Pro) con credenciales de prueba en
+`.env` (nunca en el repo). Módulo nuevo `payments` (primera historia real, antes un scaffold
+vacío, mismo caso que `hr` en `HU-044`): `PaymentPort` detrás de un adaptador simulado en las
+pruebas y uno real de Mercado Pago por `MERCADOPAGO_ACCESS_TOKEN`, mismo criterio que `comms` y
+`billing`. El pago aprobado reutiliza `finance.registerPayment` con un método nuevo (`'online'`),
+nunca contabilidad nueva; el webhook (sin sesión, lo llama Mercado Pago) resuelve el `tenant_id`
+con el mismo patrón de `portal.authenticate` (`withPlatformTx` buscando por `external_id`), y
+nunca confía en el cuerpo del aviso sin confirmarlo antes contra la API del proveedor.
+
+**Dos migraciones**: `0055-payment-intent.sql` (la tabla, con `purpose`/`appointment_id` ya
+anticipando la seña al reservar, sin usarlos todavía) y `0056-payments-grants.sql` — un `GRANT` a
+una tabla nueva no alcanza sin el `GRANT USAGE` del esquema que la contiene; faltó en la primera
+migración y se corrigió con una segunda, nunca editando la ya aplicada (regla 11 de `AGENTS.md`).
+
+**Pendiente del lado del usuario, no del código** (con lo que avisó: *"no puedo hacer lo de
+twilio ahora"*, de paso, no de esta historia — queda anotado para `HU-054`):
+- Verificar un número de teléfono propio en `console.twilio.com/us1/develop/phone-numbers/verified-caller-ids`
+  — sin eso, Twilio no deja comprar un número ni en SMS ni en voz en una cuenta de prueba (error
+  21404). El sandbox de WhatsApp no lo necesita: no depende de comprar nada.
+- Hacer el `join <código>` del sandbox de WhatsApp desde su WhatsApp real, para poder probar un
+  envío real en `HU-054`.
+- Borrar `/home/leonardo/Escritorio/AUREA/TWILIO.TXT` (fuera del repo, pero con las mismas
+  credenciales que ya están a salvo en `.env`) — no se pudo borrar automáticamente, el permiso de
+  la herramienta lo bloqueó por ser una acción destructiva.
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: alcance de saldo total, no seña por turno — el
+análisis funcional dice "la seña o el saldo", y esta historia resuelve la mitad más simple,
+dejando el modelo de datos abierto para la otra sin una migración nueva (ver supuestos completos
+en `HU-053`). Sucursal del pago: la primera activa del negocio, mismo criterio que ya usa el
+portal para reservar.
+
+5 pruebas de aceptación nuevas (`payments.test.ts`): sin saldo no se puede iniciar un pago, el
+pago aprobado por webhook acredita la cuenta, el webhook es idempotente (avisar dos veces no
+acredita dos veces), un pago rechazado no toca la cuenta, y un aviso que no corresponde a ningún
+intento conocido igual responde 200 (así no reintenta para siempre algo que nunca va a coincidir).
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` por versión de Node).
+
+→ `HU-054` (adaptador real de Twilio para `comms`, mensajería real) sigue sin empezar — bloqueada
+en parte por lo de arriba, aunque no del todo: el sandbox de WhatsApp no depende de comprar un
+número.
