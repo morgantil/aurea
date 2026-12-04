@@ -2,8 +2,11 @@
  * Puerto de envío.
  *
  * El dominio no sabe si detrás hay SMTP, Twilio o WhatsApp. En desarrollo se usa `MemoryAdapter`,
- * que registra los envíos; en producción, el adaptador real (pendiente).
+ * que registra los envíos; en producción, si están las credenciales de Twilio, el adaptador real
+ * (`TwilioAdapter`, WhatsApp y SMS — el correo real sigue sin adaptador propio, ver `HU-054`).
  */
+import { TwilioAdapter } from "./twilio-adapter.ts";
+
 export interface MessagePort {
   send(message: {
     channel: "email" | "sms" | "whatsapp" | "internal";
@@ -31,7 +34,13 @@ export class MemoryAdapter implements MessagePort {
 let instancia: MessagePort | undefined;
 
 export function getMessagePort(): MessagePort {
-  instancia ??= new MemoryAdapter();
+  if (!instancia) {
+    const { TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET } = process.env;
+    instancia =
+      TWILIO_ACCOUNT_SID && TWILIO_API_KEY_SID && TWILIO_API_KEY_SECRET
+        ? new TwilioAdapter(TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET)
+        : new MemoryAdapter();
+  }
   return instancia;
 }
 

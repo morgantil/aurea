@@ -1,7 +1,8 @@
 /**
  * Pruebas de aceptación de comunicación: supresión sin consentimiento, despacho y bitácora.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MemoryAdapter, type MessagePort, setMessagePort } from "@aurea/module-comms";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
 import { crearSesionDePrueba } from "./test-helpers.ts";
 
@@ -11,6 +12,11 @@ let headers: Record<string, string>;
 
 let patientId = "";
 let mensajeSuprimido = "";
+
+beforeEach(() => {
+  // determinístico sin importar si el entorno tiene credenciales de Twilio puestas (HU-054)
+  setMessagePort(new MemoryAdapter());
+});
 
 beforeAll(async () => {
   await app.ready();
@@ -204,5 +210,94 @@ describe("comunicación", () => {
     });
     expect(response.json().status).toBe("suppressed");
     expect(response.json().reason).toContain("no ser contactado");
+  });
+
+  // HU-054: el adaptador real (Twilio) puede rechazar un envío puntual — el despacho de los
+  // demás mensajes de la cola no se tiene que ver afectado por eso.
+  it("un envío que el proveedor rechaza no rompe el despacho de los demás mensajes", async () => {
+    const otroPaciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Falla Proveedor",
+        document: `F${Date.now().toString().slice(-8)}`,
+        email: "falla@ejemplo.test",
+      },
+    });
+    const otroPatientId = otroPaciente.json().patientId;
+
+    // paciente propio para el mensaje que sí tiene que salir: `patientId` ya quedó
+    // "do_not_contact" por una prueba anterior de este mismo archivo
+    const pacienteOk = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Sin Problemas",
+        document: `S${Date.now().toString().slice(-8)}`,
+        email: "sinproblemas@ejemplo.test",
+      },
+    });
+    const okPatientId = pacienteOk.json().patientId;
+
+    class AdaptadorConUnRechazo implements MessagePort {
+      async send(message: { to: string; body: string }) {
+        if (message.to === "falla@ejemplo.test") {
+          throw new Error('no existe un adaptador de Twilio para el canal "email"');
+        }
+        return { providerId: "proveedor-ok" };
+      }
+    }
+    setMessagePort(new AdaptadorConUnRechazo());
+
+    const vencidoFalla = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: {
+        patientId: otroPatientId,
+        channel: "email",
+        templateCode: "recordatorio-turno",
+        scheduledAt: new Date(Date.now() - 60_000).toISOString(),
+        vars: { nombre: "Falla", fecha: "ayer", tratamiento: "Limpieza" },
+      },
+    });
+    expect(vencidoFalla.statusCode, JSON.stringify(vencidoFalla.json())).toBe(201);
+
+    const vencidoOk = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: {
+        patientId: okPatientId,
+        channel: "email",
+        templateCode: "recordatorio-turno",
+        scheduledAt: new Date(Date.now() - 60_000).toISOString(),
+        vars: { nombre: "Sin Problemas", fecha: "ayer", tratamiento: "Limpieza" },
+      },
+    });
+    expect(vencidoOk.statusCode, JSON.stringify(vencidoOk.json())).toBe(201);
+
+    const despacho = await app.inject({
+      method: "POST",
+      url: "/v1/comms/dispatch",
+      headers,
+      payload: { limit: 10 },
+    });
+    expect(despacho.statusCode, JSON.stringify(despacho.json())).toBe(200);
+    expect(despacho.json().sent).toBeGreaterThan(0);
+    expect(despacho.json().failed).toBeGreaterThan(0);
+
+    const historialFalla = await app.inject({
+      method: "GET",
+      url: `/v1/comms/patients/${otroPatientId}/messages`,
+      headers,
+    });
+    const estadoFalla = historialFalla
+      .json()
+      .messages.find((m: { template_code: string }) => m.template_code === "recordatorio-turno");
+    expect(estadoFalla.status).toBe("failed");
+    expect(estadoFalla.last_error).toContain("no existe");
   });
 });

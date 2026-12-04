@@ -1872,3 +1872,41 @@ intento conocido igual responde 200 (así no reintenta para siempre algo que nun
 → `HU-054` (adaptador real de Twilio para `comms`, mensajería real) sigue sin empezar — bloqueada
 en parte por lo de arriba, aunque no del todo: el sandbox de WhatsApp no depende de comprar un
 número.
+
+**✅ 2026-12-04 · HU-054 (COM, Should) — adaptador real de Twilio (WhatsApp y SMS)**
+**Solo en local — commit sin `push`, migraciones sin aplicar a la Neon de producción** (esta
+historia no agrega ninguna, pero sigue bajo la misma pausa de despliegue). `comms.getMessagePort()`
+ahora elige `TwilioAdapter` en vez de `MemoryAdapter` cuando están las tres variables de Twilio
+completas (`TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET`), mismo criterio que
+`payments` con Mercado Pago. Sin ruta nueva: el cambio es interno, detrás del mismo `MessagePort`
+que ya usan `enqueueMessage`/`dispatchDue` desde `HU-014`.
+
+**Por qué quedó sin bloquear del todo**: el sandbox de WhatsApp usa un número compartido por
+Twilio para toda cuenta de prueba (`whatsapp:+14155238886`, público, no es un secreto) — no
+depende de comprar nada, así que WhatsApp quedó completo. El SMS comparte el mismo código
+(la API de Twilio es la misma, "Messages"), pero necesita un número propio que la cuenta de prueba
+no deja comprar sin verificar antes un teléfono personal (error 21404 de Twilio, pendiente de
+abajo) — sin `TWILIO_SMS_FROM`, un SMS falla limpio con un motivo claro, sin romper nada más.
+
+**Supuesto tomado (regla 2 de AGENTS.md)**: correo real queda fuera de esta historia — Twilio no
+es su proveedor natural (sería otro servicio, como SendGrid), y no se definió ni se consiguió esa
+cuenta en esta sesión. Un mensaje de canal `email`/`internal` con Twilio real configurado nunca le
+pide nada a la API de Twilio: el adaptador lo rechaza antes, con un error que `shouldRetry` ya
+trata como no reintentable (mismo mecanismo que un email inválido, nada nuevo en `dispatchDue`).
+
+10 pruebas de aceptación nuevas: 6 del adaptador (`twilio-adapter.test.ts`, con `fetch`
+reemplazado — nunca le pegan a la API real), 3 de la selección del puerto por variable de entorno
+(`port.test.ts`) y 1 en `comms.test.ts` que prueba, de punta a punta por la API, que un envío
+rechazado por el proveedor no rompe el despacho de los demás mensajes de la cola.
+
+**Pendientes del lado del usuario, sin cambios desde `HU-053`** (siguen abiertos, no se resolvieron
+en esta historia):
+- Verificar un número de teléfono propio en Twilio para poder comprar un número de SMS
+  (`TWILIO_SMS_FROM`) — sin eso, el envío de SMS real sigue sin poder probarse en vivo, aunque el
+  código ya está listo.
+- Hacer el `join <código>` del sandbox de WhatsApp desde un WhatsApp real, para probar un envío
+  real de punta a punta (el código y las pruebas con proveedor simulado ya están listos sin eso).
+- Borrar `/home/leonardo/Escritorio/AUREA/TWILIO.TXT`, si todavía no se hizo.
+
+→ De `COM`, solo falta un adaptador real de correo (otro proveedor, no Twilio) — fuera de alcance
+de esta sesión, sin una cuenta definida todavía.

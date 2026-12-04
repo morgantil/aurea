@@ -14,11 +14,11 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **737 de 740** en verde (verificado contra base real el 2026-12-04; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
+| Pruebas                | **747 de 750** en verde (verificado contra base real el 2026-12-04; las 3 que faltan son `check:boundaries`, bloqueado por la versión de Node, no por el producto — además, 3 pruebas de `reports.test.ts` usan una hora fija del día y fallan según la hora UTC de la corrida, ver `pendientes.md`) |
 | Tablas con aislamiento | **100** verificadas por `check-rls` (verificado 2026-12-04)   |
 | Permiso fino           | **94** endpoints de escritura (de 102) + **41** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-04) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
-| Commits                | 42                                                            |
+| Commits                | 43                                                            |
 
 ## Qué está listo
 
@@ -57,7 +57,7 @@
 | Cobros (fase 2)                 | ✅ imputación FIFO, recibos numerados y antigüedad de deuda                     |
 | Fichas clínicas (fase 3)        | ✅ plantillas, firma inmutable, enmienda versionada y acceso auditado           |
 | Archivos (fase 3)               | ✅ tipos cerrados, enlaces firmados con vencimiento **que ahora sí se sirven** (`HU-034`, 2026-11-30), borrado auditado, galería de fotos por tipo/profesional/tratamiento y versionado (`HU-035`/`HU-036`, 2026-12-02), retención programada (`HU-047`, 2026-12-03) — con pantalla propia: grilla de galería, comparación antes/después y anotaciones que versionan sin tocar la original (`DOC-04`/`DOC-05`/`HU-048`, 2026-12-03) — cierra las ocho historias de `DOC` |
-| Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora                 |
+| Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora, y adaptador real de Twilio para WhatsApp (sandbox) y SMS detrás del mismo `MessagePort` de siempre, elegido solo si están las credenciales (`HU-054`, 2026-12-04) — el correo real sigue sin adaptador propio (otro proveedor) y el SMS en vivo sigue bloqueado hasta que exista un número propio, ver `pendientes.md` |
 | Reportes (fase 4)               | ✅ los 6 reportes esenciales de `02-alcance-v1.md`: tablero/ingresos, turnos, servicios, saldos (en Cobros), control de caja, primeras consultas y rentabilidad por sesión |
 | Planes y suscripciones (fase 4) | ✅ catálogo, límites por uso **bloqueados de verdad al exceder** (pacientes, sucursales, mensajes, archivos), cambio prorrateado y factura inmutable |
 | Comisiones y personal (fase 4)  | ✅ devengo automático, derivador, honorario por categoría, reversa, liquidación quincenal, pago con asiento contable, reporte y pantalla propia — verificado contra base real (`HU-013`, `HU-026`) |
@@ -73,7 +73,7 @@
 
 | Quién  | Qué | Desde |
 | ------ | --- | ----- |
-| Claude | `HU-051` (check-in y pantalla de llamado), `HU-052` (portal: consentimientos, documentos, fotos, preferencias) y `HU-053` (pago de saldo con Mercado Pago) listas y probadas en local — commits sin `push`, migraciones sin aplicar a la Neon de producción, a pedido explícito del usuario ("no despleguemos hasta que yo avise, juntemos varios commits") | 2026-12-03 |
+| Claude | `HU-051` (check-in y pantalla de llamado), `HU-052` (portal: consentimientos, documentos, fotos, preferencias), `HU-053` (pago de saldo con Mercado Pago) y `HU-054` (adaptador real de Twilio) listas y probadas en local — commits sin `push`, migraciones sin aplicar a la Neon de producción, a pedido explícito del usuario ("no despleguemos hasta que yo avise, juntemos varios commits") | 2026-12-03 |
 
 ## Auditoría PO+QA (2026-11-29)
 
