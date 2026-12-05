@@ -184,12 +184,19 @@ superadmin-y-permisos, de listado con plan, de catálogo de planes, ni de sesió
   adivinar qué paso quedó a medias. Las tablas de solo inserción (`audit.log`,
   `audit.support_session`, etc.) no se pueden borrar ni se intenta de verdad: se verifica que
   estén vacías (lo están siempre, porque un alta fallida nunca llegó a escribir ahí) y se sigue.
+- `HU-005.2`: `resumenNegocio` ahora calcula "centros en riesgo", literal como lo pide el
+  escenario: activo, y (sin ingreso en los últimos 14 días, o con una factura vencida). No existe
+  un campo "fecha de vencimiento" en `platform.invoice`, así que "vencida" se interpretó como
+  "emitida, no pagada, y ya terminó su período" — un supuesto razonable, no una columna nueva
+  inventada. Nueva pantalla: tarjeta "En riesgo" en el resumen de la consola.
 
 **Falta todavía (genuino, no bloqueado por nada externo salvo donde se indica):**
 
 - `HU-005.1`: "consumo del mes" no aparece en el listado de centros (solo plan y último acceso).
-- `HU-005.2`: `resumenNegocio` no calcula "centros en riesgo" (sin ingreso en 14 días o con
-  factura vencida) — el tipo `ResumenNegocio` ni tiene ese campo.
+  No se construyó: el escenario no dice contra qué métrica medir "consumo" (¿mensajes?
+  ¿pacientes? ¿las cinco a la vez, como el límite de un plan?) y los otros campos de esta misma
+  historia (plan, último acceso) sí tenían una interpretación obvia — inventar cuál era el
+  supuesto correcto acá hubiera sido completar el requisito, no implementarlo.
 - `HU-005.3`: cambiar de plan no muestra el prorrateo antes de confirmar (asigna directo).
 - `HU-005.4`: la sesión de soporte **registra** quién, por qué y hasta cuándo, pero no hay ningún
   mecanismo real de impersonación — `abrirSoporte` no emite ningún token para "entrar como el

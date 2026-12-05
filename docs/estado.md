@@ -18,7 +18,7 @@
 | Tablas con aislamiento | **105** verificadas por `check-rls` (verificado 2026-12-05)                                                                                                                                                                |
 | Permiso fino           | **102** endpoints de escritura (de 112) + **45** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-05)                                                                                                |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30)                                                                                                                             |
-| Commits                | 204 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
+| Commits                | 205 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
 
 ## Qué está listo
 
@@ -139,7 +139,8 @@ alta/facturación/último acceso; crear un centro completo (negocio, sucursal y 
 clave temporal, **ahora con plan desde el mismo formulario**) y abrir su detalle para suspenderlo
 o reactivarlo con motivo, asignarle plan, o abrir/cerrar una sesión de soporte. Un alta que falló
 se puede **cancelar** (libera el subdominio). El catálogo de planes se puede **crear**, además de
-activar/desactivar un plan existente (bloqueado si tiene centros, con el motivo).
+activar/desactivar un plan existente (bloqueado si tiene centros, con el motivo). El resumen
+ahora muestra **centros en riesgo** (sin ingreso en 14 días o con factura vencida).
 
 El token es por superadmin y se guarda como `sha256`; el secreto global de desarrollo se retiró.
 

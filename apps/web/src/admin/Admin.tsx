@@ -218,6 +218,11 @@ export function Admin() {
                 : "suspendidos o fallidos"}
             </p>
           </div>
+          <div className="kpi">
+            <p className="kpi-etiqueta">En riesgo</p>
+            <p className="kpi-valor">{resumen?.enRiesgo ?? 0}</p>
+            <p className="kpi-detalle">sin ingreso en 14 días o con factura vencida</p>
+          </div>
         </div>
 
         {cargando ? <p className="ayuda">Cargando centros…</p> : null}

@@ -2415,3 +2415,13 @@ plan nuevo en el catálogo para siempre (no hay "borrar un plan", a propósito �
 Mismo problema que ya se había encontrado y resuelto para negocios de prueba, pero para planes
 nunca se resolvió. No se implementó un borrado (sería inventar un requisito que `HU-005.5` no
 pide); se deja anotado para quien lo note en la consola real.
+
+---
+
+**2026-12-05 · `HU-005.2`: ahora calcula "centros en riesgo"**
+`resumenNegocio` no tenía ese campo (ver "Progreso" en `docs/historias/HU-005-panel-del-operador.md`).
+Se agregó: activo, y (sin ingreso en 14 días o con una factura emitida cuyo período ya terminó
+— no hay columna de vencimiento, se usó esa interpretación). Probado con el delta antes/después
+de introducir un caso de cada tipo, para no depender de cuántos negocios de prueba haya ya en la
+base. Sigue sin resolverse "consumo del mes" en el listado de `HU-005.1` (no bloqueado: falta
+decidir contra qué métrica medirlo, no es trabajo pendiente de hacer sin esa decisión).

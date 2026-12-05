@@ -136,6 +136,7 @@ export interface ResumenNegocio {
   enPreparacion: number;
   fallidos: number;
   altasDelMes: number;
+  enRiesgo: number;
   mrrMinor: string;
   moneda: string;
 }

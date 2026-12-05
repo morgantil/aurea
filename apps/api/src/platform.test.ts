@@ -670,3 +670,81 @@ describe("cancelar un alta que falló (HU-005.1)", () => {
     }).catch(() => undefined);
   });
 });
+
+describe("centros en riesgo en el resumen (HU-005.2)", () => {
+  it("sin ingreso en 14 días cuenta como riesgo; una factura vencida, también", async () => {
+    const { withPlatformTx: tx } = await import("@aurea/db");
+
+    const antes = await app.inject({ method: "GET", url: "/v1/platform/summary", headers: auth });
+    const enRiesgoAntes = antes.json().enRiesgo as number;
+
+    const sub = `riesgo-acceso-${Date.now().toString(36)}`;
+    const adminEmail = `admin-${sub}@aurea.local`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: { name: "Riesgo Acceso", subdomain: sub, adminEmail, adminName: "Admin Riesgo" },
+    });
+    const tenantId1 = alta.json().tenantId;
+    await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      headers: { "x-tenant-id": tenantId1 },
+      payload: { email: adminEmail, password: alta.json().admin.temporaryPassword },
+    });
+    // el único acceso de este tenant quedó hace 20 días: entra en riesgo por inactividad
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId1 as never }, async (q) =>
+      q.query(
+        "UPDATE iam.session SET last_seen_at = now() - interval '20 days' WHERE tenant_id = $1",
+        [tenantId1],
+      ),
+    );
+
+    const conUnoEnRiesgo = await app.inject({
+      method: "GET",
+      url: "/v1/platform/summary",
+      headers: auth,
+    });
+    expect(conUnoEnRiesgo.json().enRiesgo).toBe(enRiesgoAntes + 1);
+
+    const sub2 = `riesgo-factura-${Date.now().toString(36)}`;
+    const alta2 = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: {
+        name: "Riesgo Factura",
+        subdomain: sub2,
+        adminEmail: `admin-${sub2}@aurea.local`,
+        adminName: "Admin Riesgo Factura",
+      },
+    });
+    const tenantId2 = alta2.json().tenantId;
+    // factura emitida cuyo período ya terminó, nunca pagada
+    await tx(async (q) =>
+      q.query(
+        `INSERT INTO platform.invoice (id, tenant_id, number, period_start, period_end, amount_minor, status)
+         VALUES (gen_random_uuid(), $1, $2, now() - interval '60 days', now() - interval '30 days', 1000, 'issued')`,
+        [tenantId2, `RIESGO-${Date.now()}`],
+      ),
+    );
+
+    const conDosEnRiesgo = await app.inject({
+      method: "GET",
+      url: "/v1/platform/summary",
+      headers: auth,
+    });
+    expect(conDosEnRiesgo.json().enRiesgo).toBe(enRiesgoAntes + 2);
+
+    await tx(async (q) => {
+      for (const id of [tenantId1, tenantId2]) {
+        await q.query("DELETE FROM platform.invoice WHERE tenant_id = $1", [id]);
+        await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [id]);
+        await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [id]);
+        await q.query("DELETE FROM platform.tenant WHERE id = $1", [id]);
+      }
+    }).catch(() => undefined);
+  });
+});
