@@ -10,12 +10,14 @@ export {
   type PaymentsContext,
   type ReconciliationGap,
   reconcilePayments,
+  refundBalancePayment,
 } from "./src/application/payment.ts";
 export { getPaymentPort, MemoryAdapter, setPaymentPort } from "./src/application/port.ts";
 export {
   assertHasBalance,
   type PaymentPort,
   type ProviderPaymentSummary,
+  type RefundResult,
 } from "./src/domain/payment.ts";
 export { paymentsRoutes } from "./src/interface/routes.ts";
 

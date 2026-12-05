@@ -11,13 +11,16 @@ import type {
   PaymentPreferenceResult,
   ProviderPayment,
   ProviderPaymentSummary,
+  RefundResult,
 } from "../domain/payment.ts";
 import { MercadoPagoAdapter } from "./mercadopago-adapter.ts";
 
 /** Adaptador de memoria: no llama a ningún proveedor; las pruebas simulan el aviso del webhook. */
 export class MemoryAdapter implements PaymentPort {
   public readonly created: { externalId: string; input: PaymentPreferenceInput }[] = [];
+  public readonly refunded: { providerPaymentId: string; amountMinor: bigint }[] = [];
   private readonly pagos = new Map<string, ProviderPaymentSummary>();
+  private refundResponse: RefundResult["status"] = "approved";
 
   async createPreference(input: PaymentPreferenceInput): Promise<PaymentPreferenceResult> {
     const externalId = input.externalReference;
@@ -44,6 +47,20 @@ export class MemoryAdapter implements PaymentPort {
         pago.dateApproved >= input.from &&
         pago.dateApproved <= input.to,
     );
+  }
+
+  async refundPayment(providerPaymentId: string, amountMinor: bigint): Promise<RefundResult> {
+    this.refunded.push({ providerPaymentId, amountMinor });
+    return {
+      id: `refund-${providerPaymentId}-${this.refunded.length}`,
+      status: this.refundResponse,
+      amountMinor,
+    };
+  }
+
+  /** Solo para pruebas: fuerza lo que el proveedor respondería al próximo reembolso. */
+  simulateRefundResponse(status: RefundResult["status"]): void {
+    this.refundResponse = status;
   }
 
   /** Solo para pruebas: deja preparado lo que Mercado Pago reportaría para ese pago. */

@@ -11,6 +11,7 @@ import type {
   PaymentPreferenceResult,
   ProviderPayment,
   ProviderPaymentSummary,
+  RefundResult,
 } from "../domain/payment.ts";
 
 const BASE_URL = "https://api.mercadopago.com";
@@ -121,5 +122,31 @@ export class MercadoPagoAdapter implements PaymentPort {
         externalReference: resultado.external_reference,
         dateApproved: resultado.date_approved,
       }));
+  }
+
+  /** Reembolso (`COB-06`, `HU-060`): síncrono — la API responde con el resultado en el momento. */
+  async refundPayment(providerPaymentId: string, amountMinor: bigint): Promise<RefundResult> {
+    const respuesta = await fetch(`${BASE_URL}/v1/payments/${providerPaymentId}/refunds`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ amount: Number(amountMinor) / 100 }),
+    });
+
+    if (!respuesta.ok) {
+      throw new Error(
+        `mercado pago rechazó el reembolso: ${respuesta.status} ${await respuesta.text()}`,
+      );
+    }
+
+    const cuerpo = (await respuesta.json()) as { id: number | string; status: string };
+    const estado =
+      cuerpo.status === "approved" || cuerpo.status === "pending" || cuerpo.status === "rejected"
+        ? cuerpo.status
+        : "other";
+
+    return { id: String(cuerpo.id), status: estado, amountMinor };
   }
 }

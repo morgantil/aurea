@@ -147,6 +147,11 @@ export const PERMISSIONS: Record<
   "finance.cash.close": { description: "Cerrar caja", scope: "branch" },
   "finance.cash.reopen": { description: "Reabrir caja", scope: "branch", sensitive: true },
   "finance.payment.reverse": { description: "Anular un cobro", scope: "branch", sensitive: true },
+  "payments.refund.write": {
+    description: "Reembolsar, total o parcialmente, un pago online",
+    scope: "branch",
+    sensitive: true,
+  },
   "sales.quote.create": { description: "Crear presupuestos", scope: "cartera" },
   "sales.quote.convert": { description: "Convertir presupuesto en venta", scope: "cartera" },
   "sales.sale.cancel": { description: "Anular una venta", scope: "cartera", sensitive: true },

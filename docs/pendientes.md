@@ -2029,6 +2029,41 @@ con `tenantId: null`, y uno cuyo intento quedó `pending` (el webhook nunca lleg
 negocio correcto. `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` por
 versión de Node): 782 de 785.
 
+**✅ 2026-12-04 · HU-060 (COB-06, Should) — reembolsos online**
+`COB-06` pide devolver total o parcialmente un pago, con el movimiento compensatorio y
+trazabilidad. Se agregó `refundPayment` al `PaymentPort` (la API de reembolsos de Mercado Pago es
+síncrona — no hizo falta ningún webhook nuevo), `finance.refundPayment` (espejo exacto de
+`registerPayment`: debita la contrapartida, acredita de vuelta al paciente) y la tabla
+`payments.refund` (0060-payments-refunds.sql) que registra cada reembolso con su motivo —
+de solo lectura una vez insertado, sin `UPDATE`/`DELETE` otorgado.
+
+Lo disponible para reembolsar se calcula sumando `payments.refund` existentes contra
+`amount_minor` del intento, en vez de guardar un contador aparte — una sola fuente de verdad. El
+`payment_intent` pasa a `'refunded'` solo cuando lo reembolsado llega al total; un reembolso
+parcial lo deja en `'paid'`, con el resto todavía disponible.
+
+Permiso nuevo: `payments.refund.write` (alcance sucursal, `sensitive: true`, solo `admin` por
+defecto) — mismo criterio que ya tiene `finance.payment.reverse` para anular un cobro en efectivo.
+
+**Hallazgo de seguridad, no corregido en esta historia**: al buscar cómo estaba protegida
+`finance.payment.reverse` para copiar el mismo criterio, se encontró que
+`packages/modules/finance/src/interface/collections-routes.ts` (4 rutas: aplicar un cobro,
+anularlo, ver el detalle de un pago y la antigüedad de deuda) **no llama a `requirePermission` en
+ninguna de las cuatro** — cualquier usuario autenticado del negocio, sin importar su rol, puede
+anular un cobro o ver el detalle de un pago de otro. Esto es invisible para `check-authz.mjs`
+porque el script solo escanea `src/interface/routes.ts` de cada módulo (la convención de nombre
+de archivo de todos los demás módulos) y `finance` es el único que reparte sus rutas en un
+segundo archivo (`collections-routes.ts`) que el escáner nunca mira — ni un error falso positivo
+ni un hueco en la lista de exentos, un punto ciego real de la herramienta. No se corrigió acá
+porque es `finance`, no `payments`, y tocarlo sin que sea el foco de la historia se sale de la
+regla 1 de `AGENTS.md` — queda para la próxima historia que se dedique a esto, con la decisión de
+qué permiso le corresponde a cada una de las cuatro rutas.
+
+9 pruebas de aceptación nuevas (`apps/api/src/payments.test.ts`): reembolso total, reembolso
+parcial que deja el resto disponible y luego bloquea un tercer intento, sin motivo, sobre un pago
+nunca acreditado, el proveedor lo rechaza, y sin el permiso. `pnpm verify` completo en verde salvo
+lo ya conocido (`check:boundaries` por versión de Node): 788 de 791.
+
 **✅ 2026-12-04 · HU-054 (COM, Should) — adaptador real de Twilio (WhatsApp y SMS)**
 **Solo en local — commit sin `push`, migraciones sin aplicar a la Neon de producción** (esta
 historia no agrega ninguna, pero sigue bajo la misma pausa de despliegue). `comms.getMessagePort()`

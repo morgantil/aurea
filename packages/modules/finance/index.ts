@@ -19,6 +19,7 @@ export {
   type FinanceContext,
   openCashSession,
   postJournal,
+  refundPayment,
   registerPayment,
 } from "./src/application/ledger.ts";
 export {

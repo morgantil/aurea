@@ -5,13 +5,21 @@
  * El pago del saldo desde el portal se expone en `/v1/portal/payments` (módulo `portal`), porque
  * es ahí donde ya vive la sesión del paciente. La conciliación (`COB-07`, `HU-059`) también vive
  * acá, pero con su propio esquema de autenticación: es una operación de operador de plataforma,
- * no de un negocio — ver la historia para el porqué.
+ * no de un negocio — ver la historia para el porqué. El reembolso (`COB-06`, `HU-060`) sí es una
+ * acción de negocio, con sesión y permiso normales.
  */
 
-import { DomainError, toProblem } from "@aurea/kernel";
+import { withTenantTx } from "@aurea/db";
+import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import { authenticateOperator } from "@aurea/module-platform";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { handleMercadoPagoWebhook, reconcilePayments } from "../application/payment.ts";
+import {
+  handleMercadoPagoWebhook,
+  type PaymentsContext,
+  reconcilePayments,
+  refundBalancePayment,
+} from "../application/payment.ts";
 
 async function requireOperator(request: FastifyRequest) {
   const header = request.headers.authorization ?? "";
@@ -22,6 +30,37 @@ async function requireOperator(request: FastifyRequest) {
 function fail(reply: FastifyReply, error: unknown): void {
   const problem = toProblem(error, { production: process.env.NODE_ENV === "production" });
   reply.code(problem.status).type("application/problem+json").send(problem);
+}
+
+function contexto(request: FastifyRequest): PaymentsContext {
+  const tenantId = request.headers["x-tenant-id"];
+  const userId = request.headers["x-user-id"];
+  if (typeof tenantId !== "string" || !tenantId) {
+    throw new DomainError("UNAUTHENTICATED", "falta x-tenant-id");
+  }
+  return {
+    tenantId: tenantId as TenantId,
+    ...(typeof userId === "string" && userId ? { userId: userId as UserId } : {}),
+  };
+}
+
+/**
+ * `payments.refund.write` es de alcance sucursal: hay que resolver la sucursal del intento de
+ * pago *antes* de llamar a `requirePermission`, mismo criterio que ya usa `finance` para la caja.
+ */
+async function marcarSucursalDelIntento(
+  request: FastifyRequest,
+  paymentIntentId: string,
+): Promise<void> {
+  const fila = await withTenantTx(contexto(request), async (tx) => {
+    const { rows } = await tx.query("SELECT branch_id FROM payments.payment_intent WHERE id = $1", [
+      paymentIntentId,
+    ]);
+    return rows[0] as { branch_id?: string } | undefined;
+  });
+  if (fila?.branch_id) {
+    (request.query as Record<string, unknown>).branchId = fila.branch_id;
+  }
 }
 
 export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
@@ -44,6 +83,27 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
         throw new DomainError("VALIDATION_FAILED", "from y to son obligatorios");
       }
       reply.send(await reconcilePayments({ from: query.from, to: query.to }));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/payments/:id/refund", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      await marcarSucursalDelIntento(request, id);
+      await requirePermission("payments.refund.write")(request as AuthedRequest, reply);
+      const body = request.body as { reason?: string; amount?: string };
+      if (!body?.reason?.trim()) {
+        throw new DomainError("VALIDATION_FAILED", "reason es obligatorio");
+      }
+      reply.code(201).send(
+        await refundBalancePayment(contexto(request), {
+          paymentIntentId: id,
+          reason: body.reason,
+          ...(body.amount ? { amountMinor: parse(body.amount, "ARS").amount } : {}),
+        }),
+      );
     } catch (error) {
       fail(reply, error);
     }

@@ -233,6 +233,74 @@ export async function registerPayment(
   });
 }
 
+/**
+ * Reembolso (`COB-06`, `HU-060`): espejo exacto de `registerPayment` — debita la contrapartida
+ * (banco/caja según el medio del pago original) y acredita de vuelta la cuenta del cliente, por
+ * el importe reembolsado. No toca `finance.payment`: el estado del intento de pago online es
+ * responsabilidad de `payments.payment_intent`, no de este asiento.
+ */
+export async function refundPayment(
+  context: FinanceContext,
+  input: { paymentId: string; amountMinor: bigint; reason: string; idempotencyKey?: string },
+): Promise<{ entryId: string }> {
+  if (!input.reason?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "un reembolso necesita un motivo");
+  }
+  if (input.amountMinor <= 0n) {
+    throw new DomainError("VALIDATION_FAILED", "el importe del reembolso debe ser mayor que cero");
+  }
+
+  return withTenantTx(context, async (tx) => {
+    const pago = await tx.query(
+      "SELECT patient_id, branch_id, method FROM finance.payment WHERE id = $1",
+      [input.paymentId],
+    );
+    const fila = pago.rows[0];
+    if (!fila) {
+      throw new DomainError("NOT_FOUND", "el pago no existe", { paymentId: input.paymentId });
+    }
+
+    const paciente = await ensureAccount(tx, context.tenantId, {
+      kind: "patient",
+      code: patientAccountCode(fila.patient_id as string),
+      patientId: fila.patient_id as string,
+    });
+    const contrapartida = await ensureAccount(tx, context.tenantId, {
+      kind: fila.method === "cash" ? "cash" : "bank",
+      code:
+        fila.method === "cash" ? branchCashCode(fila.branch_id as string) : `bank:${fila.method}`,
+      branchId: fila.branch_id as string,
+    });
+
+    const { entryId } = await postJournal(tx, context.tenantId, {
+      kind: "refund",
+      sourceType: "payment",
+      sourceId: input.paymentId,
+      memo: `Reembolso: ${input.reason}`,
+      ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+      lines: [
+        { accountId: contrapartida, debitMinor: 0n, creditMinor: input.amountMinor },
+        { accountId: paciente, debitMinor: input.amountMinor, creditMinor: 0n },
+      ],
+    });
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "finance.payment.refunded",
+        tenantId: context.tenantId,
+        payload: {
+          paymentId: input.paymentId,
+          amountMinor: input.amountMinor.toString(),
+          reason: input.reason,
+        },
+      }),
+    );
+
+    return { entryId };
+  });
+}
+
 /** Saldo del cliente y sus últimos movimientos. */
 export async function accountStatement(context: FinanceContext, patientId: string, limit = 50) {
   return withTenantTx(context, async (tx) => {

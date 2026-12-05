@@ -24,8 +24,8 @@ export {
   revokeAllSessions,
   revokeSession,
   revokeSessionById,
-  type SessionListItem,
   SESSION_TTL_MS,
+  type SessionListItem,
   sessionUser,
   verifyPassword,
 } from "./src/application/iam.ts";

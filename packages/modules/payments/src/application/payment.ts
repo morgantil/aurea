@@ -3,7 +3,11 @@
  */
 import { withPlatformTx, withTenantTx } from "@aurea/db";
 import { DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
-import { accountStatement, registerPayment } from "@aurea/module-finance";
+import {
+  accountStatement,
+  refundPayment as postRefundEntry,
+  registerPayment,
+} from "@aurea/module-finance";
 import { assertHasBalance } from "../domain/payment.ts";
 import { getPaymentPort } from "./port.ts";
 
@@ -171,4 +175,101 @@ export async function reconcilePayments(input: {
   });
 
   return { checked: aprobados.length, gaps: huecos };
+}
+
+/**
+ * Reembolso, total o parcial, de un pago online ya acreditado (`COB-06`, `HU-060`). Lo inicia el
+ * negocio (permiso `payments.refund.write`), no el paciente.
+ */
+export async function refundBalancePayment(
+  context: PaymentsContext,
+  input: { paymentIntentId: string; amountMinor?: bigint; reason: string },
+): Promise<{ refundId: string; amountMinor: string; entryId: string }> {
+  if (!input.reason?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "un reembolso necesita un motivo");
+  }
+
+  const intento = await withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT pi.id, pi.payment_id, pi.provider_payment_id, pi.amount_minor, pi.status,
+              COALESCE(
+                (SELECT sum(r.amount_minor) FROM payments.refund r WHERE r.payment_intent_id = pi.id),
+                0
+              ) AS refunded
+         FROM payments.payment_intent pi
+        WHERE pi.id = $1`,
+      [input.paymentIntentId],
+    );
+    return rows[0] ?? null;
+  });
+  if (!intento) {
+    throw new DomainError("NOT_FOUND", "el intento de pago no existe", {
+      paymentIntentId: input.paymentIntentId,
+    });
+  }
+  if (intento.status !== "paid" || !intento.provider_payment_id || !intento.payment_id) {
+    throw new DomainError(
+      "PRECONDITION_FAILED",
+      "solo se puede reembolsar un pago que ya se acreditó",
+    );
+  }
+
+  const totalMinor = BigInt(intento.amount_minor);
+  const yaReembolsado = BigInt(intento.refunded);
+  const disponible = totalMinor - yaReembolsado;
+  const monto = input.amountMinor ?? disponible;
+
+  if (monto <= 0n || monto > disponible) {
+    throw new DomainError("VALIDATION_FAILED", "el importe del reembolso no es válido", {
+      amountMinor: monto.toString(),
+      disponible: disponible.toString(),
+    });
+  }
+
+  const reembolso = await getPaymentPort().refundPayment(
+    intento.provider_payment_id as string,
+    monto,
+  );
+  if (reembolso.status !== "approved") {
+    throw new DomainError("PRECONDITION_FAILED", "el proveedor no aprobó el reembolso", {
+      status: reembolso.status,
+    });
+  }
+
+  const { entryId } = await postRefundEntry(context, {
+    paymentId: intento.payment_id as string,
+    amountMinor: monto,
+    reason: input.reason,
+    idempotencyKey: `refund:${intento.id}:${reembolso.id}`,
+  });
+
+  const refundId = uuidv7();
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO payments.refund
+         (tenant_id, id, payment_intent_id, provider_refund_id, amount_minor, reason, entry_id, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [
+        context.tenantId,
+        refundId,
+        intento.id,
+        reembolso.id,
+        monto,
+        input.reason,
+        entryId,
+        context.userId ?? null,
+      ],
+    );
+
+    if (yaReembolsado + monto >= totalMinor) {
+      await tx.query(
+        `UPDATE payments.payment_intent
+            SET status = 'refunded', updated_at = now(), version = version + 1
+          WHERE id = $1`,
+        [intento.id],
+      );
+    }
+  });
+
+  return { refundId, amountMinor: monto.toString(), entryId };
 }

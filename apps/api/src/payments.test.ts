@@ -365,3 +365,162 @@ describe("conciliación con Mercado Pago (COB-07, HU-059)", () => {
     expect(hueco).toMatchObject({ reason: "status_mismatch", tenantId });
   });
 });
+
+describe("reembolsos online (COB-06, HU-060)", () => {
+  /** Paga el saldo y lo acredita por webhook; devuelve el payment_intent y lo que se cobró. */
+  async function pagarYAcreditar(amount: string): Promise<{
+    paymentIntentId: string;
+    amountMinor: bigint;
+  }> {
+    await darSaldo(amount);
+    portalToken = await emitirTokenPortal();
+    const saldo = await app.inject({
+      method: "GET",
+      url: "/v1/portal/me",
+      headers: { authorization: `Bearer ${portalToken}` },
+    });
+    const amountMinor = BigInt(saldo.json().balanceMinor);
+
+    const inicio = await app.inject({
+      method: "POST",
+      url: "/v1/portal/payments",
+      headers: { authorization: `Bearer ${portalToken}` },
+    });
+    const { paymentIntentId } = inicio.json();
+
+    const providerPaymentId = `mp-reembolso-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    puerto.simulate(providerPaymentId, {
+      status: "approved",
+      amountMinor,
+      externalReference: paymentIntentId,
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/payments/webhooks/mercadopago",
+      payload: { type: "payment", data: { id: providerPaymentId } },
+    });
+
+    return { paymentIntentId, amountMinor };
+  }
+
+  it("rechaza sin motivo", async () => {
+    const { paymentIntentId } = await pagarYAcreditar("100.00");
+    const respuesta = await app.inject({
+      method: "POST",
+      url: `/v1/payments/${paymentIntentId}/refund`,
+      headers,
+      payload: {},
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(400);
+  });
+
+  it("reembolsa todo el pago, actualiza el payment_intent y devuelve la deuda a la cuenta", async () => {
+    const { paymentIntentId, amountMinor } = await pagarYAcreditar("200.00");
+
+    const antes = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${patientId}/account`,
+      headers,
+    });
+    const saldoAntes = BigInt(antes.json().balanceMinor ?? antes.json().balance_minor ?? "0");
+
+    const reembolso = await app.inject({
+      method: "POST",
+      url: `/v1/payments/${paymentIntentId}/refund`,
+      headers,
+      payload: { reason: "el paciente canceló el tratamiento" },
+    });
+    expect(reembolso.statusCode, JSON.stringify(reembolso.json())).toBe(201);
+    expect(reembolso.json().amountMinor).toBe(amountMinor.toString());
+
+    const despues = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${patientId}/account`,
+      headers,
+    });
+    const saldoDespues = BigInt(despues.json().balanceMinor ?? despues.json().balance_minor ?? "0");
+    expect(saldoDespues - saldoAntes).toBe(amountMinor);
+  });
+
+  it("reembolso parcial deja el payment_intent disponible para el resto", async () => {
+    const { paymentIntentId, amountMinor } = await pagarYAcreditar("150.00");
+    const mitad = amountMinor / 2n;
+
+    const primero = await app.inject({
+      method: "POST",
+      url: `/v1/payments/${paymentIntentId}/refund`,
+      headers,
+      payload: { reason: "devolución parcial", amount: (Number(mitad) / 100).toFixed(2) },
+    });
+    expect(primero.statusCode, JSON.stringify(primero.json())).toBe(201);
+
+    // el resto sí se puede reembolsar: el intento sigue "paid", no "refunded"
+    const segundo = await app.inject({
+      method: "POST",
+      url: `/v1/payments/${paymentIntentId}/refund`,
+      headers,
+      payload: { reason: "el resto" },
+    });
+    expect(segundo.statusCode, JSON.stringify(segundo.json())).toBe(201);
+
+    // y ya no queda nada más para reembolsar
+    const tercero = await app.inject({
+      method: "POST",
+      url: `/v1/payments/${paymentIntentId}/refund`,
+      headers,
+      payload: { reason: "de nuevo" },
+    });
+    expect(tercero.statusCode, JSON.stringify(tercero.json())).toBe(412);
+  });
+
+  it("no se puede reembolsar un pago que nunca se acreditó", async () => {
+    await darSaldo("80.00");
+    portalToken = await emitirTokenPortal();
+    const inicio = await app.inject({
+      method: "POST",
+      url: "/v1/portal/payments",
+      headers: { authorization: `Bearer ${portalToken}` },
+    });
+    const { paymentIntentId } = inicio.json();
+
+    const respuesta = await app.inject({
+      method: "POST",
+      url: `/v1/payments/${paymentIntentId}/refund`,
+      headers,
+      payload: { reason: "no corresponde" },
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(412);
+  });
+
+  it("si el proveedor rechaza el reembolso, no se genera ningún asiento", async () => {
+    const { paymentIntentId } = await pagarYAcreditar("90.00");
+    puerto.simulateRefundResponse("rejected");
+
+    const respuesta = await app.inject({
+      method: "POST",
+      url: `/v1/payments/${paymentIntentId}/refund`,
+      headers,
+      payload: { reason: "lo intenta, pero el proveedor dice que no" },
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(412);
+  });
+
+  it("sin el permiso, se rechaza con 403", async () => {
+    const { paymentIntentId } = await pagarYAcreditar("60.00");
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+
+    const respuesta = await app.inject({
+      method: "POST",
+      url: `/v1/payments/${paymentIntentId}/refund`,
+      headers: sinPermiso.headers,
+      payload: { reason: "igual lo intento" },
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(403);
+  });
+});

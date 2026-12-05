@@ -32,11 +32,20 @@ export interface ProviderPaymentSummary extends ProviderPayment {
   dateApproved: string | null;
 }
 
+/** Respuesta del proveedor a una solicitud de reembolso (`COB-06`, `HU-060`). */
+export interface RefundResult {
+  id: string;
+  status: "approved" | "pending" | "rejected" | "other";
+  amountMinor: bigint;
+}
+
 export interface PaymentPort {
   createPreference(input: PaymentPreferenceInput): Promise<PaymentPreferenceResult>;
   fetchPayment(providerPaymentId: string): Promise<ProviderPayment>;
   /** Pagos aprobados por el proveedor en el rango, para conciliar contra lo registrado. */
   listApprovedPayments(input: { from: string; to: string }): Promise<ProviderPaymentSummary[]>;
+  /** Pide la devolución, total o parcial, de un pago ya aprobado. */
+  refundPayment(providerPaymentId: string, amountMinor: bigint): Promise<RefundResult>;
 }
 
 /** No se puede iniciar un pago si no hay nada que cobrarle al paciente. */
