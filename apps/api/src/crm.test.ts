@@ -72,6 +72,22 @@ describe("clientes", () => {
     expect(response.statusCode).toBe(409);
   });
 
+  it("el alta queda auditada: quién, cuándo y con qué datos iniciales", async () => {
+    const historial = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/patient/${patientId}`,
+      headers,
+    });
+    expect(historial.statusCode, JSON.stringify(historial.json())).toBe(200);
+    const alta = historial
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "crm.patient.created");
+    expect(alta).toBeDefined();
+    expect(alta.detail).toMatchObject({ fullName: "Ana Gómez", document: "30.111.222" });
+    expect(alta.actor_user_id).toBeTruthy();
+    expect(alta.created_at).toBeTruthy();
+  });
+
   it("busca por nombre, documento y teléfono", async () => {
     for (const q of ["Ana", "30111222", "1140001001"]) {
       const response = await app.inject({

@@ -6,6 +6,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { recordAccess } from "@aurea/module-audit";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { listConsentDocuments, publishConsentDocument } from "../application/consent-document.ts";
@@ -58,6 +59,16 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
         ...(body?.birthDate ? { birthDate: body.birthDate } : {}),
         ...(body?.email ? { email: body.email } : {}),
         ...(body?.phone ? { phone: body.phone } : {}),
+      });
+      // CLI-05/HU-001 (CA-05): quién dio de alta, cuándo y con qué datos iniciales.
+      await recordAccess(contexto(request), {
+        action: "crm.patient.created",
+        entityType: "patient",
+        entityId: resultado.patientId,
+        detail: {
+          fullName: body?.fullName ?? "",
+          ...(body?.document ? { document: body.document } : {}),
+        },
       });
       reply.code(201).send(resultado);
     } catch (error) {

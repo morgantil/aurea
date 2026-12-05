@@ -483,6 +483,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-audit':
+        specifier: workspace:*
+        version: link:../audit
       '@aurea/module-billing':
         specifier: workspace:*
         version: link:../billing

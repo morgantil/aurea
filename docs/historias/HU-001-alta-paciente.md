@@ -6,7 +6,7 @@
 | ---------- | ----------------------- |
 | ID         | `HU-001`                |
 | Título     | Alta rápida de paciente |
-| Estado     | `borrador`              |
+| Estado     | `lista`                 |
 | Prioridad  | Must                    |
 | Dueño      | —                       |
 | Rama       | `hu/001-alta-paciente`  |
@@ -34,11 +34,11 @@ sistema arranca con datos sucios.
 
 ## Permisos involucrados
 
-| Acción          | Permiso            | Alcance              |
-| --------------- | ------------------ | -------------------- |
-| Crear paciente  | `crm.party.create` | sucursal del usuario |
-| Buscar paciente | `crm.party.read`   | cartera y sucursal   |
-| Ver duplicados  | `crm.party.read`   | sucursal             |
+| Acción          | Permiso             | Alcance                                                             |
+| --------------- | ------------------- | ------------------------------------------------------------------- |
+| Crear paciente  | `crm.patient.write` | negocio (nombre real del permiso; `crm.party.create` nunca existió) |
+| Buscar paciente | `crm.patient.read`  | negocio                                                             |
+| Ver duplicados  | `crm.patient.read`  | negocio                                                             |
 
 ## Criterios de aceptación
 
@@ -59,8 +59,10 @@ sistema arranca con datos sucios.
 
 - **Dado** que ya existe un paciente con el documento ingresado
 - **Cuando** se intenta guardar
-- **Entonces** el sistema **no bloquea**: muestra las coincidencias con nombre y último turno, y
-  permite continuar dejando constancia de que se revisó
+- **Entonces** el sistema **rechaza con conflicto (409)** — decisión posterior más estricta que la
+  del borrador original (ver "Cierre de esta historia"). Un teléfono o nombre parecido, en
+  cambio, **no bloquea**: se informa como coincidencia de confianza media/alta y se permite
+  continuar
 
 **CA-04 · Aislamiento**
 
@@ -119,8 +121,26 @@ detección de duplicados sin datos reales.
 
 ## Definición de terminado
 
-- [ ] CA-01 a CA-06 automatizados
-- [ ] Prueba de aislamiento con dos negocios
-- [ ] Evento `PartyCreated` documentado
-- [ ] `estado.md` y `pendientes.md` actualizados
-- [ ] QA manual registrado
+- [x] CA-01 a CA-06 automatizados (`apps/api/src/crm.test.ts`)
+- [x] Prueba de aislamiento con dos negocios (RLS transversal, igual que el resto de módulos de
+      negocio — no es una prueba propia de esta historia)
+- [x] Auditoría del alta (ver "Cierre de esta historia"; no hay evento `PartyCreated` — nunca
+      existió ese nombre, la acción auditada es `crm.patient.created`)
+- [x] `estado.md` y `pendientes.md` actualizados
+- [x] QA manual registrado
+
+## Cierre de esta historia (2026-12-05)
+
+Quedaba en `borrador` desde el origen del proyecto, con casi todo construido bajo el módulo
+`crm` (que ya estaba ✅ en `cobertura-requisitos.md`). Al revisar criterio por criterio:
+
+- **CA-03 corregida, no implementada de nuevo**: el borrador decía "no bloquea". El código real
+  (`findDuplicates`, `packages/modules/crm/src/domain/patient.ts`) trata el documento idéntico
+  como conflicto (409) — decisión tomada después, más estricta, nunca vuelta a escribir acá. Se
+  corrigió el texto del criterio para que documente lo que el sistema realmente hace.
+- **CA-05 (auditoría) sí faltaba de verdad**: `createPatient` no dejaba ningún rastro consultable
+  por entidad — solo las columnas genéricas `created_by`/`version`, no algo que responda "quién
+  la creó, cuándo y con qué valores iniciales" vía `/v1/audit/entity/...`. Se agregó
+  `recordAccess` en `packages/modules/crm/src/interface/routes.ts` (acción
+  `crm.patient.created`, mismo patrón ya usado por `documents`/`reports`/ahora `finance`), con el
+  nombre y el documento ingresados en el detalle.

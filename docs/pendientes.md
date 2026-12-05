@@ -2347,12 +2347,9 @@ criterio, contra el código real — ver cada historia para el detalle:
 - `HU-004` (cierre de caja): **cerrada** (ver su propia sección "Cierre de esta historia"), le
   faltaba de verdad la reapertura (`finance.cash.reopen` sin implementación) y la auditoría del
   cierre/reapertura — ambas agregadas.
-- `HU-001` (alta de paciente): casi todo cubierto; el criterio de "documento duplicado no
-  bloquea" quedó desactualizado — el código real lo trata como conflicto (409), decisión
-  posterior más estricta nunca vuelta a escribir en la historia. Pendiente: corregir el texto de
-  esa historia y decidir si la auditoría automática de alta de paciente (hoy no se audita la
-  creación, solo lecturas sensibles en otros módulos) es un gap a cerrar acá o una decisión de
-  alcance más amplia del módulo `audit` completo.
+- `HU-001` (alta de paciente): **cerrada** (2026-12-05) — se corrigió el texto de CA-03
+  (documento idéntico es conflicto 409, no advertencia) y se agregó la auditoría del alta que
+  faltaba de verdad (`crm.patient.created`, mismo patrón que `finance` en `HU-004`).
 - `HU-003` (presupuesto y conversión): falta de verdad un tope de descuento con estado "pendiente
   de autorización" — hoy cualquiera con permiso de presupuesto aplica cualquier descuento sin
   tope. No está bloqueado (es una decisión de negocio chica, como el monto de la seña en
