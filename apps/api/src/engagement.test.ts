@@ -404,3 +404,226 @@ describe("segmentos", () => {
     expect(escritura.statusCode).toBe(403);
   });
 });
+
+describe("seguimientos y alertas (RET-03/RET-04)", () => {
+  const responsibleUserId = () => headers["x-user-id"];
+  let followUpId = "";
+
+  it("registra un seguimiento abierto y lo lista por paciente", async () => {
+    const creado = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/follow-ups",
+      headers,
+      payload: {
+        patientId: patientSinNada,
+        type: "call",
+        responsibleUserId: responsibleUserId(),
+        nextStep: "llamar de nuevo la semana que viene",
+      },
+    });
+    expect(creado.statusCode, JSON.stringify(creado.json())).toBe(201);
+    followUpId = creado.json().followUpId;
+
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/follow-ups?patientId=${patientSinNada}`,
+      headers,
+    });
+    expect(lista.statusCode).toBe(200);
+    expect(lista.json().followUps.map((f: { id: string }) => f.id)).toContain(followUpId);
+    expect(lista.json().followUps[0].status).toBe("open");
+  });
+
+  it("no se puede cerrar sin resultado, ni cerrar dos veces", async () => {
+    const sinResultado = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/follow-ups/${followUpId}/close`,
+      headers,
+      payload: {},
+    });
+    expect(sinResultado.statusCode).toBe(400);
+
+    const cerrado = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/follow-ups/${followUpId}/close`,
+      headers,
+      payload: { result: "contactado, pide que lo llamen en enero" },
+    });
+    expect(cerrado.statusCode, JSON.stringify(cerrado.json())).toBe(200);
+
+    const otraVez = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/follow-ups/${followUpId}/close`,
+      headers,
+      payload: { result: "de nuevo" },
+    });
+    expect(otraVez.statusCode).toBe(409);
+  });
+
+  it("se puede consultar el historial por responsable", async () => {
+    const lista = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/follow-ups?responsibleUserId=${responsibleUserId()}`,
+      headers,
+    });
+    expect(lista.json().followUps.map((f: { id: string }) => f.id)).toContain(followUpId);
+  });
+
+  it("alerta de inactividad: aparece sin ningún contacto reciente, y desaparece al registrar uno", async () => {
+    const sub = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Paciente Inactivo", document: `I${Date.now().toString().slice(-8)}` },
+    });
+    const patientInactivo = sub.json().patientId;
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query("UPDATE crm.patient SET created_at = now() - interval '90 days' WHERE id = $1", [
+        patientInactivo,
+      ]),
+    );
+
+    const antes = await app.inject({ method: "GET", url: "/v1/engagement/alerts", headers });
+    expect(
+      antes
+        .json()
+        .alerts.some(
+          (a: { kind: string; patientId: string }) =>
+            a.kind === "inactividad" && a.patientId === patientInactivo,
+        ),
+    ).toBe(true);
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/engagement/follow-ups",
+      headers,
+      payload: { patientId: patientInactivo, type: "call", responsibleUserId: responsibleUserId() },
+    });
+
+    const despues = await app.inject({ method: "GET", url: "/v1/engagement/alerts", headers });
+    expect(
+      despues
+        .json()
+        .alerts.some(
+          (a: { kind: string; patientId: string }) =>
+            a.kind === "inactividad" && a.patientId === patientInactivo,
+        ),
+    ).toBe(false);
+  });
+
+  it("alerta de presupuesto sin seguimiento: aparece y desaparece igual", async () => {
+    const quote = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId: patientConSaldo },
+    });
+    const quoteId = quote.json().quoteId;
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query("UPDATE sales.quote SET created_at = now() - interval '10 days' WHERE id = $1", [
+        quoteId,
+      ]),
+    );
+
+    const antes = await app.inject({ method: "GET", url: "/v1/engagement/alerts", headers });
+    expect(
+      antes
+        .json()
+        .alerts.some(
+          (a: { kind: string; patientId: string }) =>
+            a.kind === "presupuesto_sin_seguimiento" && a.patientId === patientConSaldo,
+        ),
+    ).toBe(true);
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/engagement/follow-ups",
+      headers,
+      payload: {
+        patientId: patientConSaldo,
+        type: "whatsapp",
+        responsibleUserId: responsibleUserId(),
+      },
+    });
+
+    const despues = await app.inject({ method: "GET", url: "/v1/engagement/alerts", headers });
+    expect(
+      despues
+        .json()
+        .alerts.some(
+          (a: { kind: string; patientId: string }) =>
+            a.kind === "presupuesto_sin_seguimiento" && a.patientId === patientConSaldo,
+        ),
+    ).toBe(false);
+  });
+
+  it("alerta de reclamo abierto: aparece hasta que se cierra", async () => {
+    const reclamo = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/follow-ups",
+      headers,
+      payload: {
+        patientId: patientVip,
+        type: "complaint",
+        responsibleUserId: responsibleUserId(),
+      },
+    });
+    const reclamoId = reclamo.json().followUpId;
+
+    const antes = await app.inject({ method: "GET", url: "/v1/engagement/alerts", headers });
+    expect(
+      antes
+        .json()
+        .alerts.some(
+          (a: { kind: string; patientId: string }) =>
+            a.kind === "reclamo_abierto" && a.patientId === patientVip,
+        ),
+    ).toBe(true);
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/engagement/follow-ups/${reclamoId}/close`,
+      headers,
+      payload: { result: "se resolvió, se le devolvió el dinero" },
+    });
+
+    const despues = await app.inject({ method: "GET", url: "/v1/engagement/alerts", headers });
+    expect(
+      despues
+        .json()
+        .alerts.some(
+          (a: { kind: string; patientId: string }) =>
+            a.kind === "reclamo_abierto" && a.patientId === patientVip,
+        ),
+    ).toBe(false);
+  });
+
+  it("sin el permiso, seguimientos y alertas se rechazan con 403", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+
+    const lectura = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/alerts",
+      headers: sinPermiso.headers,
+    });
+    expect(lectura.statusCode).toBe(403);
+
+    const escritura = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/follow-ups",
+      headers: sinPermiso.headers,
+      payload: { patientId: patientVip, type: "call", responsibleUserId: responsibleUserId() },
+    });
+    expect(escritura.statusCode).toBe(403);
+  });
+});

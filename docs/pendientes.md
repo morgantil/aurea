@@ -2506,3 +2506,28 @@ hora. Corregido para usar la hora fija solo si todavía no pasó.
 Siguen, sin ningún bloqueo, las siete partes restantes de la épica: `RET-03`/`04` (seguimientos
 y alertas), `RET-05` (campañas), `RET-06` (puntos), `RET-07` (membresías), `RET-08` (encuestas),
 `RET-09` (tablero). Ver `docs/historias/HU-069-retencion-y-crm.md`.
+
+---
+
+**2026-12-05 · `HU-070` — seguimientos y sus alertas, `RET-03`/`RET-04`, cero bloqueos**
+
+Segunda parte de la épica `RET` sobre el módulo `engagement` que creó `HU-069`. Se agregó
+`engagement.follow_up` (paciente, tipo —llamada, WhatsApp, email, visita, reclamo, otro—,
+estado, resultado, responsable, fecha, próximo paso), con un `CHECK` en la base que impide
+guardar un cierre sin resultado (no solo una validación de la aplicación: tampoco se puede hacer
+escribiendo directo en la base). El historial se filtra por paciente, por responsable, o ambos.
+
+Las tres alertas de `RET-04` (inactividad, presupuesto sin seguimiento, reclamo abierto) se
+calculan en el momento contra `engagement.follow_up`, `sales.quote` y `crm.patient` — mismo
+criterio que los segmentos de `HU-069`: nunca se guardan, nunca se "cierran" a mano, desaparecen
+solas en cuanto deja de cumplirse la condición que las genera.
+
+**Supuesto elegido (regla 2 de `AGENTS.md`), documentado por si se quiere ajustar**: un reclamo
+no es una entidad aparte, es un seguimiento con `type: "complaint"` que sigue abierto. Umbral de
+inactividad: 60 días sin contacto ni atención real. Umbral de presupuesto sin seguimiento: 7 días
+desde que se creó, sin seguimiento posterior del mismo cliente.
+
+Con esto, `RET` tiene cuatro de sus nueve requisitos reales construidos (`RET-01` a `RET-04`).
+Siguen, sin ningún bloqueo: `RET-05` (campañas), `RET-06` (puntos de fidelización), `RET-07`
+(membresías), `RET-08` (encuestas de satisfacción), `RET-09` (tablero de retención). Ver
+`docs/historias/HU-070-seguimientos-y-alertas.md`.

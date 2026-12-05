@@ -378,6 +378,14 @@ export const PERMISSIONS: Record<
     description: "Crear, editar y copiar segmentos de clientes",
     scope: "cartera",
   },
+  "engagement.follow_up.read": {
+    description: "Ver seguimientos y alertas de clientes",
+    scope: "cartera",
+  },
+  "engagement.follow_up.write": {
+    description: "Registrar y cerrar seguimientos de clientes",
+    scope: "cartera",
+  },
 
   "audit.event.write": {
     description: "Registrar un evento de auditoría manual",
