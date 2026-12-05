@@ -73,6 +73,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-072 | Puntos de fidelización (RET-06)                                            | RET       | Should        | lista    |
 | HU-073 | Membresías (RET-07)                                                        | RET       | Could         | lista    |
 | HU-074 | Encuestas de satisfacción (RET-08)                                         | RET       | Could         | lista    |
+| HU-075 | Tablero de retención (RET-09)                                              | RET       | Should        | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

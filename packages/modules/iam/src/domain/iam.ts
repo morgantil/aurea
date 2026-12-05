@@ -412,6 +412,10 @@ export const PERMISSIONS: Record<
     description: "Registrar la respuesta de una encuesta de satisfacción",
     scope: "cartera",
   },
+  "engagement.dashboard.read": {
+    description: "Ver el tablero de retención (recurrencia, cohortes, clientes en riesgo)",
+    scope: "cartera",
+  },
 
   "audit.event.write": {
     description: "Registrar un evento de auditoría manual",

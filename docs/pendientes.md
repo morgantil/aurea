@@ -2628,3 +2628,27 @@ configurada genera igual su fila, solo el mensaje es condicional.
 Con esto, `RET` tiene ocho de sus nueve requisitos reales construidos (`RET-01` a `RET-08`).
 Sigue, sin ningún bloqueo, la última pieza de la épica: `RET-09` (tablero de retención). Ver
 `docs/historias/HU-074-encuestas-de-satisfaccion.md`.
+
+---
+
+**2026-12-05 · `HU-075` — tablero de retención, `RET-09`, cierra la épica `RET` completa**
+
+Séptima y última parte de la épica. El tablero no inventa ninguna cifra nueva: la recurrencia es
+una llamada directa a `reports.retention` de `@aurea/module-reports` con el mismo período (el
+mismo número, por construcción, nunca una fórmula recalculada aparte); la frecuencia de visita y
+las cohortes (agrupadas por el mes de la primera atención real, misma definición que
+`reports.firstVisits`) usan el mismo `status = 'attended'` que ya usan todos los reportes de
+`reports`; y los clientes en riesgo son, sin segunda definición, los que ya muestra la alerta de
+inactividad de `RET-04` (`HU-070`).
+
+**Supuestos elegidos (regla 2 de `AGENTS.md`)**: "coincide con los reportes de clientes y
+ventas" se interpretó como "misma definición de atención real en todos lados", no como que el
+tablero también muestre cifras de ventas; una cohorte "vuelve" si tiene cualquier atención
+después de su primera visita, sin ventana de tiempo propia.
+
+**Con esta historia, los nueve requisitos de `RET` quedan construidos** (`RET-01` a `RET-09`,
+`HU-069` a `HU-075`) — antes del 2026-12-05 estaba en cero. Siguiendo el orden que pidió el
+usuario ("arranca con ret... para cuando terminemos ret"), lo que sigue son las tres piezas
+sueltas que quedaron en pausa: `HU-005.1` (consumo del mes en el listado de centros), `INT-02`/
+`04` (webhooks salientes e importación de datos) y `HU-005.4` (impersonación real en soporte).
+Ninguna de las tres tiene bloqueo conocido. Ver `docs/historias/HU-075-tablero-de-retencion.md`.

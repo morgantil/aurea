@@ -1344,3 +1344,205 @@ describe("encuestas de satisfacción (RET-08)", () => {
     expect(lectura.statusCode).toBe(403);
   });
 });
+
+describe("tablero de retención (RET-09)", () => {
+  // tenant propio: aísla los conteos de este tablero del ruido de las demás describe de este
+  // archivo (turnos "atendidos" creados en todo el resto de la suite, en el mismo día).
+  const tenantIdTablero = `3e946000-7777-4777-8777-${Date.now().toString().slice(-12)}`;
+  let headersTablero: Record<string, string>;
+  let branchTablero = "";
+  const professionalTablero = "3e946000-8888-4888-8888-394600001472";
+  let serviceIdTablero = "";
+  const mesActual = new Date().toISOString().slice(0, 7);
+  let patientA = "";
+  let patientB = "";
+  let patientEnRiesgo = "";
+
+  beforeAll(async () => {
+    headersTablero = (await crearSesionDePrueba(app, tenantIdTablero)).headers;
+
+    const entidad = await app.inject({
+      method: "POST",
+      url: "/v1/org/legal-entities",
+      headers: headersTablero,
+      payload: {
+        legalName: "Tablero SRL",
+        taxId: `30-${Date.now().toString().slice(-8)}-9`,
+        taxCondition: "responsable_inscripto",
+      },
+    });
+    const sucursal = await app.inject({
+      method: "POST",
+      url: "/v1/org/branches",
+      headers: headersTablero,
+      payload: {
+        name: "Sede Tablero",
+        legalEntityId: entidad.json().id,
+        timeZone: "America/Argentina/Buenos_Aires",
+      },
+    });
+    branchTablero = sucursal.json().id;
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantIdTablero as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1,$2,$3,'Dr. Tablero') ON CONFLICT DO NOTHING`,
+        [tenantIdTablero, professionalTablero, branchTablero],
+      );
+    });
+
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers: headersTablero,
+      payload: {
+        code: "tab-serv",
+        name: "Tratamiento Tablero",
+        durationMinutes: 30,
+        price: "100.00",
+      },
+    });
+    serviceIdTablero = servicio.json().serviceId;
+
+    async function turnoAtendido(patientId: string, horasDeOffset: number): Promise<void> {
+      const turno = await app.inject({
+        method: "POST",
+        url: "/v1/scheduling/appointments",
+        headers: headersTablero,
+        payload: {
+          branchId: branchTablero,
+          patientId,
+          serviceId: serviceIdTablero,
+          professionalId: professionalTablero,
+          startsAt: new Date(Date.now() + horasDeOffset * 3_600_000).toISOString(),
+          durationMinutes: 30,
+        },
+      });
+      const appointmentId = turno.json().appointmentId;
+      await app.inject({
+        method: "POST",
+        url: `/v1/scheduling/appointments/${appointmentId}/status`,
+        headers: headersTablero,
+        payload: { status: "in_room" },
+      });
+      await app.inject({
+        method: "POST",
+        url: `/v1/scheduling/appointments/${appointmentId}/status`,
+        headers: headersTablero,
+        payload: { status: "attended" },
+      });
+    }
+
+    // paciente A: dos atenciones (su cohorte "vuelve")
+    const a = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersTablero,
+      payload: { fullName: "Paciente A", document: `TA${Date.now().toString().slice(-6)}` },
+    });
+    patientA = a.json().patientId;
+    await turnoAtendido(patientA, 2);
+    await turnoAtendido(patientA, 4);
+
+    // paciente B: una sola atención (su cohorte no vuelve)
+    const b = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersTablero,
+      payload: { fullName: "Paciente B", document: `TB${Date.now().toString().slice(-6)}` },
+    });
+    patientB = b.json().patientId;
+    await turnoAtendido(patientB, 6);
+
+    // paciente en riesgo: sin contacto ni atención hace 90 días (misma técnica que la alerta de
+    // inactividad de RET-04)
+    const riesgo = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersTablero,
+      payload: { fullName: "Paciente En Riesgo", document: `TR${Date.now().toString().slice(-6)}` },
+    });
+    patientEnRiesgo = riesgo.json().patientId;
+    await withTenantTx({ tenantId: tenantIdTablero as never }, (tx) =>
+      tx.query("UPDATE crm.patient SET created_at = now() - interval '90 days' WHERE id = $1", [
+        patientEnRiesgo,
+      ]),
+    );
+  });
+
+  it("la recurrencia es exactamente la de reports.retention para el mismo período", async () => {
+    const tablero = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/retention-dashboard?month=${mesActual}`,
+      headers: headersTablero,
+    });
+    expect(tablero.statusCode, JSON.stringify(tablero.json())).toBe(200);
+
+    const reporte = await app.inject({
+      method: "GET",
+      url: `/v1/reports/retention?month=${mesActual}`,
+      headers: headersTablero,
+    });
+    expect(reporte.statusCode, JSON.stringify(reporte.json())).toBe(200);
+
+    expect(tablero.json().recurrence).toEqual(reporte.json());
+  });
+
+  it("la frecuencia de visita cuenta solo turnos atendidos", async () => {
+    const tablero = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/retention-dashboard?month=${mesActual}`,
+      headers: headersTablero,
+    });
+    expect(tablero.json().visitFrequency).toEqual({
+      patientsWithVisits: 2,
+      totalVisits: 3,
+      averageVisitsPerPatient: 1.5,
+    });
+  });
+
+  it("las cohortes agrupan por el mes de la primera atención real", async () => {
+    const tablero = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/retention-dashboard?month=${mesActual}`,
+      headers: headersTablero,
+    });
+    expect(tablero.json().cohorts).toEqual([
+      { cohortMonth: mesActual, cohortSize: 2, returned: 1 },
+    ]);
+  });
+
+  it("los clientes en riesgo son los de la alerta de inactividad de RET-04", async () => {
+    const tablero = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/retention-dashboard?month=${mesActual}`,
+      headers: headersTablero,
+    });
+    const ids = tablero.json().atRisk.patients.map((p: { patientId: string }) => p.patientId);
+    expect(ids).toContain(patientEnRiesgo);
+    expect(ids).not.toContain(patientA);
+    expect(ids).not.toContain(patientB);
+  });
+
+  it("sin el permiso, se rechaza con 403", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantIdTablero, {
+      tenantId: tenantIdTablero,
+      userId: "",
+      token: "",
+      headers: headersTablero as {
+        "x-tenant-id": string;
+        "x-user-id": string;
+        authorization: string;
+      },
+    });
+
+    const lectura = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/retention-dashboard",
+      headers: sinPermiso.headers,
+    });
+    expect(lectura.statusCode).toBe(403);
+  });
+});

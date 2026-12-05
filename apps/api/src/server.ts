@@ -18,6 +18,7 @@ import {
   followUpRoutes,
   loyaltyRoutes,
   membershipRoutes,
+  retentionDashboardRoutes,
   surveyRoutes,
 } from "@aurea/module-engagement";
 import { collectionsRoutes, financeRoutes } from "@aurea/module-finance";
@@ -203,6 +204,7 @@ export function buildServer() {
   app.register(loyaltyRoutes);
   app.register(membershipRoutes);
   app.register(surveyRoutes);
+  app.register(retentionDashboardRoutes);
   app.register(commsRoutes);
   app.register(reportsRoutes);
   app.register(billingRoutes);
