@@ -6,8 +6,10 @@
  */
 import type { TenantId } from "@aurea/kernel";
 import { dispatchDue } from "@aurea/module-comms";
+import { expirePendingDeposits } from "@aurea/module-payments";
 import { finalizeClosures, listActiveTenantIds } from "@aurea/module-platform";
 import { sweepRetention } from "@aurea/module-retention";
+import { changeAppointmentStatus } from "@aurea/module-scheduling";
 import { on, run, stop } from "./dispatcher.ts";
 import { handleAppointmentRescheduled, handleAppointmentStatusChanged } from "./handlers.ts";
 import { schedule, startScheduler } from "./scheduled.ts";
@@ -79,6 +81,55 @@ schedule({
         console.log(
           JSON.stringify({ nivel: "info", evento: "comms.dispatch_due", tenantId, ...resultado }),
         );
+      }
+    }
+  },
+});
+
+/**
+ * Seña vencida sin pagar (COB-03, HU-063): libera el turno con el mismo
+ * `changeAppointmentStatus` de siempre — así todo lo que ya reacciona a un turno cancelado
+ * (cancelar recordatorios, ofrecer el hueco a la lista de espera) sigue andando sin tocar nada.
+ * Si el turno ya cambió de estado por otro lado (atendido, cancelado a mano), la transición se
+ * rechaza y se registra — no se fuerza nada, y el resto de los vencidos de este negocio sigue.
+ */
+schedule({
+  name: "payments.expire_deposits",
+  intervalMs: Number(process.env.DEPOSITS_EXPIRE_INTERVAL_MS ?? 60 * 1000),
+  run: async () => {
+    const tenantIds = await listActiveTenantIds();
+    for (const tenantId of tenantIds) {
+      const context = { tenantId: tenantId as TenantId };
+      const vencidos = await expirePendingDeposits(context);
+      for (const { appointmentId, paymentIntentId } of vencidos) {
+        try {
+          await changeAppointmentStatus(
+            context,
+            appointmentId,
+            "cancelled",
+            "seña vencida sin pago",
+          );
+          console.log(
+            JSON.stringify({
+              nivel: "info",
+              evento: "payments.expire_deposits",
+              tenantId,
+              appointmentId,
+              paymentIntentId,
+            }),
+          );
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              nivel: "error",
+              evento: "payments.expire_deposits",
+              tenantId,
+              appointmentId,
+              paymentIntentId,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
       }
     }
   },

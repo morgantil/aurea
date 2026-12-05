@@ -58,6 +58,7 @@ const GETS_SENSIBLES = new Set([
   "finance:/v1/collections/payments/:id",
   "finance:/v1/collections/aging",
   "payments:/v1/payments/credentials",
+  "payments:/v1/payments/deposit-policies",
   "audit:/v1/audit/entity/:type/:id",
   "audit:/v1/audit/user/:id",
   "audit:/v1/support/sessions/active",

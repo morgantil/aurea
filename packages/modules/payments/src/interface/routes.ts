@@ -20,6 +20,11 @@ import {
   saveGatewayCredential,
 } from "../application/credential.ts";
 import {
+  deactivateDepositPolicy,
+  listDepositPolicies,
+  setDepositPolicy,
+} from "../application/deposit-policy.ts";
+import {
   handleMercadoPagoWebhook,
   type PaymentsContext,
   reconcilePayments,
@@ -153,6 +158,43 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
       await requirePermission("payments.credential.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send(await deactivateGatewayCredential(contexto(request), id));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/payments/deposit-policies", async (request, reply) => {
+    try {
+      await requirePermission("payments.deposit_policy.write")(request as AuthedRequest, reply);
+      const body = request.body as { amount?: string; serviceId?: string };
+      if (!body?.amount) {
+        throw new DomainError("VALIDATION_FAILED", "amount es obligatorio");
+      }
+      reply.code(201).send(
+        await setDepositPolicy(contexto(request), {
+          amountMinor: parse(body.amount, "ARS").amount,
+          ...(body.serviceId ? { serviceId: body.serviceId } : {}),
+        }),
+      );
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.get("/v1/payments/deposit-policies", async (request, reply) => {
+    try {
+      await requirePermission("payments.deposit_policy.write")(request as AuthedRequest, reply);
+      reply.send({ policies: await listDepositPolicies(contexto(request)) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/payments/deposit-policies/:id/deactivate", async (request, reply) => {
+    try {
+      await requirePermission("payments.deposit_policy.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      reply.send(await deactivateDepositPolicy(contexto(request), id));
     } catch (error) {
       fail(reply, error);
     }

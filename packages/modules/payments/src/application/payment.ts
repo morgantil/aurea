@@ -102,6 +102,85 @@ export async function createBalancePayment(
   return { paymentIntentId: id, initPoint: preferencia.initPoint };
 }
 
+/** Sin especificar: 30 minutos para pagar la seña antes de que el turno se libere solo. */
+const DEPOSIT_EXPIRATION_MINUTES = 30;
+
+/**
+ * Inicia el pago de la seña de un turno recién reservado (`COB-03`, `HU-063`). El turno sigue en
+ * `scheduled` — ya ocupa el horario — y se libera solo si la seña vence sin pagarse (ver
+ * `expirePendingDeposits`, que corre desde el trabajador).
+ */
+export async function createDepositPayment(
+  context: PaymentsContext,
+  input: { patientId: string; appointmentId: string; branchId: string; amountMinor: bigint },
+): Promise<{ paymentIntentId: string; initPoint: string; amountMinor: string; expiresAt: string }> {
+  if (input.amountMinor <= 0n) {
+    throw new DomainError("VALIDATION_FAILED", "el importe de la seña debe ser mayor que cero");
+  }
+  const expiresAt = new Date(Date.now() + DEPOSIT_EXPIRATION_MINUTES * 60_000);
+
+  const id = await withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO payments.payment_intent
+         (tenant_id, id, patient_id, branch_id, purpose, appointment_id, external_id,
+          amount_minor, expires_at, created_by)
+       VALUES ($1,$2,$3,$4,'deposit',$5,$6,$7,$8,$9)`,
+      [
+        context.tenantId,
+        id,
+        input.patientId,
+        input.branchId,
+        input.appointmentId,
+        id,
+        input.amountMinor,
+        expiresAt.toISOString(),
+        context.userId ?? null,
+      ],
+    );
+    return id;
+  });
+
+  const puerto = await resolvePaymentPort(context, input.branchId);
+  const preferencia = await puerto.createPreference({
+    externalReference: id,
+    amountMinor: input.amountMinor,
+    currency: "ARS",
+    description: "Seña de turno — AUREA",
+    notificationUrl: `${process.env.API_PUBLIC_URL ?? ""}/v1/payments/webhooks/mercadopago`,
+  });
+
+  return {
+    paymentIntentId: id,
+    initPoint: preferencia.initPoint,
+    amountMinor: input.amountMinor.toString(),
+    expiresAt: expiresAt.toISOString(),
+  };
+}
+
+/**
+ * Para el trabajador: intentos de seña vencidos sin pagar, marcados `cancelled`. Devuelve qué
+ * turno corresponde a cada uno para que el trabajador lo cancele con
+ * `scheduling.changeAppointmentStatus` — esa función ya publica el evento que cancela
+ * recordatorios y ofrece el hueco a la lista de espera, así que no hay nada más que reconectar.
+ */
+export async function expirePendingDeposits(
+  context: PaymentsContext,
+): Promise<{ appointmentId: string; paymentIntentId: string }[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `UPDATE payments.payment_intent
+          SET status = 'cancelled', updated_at = now(), version = version + 1
+        WHERE purpose = 'deposit' AND status = 'pending' AND expires_at < now()
+        RETURNING id, appointment_id`,
+    );
+    return rows.map((fila: Record<string, unknown>) => ({
+      paymentIntentId: fila.id as string,
+      appointmentId: fila.appointment_id as string,
+    }));
+  });
+}
+
 /**
  * Procesa el aviso de Mercado Pago. El cuerpo del webhook solo dice "fijate este pago" — nunca se
  * confía en su contenido, siempre se confirma con el proveedor antes de acreditar nada.

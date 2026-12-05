@@ -61,6 +61,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-060 | Reembolsos online (COB-06)                                               | PAY    | Should | lista |
 | HU-061 | Bandeja de conversaciones, API (COM-08)                                  | COM    | Should | lista |
 | HU-062 | Credenciales de pasarela por negocio y sucursal (COB-01)                 | PAY    | Must   | lista |
+| HU-063 | Seña al reservar un turno (COB-03)                                       | PAY    | Should | lista |
 
 
 ## Épicas identificadas (sin desglosar todavía)

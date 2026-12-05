@@ -729,3 +729,98 @@ describe("credenciales de pasarela por negocio (COB-01, HU-062)", () => {
     expect(respuesta.statusCode).toBe(403);
   });
 });
+
+describe("política de seña por negocio y por servicio (COB-03, HU-063)", () => {
+  const tenantDep = `90a7d000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+  let headersDep: Record<string, string>;
+  let servicioId = "";
+
+  beforeAll(async () => {
+    headersDep = (await crearSesionDePrueba(app, tenantDep)).headers;
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers: headersDep,
+      payload: {
+        code: "sena-dep",
+        name: "Servicio con seña",
+        durationMinutes: 30,
+        price: "100.00",
+      },
+    });
+    servicioId = servicio.json().serviceId;
+  });
+
+  it("sin ninguna política, no se requiere seña", async () => {
+    const { resolveDepositAmount } = await import("@aurea/module-payments");
+    const monto = await resolveDepositAmount({ tenantId: tenantDep as never }, servicioId);
+    expect(monto).toBeNull();
+  });
+
+  it("una política general del negocio aplica a cualquier servicio", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/v1/payments/deposit-policies",
+      headers: headersDep,
+      payload: { amount: "30.00" },
+    });
+
+    const { resolveDepositAmount } = await import("@aurea/module-payments");
+    const monto = await resolveDepositAmount({ tenantId: tenantDep as never }, servicioId);
+    expect(monto).toBe(3000n);
+  });
+
+  it("una política puntual del servicio tiene prioridad sobre la general", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/v1/payments/deposit-policies",
+      headers: headersDep,
+      payload: { amount: "80.00", serviceId: servicioId },
+    });
+
+    const { resolveDepositAmount } = await import("@aurea/module-payments");
+    const monto = await resolveDepositAmount({ tenantId: tenantDep as never }, servicioId);
+    expect(monto).toBe(8000n);
+
+    // otro servicio, sin política puntual, sigue con la general
+    const otroServicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers: headersDep,
+      payload: {
+        code: "sin-sena-puntual",
+        name: "Otro servicio",
+        durationMinutes: 30,
+        price: "50.00",
+      },
+    });
+    const montoOtro = await resolveDepositAmount(
+      { tenantId: tenantDep as never },
+      otroServicio.json().serviceId,
+    );
+    expect(montoOtro).toBe(3000n);
+  });
+
+  it("desactivar la política puntual deja al servicio con la general", async () => {
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/payments/deposit-policies",
+      headers: headersDep,
+    });
+    const puntual = listado
+      .json()
+      .policies.find(
+        (p: { serviceId: string | null; active: boolean }) =>
+          p.serviceId === servicioId && p.active,
+      );
+    await app.inject({
+      method: "POST",
+      url: `/v1/payments/deposit-policies/${puntual.id}/deactivate`,
+      headers: headersDep,
+    });
+
+    const { resolveDepositAmount } = await import("@aurea/module-payments");
+    const monto = await resolveDepositAmount({ tenantId: tenantDep as never }, servicioId);
+    expect(monto).toBe(3000n);
+  });
+});

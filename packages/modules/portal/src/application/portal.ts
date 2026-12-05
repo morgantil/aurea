@@ -16,6 +16,7 @@ import {
   signConsentDocument,
 } from "@aurea/module-crm";
 import { getDocument, listDocuments, sharedPhotoGallery } from "@aurea/module-documents";
+import { createDepositPayment, resolveDepositAmount } from "@aurea/module-payments";
 import { assertAppointmentBookable, createAppointment } from "@aurea/module-scheduling";
 import {
   assertActiveLimit,
@@ -271,6 +272,27 @@ export async function book(
       }),
     );
   });
+
+  // seña (COB-03): si el servicio la requiere, se inicia ya mismo — el turno ocupa el horario
+  // desde que se crea, y se libera solo si la seña vence sin pagarse (ver `expirePendingDeposits`).
+  const montoSeña = await resolveDepositAmount({ tenantId: session.tenantId }, input.serviceId);
+  if (montoSeña) {
+    const seña = await createDepositPayment(
+      { tenantId: session.tenantId },
+      {
+        patientId: session.patientId,
+        appointmentId: creado.appointmentId,
+        branchId: input.branchId,
+        amountMinor: montoSeña,
+      },
+    );
+    return {
+      appointmentId: creado.appointmentId,
+      startsAt: input.startsAt,
+      endsAt: creado.endsAt,
+      deposit: seña,
+    };
+  }
 
   return { appointmentId: creado.appointmentId, startsAt: input.startsAt, endsAt: creado.endsAt };
 }

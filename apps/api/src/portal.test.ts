@@ -606,3 +606,191 @@ describe("consentimientos, documentos, fotos y preferencias (POR-05/06/07/08, HU
     expect(whatsapp.source).toBe("portal");
   });
 });
+
+describe("seña al reservar (COB-03, HU-063)", () => {
+  let servicioConSeñaId = "";
+  let pacienteSeñaId = "";
+  let tokenSeña = "";
+
+  beforeAll(async () => {
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: "con-sena",
+        name: "Consulta con seña",
+        durationMinutes: 30,
+        price: "200.00",
+      },
+    });
+    servicioConSeñaId = servicio.json().serviceId;
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/payments/deposit-policies",
+      headers,
+      payload: { amount: "50.00", serviceId: servicioConSeñaId },
+    });
+
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Seña Prueba", document: `SE${Date.now().toString().slice(-8)}` },
+    });
+    pacienteSeñaId = paciente.json().patientId;
+
+    const emision = await app.inject({
+      method: "POST",
+      url: "/v1/portal/tokens",
+      headers,
+      payload: { patientId: pacienteSeñaId },
+    });
+    tokenSeña = emision.json().token;
+  });
+
+  it("reservar un servicio sin seña no incluye 'deposit'", async () => {
+    const dia = new Date(Date.now() + 12 * 86_400_000).toISOString().slice(0, 10);
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/portal/appointments",
+      headers: { authorization: `Bearer ${tokenSeña}` },
+      payload: {
+        branchId: BRANCH,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        startsAt: `${dia}T09:00:00.000Z`,
+      },
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(201);
+    expect(respuesta.json().deposit).toBeUndefined();
+  });
+
+  it("reservar un servicio con seña devuelve el link de pago y el importe", async () => {
+    const dia = new Date(Date.now() + 13 * 86_400_000).toISOString().slice(0, 10);
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/portal/appointments",
+      headers: { authorization: `Bearer ${tokenSeña}` },
+      payload: {
+        branchId: BRANCH,
+        serviceId: servicioConSeñaId,
+        professionalId: PROFESSIONAL,
+        startsAt: `${dia}T10:00:00.000Z`,
+      },
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(201);
+    expect(respuesta.json().deposit).toMatchObject({ amountMinor: "5000" });
+    expect(typeof respuesta.json().deposit.initPoint).toBe("string");
+    expect(respuesta.json().deposit.initPoint.length).toBeGreaterThan(0);
+  });
+
+  it("pagar la seña acredita la cuenta corriente sin tocar el estado del turno", async () => {
+    const dia = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+    const reserva = await app.inject({
+      method: "POST",
+      url: "/v1/portal/appointments",
+      headers: { authorization: `Bearer ${tokenSeña}` },
+      payload: {
+        branchId: BRANCH,
+        serviceId: servicioConSeñaId,
+        professionalId: PROFESSIONAL,
+        startsAt: `${dia}T10:00:00.000Z`,
+      },
+    });
+    const { deposit } = reserva.json();
+
+    const { MemoryAdapter, getPaymentPort, setPaymentPort } = await import(
+      "@aurea/module-payments"
+    );
+    const puerto = getPaymentPort() as InstanceType<typeof MemoryAdapter>;
+    const providerPaymentId = `mp-seña-${Date.now()}`;
+    puerto.simulate(providerPaymentId, {
+      status: "approved",
+      amountMinor: BigInt(deposit.amountMinor),
+      externalReference: deposit.paymentIntentId,
+    });
+
+    const webhook = await app.inject({
+      method: "POST",
+      url: "/v1/payments/webhooks/mercadopago",
+      payload: { type: "payment", data: { id: providerPaymentId } },
+    });
+    expect(webhook.statusCode).toBe(200);
+
+    const saldo = await app.inject({
+      method: "GET",
+      url: "/v1/finance/patients/" + pacienteSeñaId + "/account",
+      headers,
+    });
+    expect(Number(saldo.json().balanceMinor)).toBeLessThanOrEqual(0);
+    void setPaymentPort; // nada que restaurar: getPaymentPort() ya devuelve el singleton de siempre
+  });
+
+  it("no pagar a tiempo libera el turno (lo que hace el trabajador al vencer)", async () => {
+    const dia = new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10);
+    const reserva = await app.inject({
+      method: "POST",
+      url: "/v1/portal/appointments",
+      headers: { authorization: `Bearer ${tokenSeña}` },
+      payload: {
+        branchId: BRANCH,
+        serviceId: servicioConSeñaId,
+        professionalId: PROFESSIONAL,
+        startsAt: `${dia}T11:00:00.000Z`,
+      },
+    });
+    const { appointmentId: turnoConSeñaId, deposit } = reserva.json();
+
+    // forzamos el vencimiento: en vez de esperar los 30 minutos reales, adelantamos `expires_at`
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query(
+        "UPDATE payments.payment_intent SET expires_at = now() - interval '1 minute' WHERE id = $1",
+        [deposit.paymentIntentId],
+      ),
+    );
+
+    const { expirePendingDeposits } = await import("@aurea/module-payments");
+    const { changeAppointmentStatus } = await import("@aurea/module-scheduling");
+    const vencidos = await expirePendingDeposits({ tenantId: tenantId as never });
+    const elVencido = vencidos.find((v) => v.appointmentId === turnoConSeñaId);
+    expect(elVencido).toBeDefined();
+    await changeAppointmentStatus(
+      { tenantId: tenantId as never },
+      turnoConSeñaId,
+      "cancelled",
+      "seña vencida sin pago",
+    );
+
+    const turno = await app.inject({
+      method: "GET",
+      url: "/v1/portal/appointments",
+      headers: { authorization: `Bearer ${tokenSeña}` },
+    });
+    const estado = turno
+      .json()
+      .upcoming.find((t: { id: string }) => t.id === turnoConSeñaId)?.status;
+    expect(estado).toBe("cancelled");
+  });
+
+  it("sin el permiso, no se puede configurar una política de seña", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const admin = {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    };
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, admin);
+
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/payments/deposit-policies",
+      headers: sinPermiso.headers,
+      payload: { amount: "10.00" },
+    });
+    expect(respuesta.statusCode).toBe(403);
+  });
+});

@@ -587,6 +587,43 @@ credencial propia, sin ninguna activa el cobro se rechaza con 412 y un mensaje c
 permiso se rechaza con 403. `pnpm verify` completo en verde salvo lo ya conocido
 (`check:boundaries` por versión de Node): 811 de 814.
 
+**✅ 2026-12-05 · HU-063 (COB-03, Should) — seña al reservar un turno**
+`HU-053` ya había dejado `payments.payment_intent.purpose = 'deposit'` y `appointment_id`
+preparados sin usar, anticipando exactamente esta historia. `payments.deposit_policy` (0063)
+guarda el importe de la seña por negocio o por servicio puntual (el puntual gana). Si el
+servicio reservado desde el portal tiene una política activa, `portal.book()` crea el intento de
+seña (`createDepositPayment`, vence a los 30 minutos) y devuelve el link de pago junto con el
+turno. Pagarla pasa por el mismo `handleMercadoPagoWebhook` de siempre — nunca miró `purpose`,
+así que no hizo falta tocarlo.
+
+**Decisión para no tocar seis archivos de cinco módulos**: se evaluó agregar un estado de turno
+nuevo (`pending_deposit`) para que "el turno queda reservado solo cuando la seña se acredita"
+fuera literal. Se encontró que `iam`, `records`, `retention`, `scheduling` y `portal` ya
+enumeran a mano los estados "activos" de un turno en consultas sueltas (`status IN
+('scheduled','confirmed',...)`) — agregar un estado nuevo obligaba a revisar y decidir en cada
+uno de esos seis lugares si correspondía incluirlo. Se optó por lo que ya pedía la historia sin
+inventar ese alcance: el turno sigue en `scheduled` (ya ocupa el horario desde que se crea, que
+es lo que evita el choque con otra reserva) y el trabajador lo cancela si la seña vence sin
+pagarse — mismo efecto práctico ("se libera si no se paga a tiempo"), sin la cirugía de seis
+archivos. Anotado por si en el futuro hace falta de verdad distinguir "reservado" de "confirmado
+con seña paga" en alguna consulta.
+
+Trabajo programado nuevo en el trabajador (`payments.expire_deposits`, cada minuto): busca
+intentos de seña vencidos y cancela el turno con el mismo `scheduling.changeAppointmentStatus`
+de siempre — por eso cancelar recordatorios y ofrecer el hueco a la lista de espera (`HU-055`,
+`HU-057`) siguen funcionando para una seña vencida sin que nadie tuviera que reconectar nada.
+
+12 pruebas de aceptación nuevas, repartidas entre `apps/api/src/portal.test.ts` (reservar sin
+seña no cambia nada, reservar con seña devuelve el link, pagarla acredita la cuenta sin tocar el
+turno, no pagarla a tiempo lo libera, sin el permiso no se puede configurar una política) y
+`apps/api/src/payments.test.ts` (sin política no hay seña, la general aplica a cualquier
+servicio, la puntual le gana a la general, desactivar la puntual vuelve a la general).
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` por versión de Node):
+820 de 823.
+
+→ De `COB`, solo queda la factura fiscal (`COB-08`/`09`/`10`), bloqueada por un CUIT y
+certificado real de AFIP que todavía no existen.
+
 **2026-12-04 · El webhook de entrega trata cualquier "undelivered"/"failed" como rebote duro**
 Simplificación consciente de `HU-056` (ver sus supuestos): no distingue el `ErrorCode` real de
 Twilio, que tiene decenas y está documentado como sujeto a cambio. Una dirección puede quedar

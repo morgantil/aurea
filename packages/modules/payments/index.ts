@@ -11,7 +11,16 @@ export {
   saveGatewayCredential,
 } from "./src/application/credential.ts";
 export {
+  type DepositPolicySummary,
+  deactivateDepositPolicy,
+  listDepositPolicies,
+  resolveDepositAmount,
+  setDepositPolicy,
+} from "./src/application/deposit-policy.ts";
+export {
   createBalancePayment,
+  createDepositPayment,
+  expirePendingDeposits,
   handleMercadoPagoWebhook,
   type PaymentsContext,
   type ReconciliationGap,

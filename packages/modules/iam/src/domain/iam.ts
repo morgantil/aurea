@@ -157,6 +157,11 @@ export const PERMISSIONS: Record<
     scope: "tenant",
     sensitive: true,
   },
+  "payments.deposit_policy.write": {
+    description: "Configurar la seña requerida al reservar un turno",
+    scope: "tenant",
+    sensitive: true,
+  },
   "sales.quote.create": { description: "Crear presupuestos", scope: "cartera" },
   "sales.quote.convert": { description: "Convertir presupuesto en venta", scope: "cartera" },
   "sales.sale.cancel": { description: "Anular una venta", scope: "cartera", sensitive: true },

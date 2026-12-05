@@ -370,6 +370,9 @@ importers:
       '@aurea/module-inventory':
         specifier: workspace:*
         version: link:../../packages/modules/inventory
+      '@aurea/module-payments':
+        specifier: workspace:*
+        version: link:../../packages/modules/payments
       '@aurea/module-platform':
         specifier: workspace:*
         version: link:../../packages/modules/platform
