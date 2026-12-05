@@ -376,6 +376,9 @@ importers:
       '@aurea/module-retention':
         specifier: workspace:*
         version: link:../../packages/modules/retention
+      '@aurea/module-scheduling':
+        specifier: workspace:*
+        version: link:../../packages/modules/scheduling
       '@aurea/module-staff':
         specifier: workspace:*
         version: link:../../packages/modules/staff

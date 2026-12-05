@@ -14,11 +14,11 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **762 de 766** en verde (verificado contra base real el 2026-12-04; 3 fallos son `check:boundaries`, bloqueado por la versión de Node, no por el producto — el cuarto es el flake ya conocido de `reports.test.ts`, hora fija del día que cae en pasado según la hora UTC de la corrida, ver `pendientes.md`) |
+| Pruebas                | **771 de 774** en verde (verificado contra base real el 2026-12-04; los 3 fallos son `check:boundaries`, bloqueado por la versión de Node, no por el producto. El run de esta historia pasó justo por la medianoche UTC y mostró de más el flake ya conocido de `reports.test.ts`/`copilot.test.ts` — hora fija del día, confirmado transitorio al repetir la corrida un par de minutos después, ver `pendientes.md`) |
 | Tablas con aislamiento | **101** verificadas por `check-rls` (verificado 2026-12-04)   |
 | Permiso fino           | **94** endpoints de escritura (de 103) + **41** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-04) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
-| Commits                | 189 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
+| Commits                | 190 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
 
 ## Qué está listo
 
@@ -51,7 +51,7 @@
 | ------------------------------- | ------------------------------------------------------------------------------- |
 | Clientes (fase 1)               | ✅ alta con duplicados, búsqueda con trigramas, etiquetas y consentimiento      |
 | Catálogo y precios (fase 1)     | ✅ servicios, precios con vigencia por sucursal y paquetes                      |
-| Agenda (fase 1)                 | ✅ turnos sin superposición (restricción de exclusión), agenda y disponibilidad que respeta horario de atención, bloqueos y feriados, con sobrecupo por permiso (`HU-027`), reserva atómica de varios recursos a la vez (`AGE-04`/`HU-002`), series y recurrencias (`AGE-12`/`HU-041`), lista de espera (`AGE-13`/`HU-042`, 2026-12-02) — las tres con pantalla propia y alta de recursos (`HU-049`, 2026-12-03) |
+| Agenda (fase 1)                 | ✅ turnos sin superposición (restricción de exclusión), agenda y disponibilidad que respeta horario de atención, bloqueos y feriados, con sobrecupo por permiso (`HU-027`), reserva atómica de varios recursos a la vez (`AGE-04`/`HU-002`), series y recurrencias (`AGE-12`/`HU-041`), lista de espera (`AGE-13`/`HU-042`, 2026-12-02) — las tres con pantalla propia y alta de recursos (`HU-049`, 2026-12-03) —, y ahora `AGE-14`: al liberarse un turno se ofrece solo por WhatsApp al primero de la lista de espera que coincide en día, franja, profesional y servicio (`HU-057`, 2026-12-04) — cierra las 20 historias de `AGE` |
 | Ventas (fase 2)                 | ✅ presupuesto, descuento con motivo y conversión con prorrateo exacto          |
 | Finanzas (fase 2)               | ✅ libro inmutable de partida doble, cuenta corriente y caja con arqueo         |
 | Cobros (fase 2)                 | ✅ imputación FIFO, recibos numerados y antigüedad de deuda                     |
@@ -74,7 +74,7 @@
 
 | Quién  | Qué | Desde |
 | ------ | --- | ----- |
-| Claude | `HU-053` (Mercado Pago), `HU-054` (Twilio) y `HU-055` (enganches del trabajador) ya pusheadas a `origin/main` (2026-12-04, a pedido explícito del usuario); `HU-056` (webhook de entrega de Twilio, `COM-07`) lista y probada en local, todavía sin pushear | 2026-12-04 |
+| Claude | `HU-053` a `HU-056` ya pusheadas a `origin/main` (2026-12-04, a pedido explícito del usuario); `HU-057` (oferta automática a la lista de espera, `AGE-14`) lista, probada y documentada en el mismo commit | 2026-12-04 |
 
 ## Auditoría PO+QA (2026-11-29)
 

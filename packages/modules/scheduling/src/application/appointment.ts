@@ -1196,12 +1196,19 @@ export async function cancelWaitlistEntry(
 /**
  * Anotados compatibles con un hueco puntual (AGE-13): mismo día de semana entre sus
  * preferencias, el hueco cae dentro de su franja, y el profesional coincide si lo pidieron
- * puntual. Es una consulta para que el consultorio decida a quién avisar — no manda nada (AGE-14,
- * que sí avisaría solo, depende de mensajería sin definir).
+ * puntual. Es la consulta que usa tanto la pantalla manual (sin `serviceId`: el consultorio
+ * revisa y decide) como la oferta automática (`AGE-14`, `HU-057`, con `serviceId` para no
+ * ofrecer un tratamiento que nadie pidió sin que nadie lo revise antes).
  */
 export async function waitlistMatches(
   context: SchedulingContext,
-  input: { branchId: string; professionalId?: string; startsAt: string; endsAt: string },
+  input: {
+    branchId: string;
+    professionalId?: string;
+    serviceId?: string;
+    startsAt: string;
+    endsAt: string;
+  },
 ) {
   const weekday = new Date(input.startsAt).getUTCDay();
   const horaDesde = input.startsAt.slice(11, 16);
@@ -1217,9 +1224,56 @@ export async function waitlistMatches(
           AND $2 = ANY (w.preferred_weekdays)
           AND w.preferred_from::text <= $3 AND w.preferred_to::text >= $4
           AND (w.professional_id IS NULL OR w.professional_id = $5)
+          AND ($6::uuid IS NULL OR w.service_id = $6)
         ORDER BY w.created_at ASC`,
-      [input.branchId, weekday, horaDesde, horaHasta, input.professionalId ?? null],
+      [
+        input.branchId,
+        weekday,
+        horaDesde,
+        horaHasta,
+        input.professionalId ?? null,
+        input.serviceId ?? null,
+      ],
     );
     return rows;
+  });
+}
+
+/** Datos del turno que necesita la oferta automática a la lista de espera (`HU-057`). */
+export async function getAppointmentSlot(
+  context: SchedulingContext,
+  appointmentId: string,
+): Promise<{
+  id: string;
+  branchId: string;
+  professionalId: string;
+  professionalName: string;
+  serviceId: string;
+  serviceName: string;
+  startsAt: string;
+  endsAt: string;
+} | null> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT a.id, a.branch_id, a.professional_id, pr.full_name AS professional_name,
+              a.service_id, s.name AS service_name, a.starts_at, a.ends_at
+         FROM scheduling.appointment a
+         JOIN scheduling.professional pr ON pr.tenant_id = a.tenant_id AND pr.id = a.professional_id
+         JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
+        WHERE a.id = $1`,
+      [appointmentId],
+    );
+    const fila = rows[0];
+    if (!fila) return null;
+    return {
+      id: fila.id,
+      branchId: fila.branch_id,
+      professionalId: fila.professional_id,
+      professionalName: fila.professional_name,
+      serviceId: fila.service_id,
+      serviceName: fila.service_name,
+      startsAt: new Date(fila.starts_at).toISOString(),
+      endsAt: new Date(fila.ends_at).toISOString(),
+    };
   });
 }

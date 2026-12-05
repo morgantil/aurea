@@ -1623,6 +1623,38 @@ explícitamente bloqueada hasta que se defina un proveedor.
 AGE (sala de espera/check-in/pantalla de llamado, y AGE-14) necesita una decisión de arquitectura
 (tiempo real) o un proveedor de mensajería, respectivamente.
 
+**✅ 2026-12-04 · HU-057 (AGE-14, Could) — oferta automática de hueco liberado a la lista de
+espera**
+El bloqueo de arriba ("proveedor de mensajería sin definir") ya no existe desde `HU-054`
+(adaptador real de Twilio), `HU-055` (despacho automático) y `HU-056` (webhook de entrega). Al
+cancelarse un turno, el manejador del trabajador (`scheduling.appointment.status_changed`, el
+mismo que ya usa `HU-055`) busca ahora quién coincide en `scheduling.waitlist_entry` y le encola
+un mensaje de whatsapp al primero por antigüedad de anotación, con la plantilla
+`oferta-hueco-liberado` (que el negocio tiene que crear, igual que `recordatorio-turno`).
+
+**Corrección necesaria a `waitlistMatches` (no era de `HU-057`, pero sin ella la automatización
+mandaría ofertas erróneas)**: la consulta de `HU-042` nunca filtraba por `serviceId` — a propósito,
+porque era una pantalla manual donde el consultorio revisa antes de avisar. Automatizar el aviso
+sin ese filtro le ofrecería a alguien anotado para "Botox" un hueco liberado de "Limpieza facial".
+Se agregó `serviceId` como filtro **opcional** a `waitlistMatches`: la consulta manual
+(`GET /v1/scheduling/waitlist/matches`) no lo manda y sigue exactamente igual; la oferta
+automática sí lo manda.
+
+**Supuestos (regla 2 de AGENTS.md)**: se avisa, no se reserva (confirmar sigue siendo manual,
+responder solo por WhatsApp es `COM-08`); solo al primero, nunca a todos los compatibles; el
+anotado no sale de la lista después de una oferta (no hay forma de saber si la tomó sin `COM-08`);
+un turno cancelado después de su hora no genera oferta; si la plantilla no existe, no es un error
+del evento — se captura puntualmente y el resto del manejo (cancelar recordatorios) sigue
+funcionando.
+
+8 pruebas de aceptación nuevas (5 del manejador en `apps/worker`, con los módulos simulados, y 3
+contra base real en `apps/api/src/scheduling.test.ts` para `getAppointmentSlot` y el filtro por
+servicio). `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` por versión de
+Node).
+
+→ Con esto se cierran las 20 historias de `AGE`. De `COM` solo sigue faltando el adaptador de
+correo real y `COM-08` (bandeja de conversaciones), ambos ya documentados arriba.
+
 **✅ 2026-12-02 · HU-043 (RRH-04, Must) — bloqueos y ausencias del personal**
 `createBlock` ya existía desde `HU-027`, pero insertaba el bloqueo a ciegas: no miraba si había
 turnos ya confirmados en esa ventana. `POST /v1/scheduling/blocks` (misma ruta de siempre) ahora

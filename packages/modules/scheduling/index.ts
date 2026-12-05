@@ -10,8 +10,10 @@ export {
   changeAppointmentStatus,
   checkAvailability,
   createAppointment,
+  getAppointmentSlot,
   rescheduleAppointment,
   type SchedulingContext,
+  waitlistMatches,
 } from "./src/application/appointment.ts";
 export { changeProfessionalStatus, createProfessional } from "./src/application/professionals.ts";
 export {

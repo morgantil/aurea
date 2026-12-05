@@ -1229,6 +1229,115 @@ describe("lista de espera (AGE-13, HU-042)", () => {
   });
 });
 
+describe("datos para la oferta automática de huecos liberados (AGE-14, HU-057)", () => {
+  let turnoParaLiberarId = "";
+  let otroServicioId = "";
+  let turnoStartsAt = "";
+  let turnoEndsAt = "";
+
+  beforeAll(async () => {
+    const otroServicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `otro-${Date.now()}`,
+        name: "Otro tratamiento",
+        durationMinutes: 30,
+        price: "100.00",
+      },
+    });
+    otroServicioId = otroServicio.json().serviceId;
+
+    const manana2 = new Date(Date.now() + 2 * 86_400_000);
+    turnoStartsAt = `${manana2.toISOString().slice(0, 10)}T11:00:00.000Z`;
+    turnoEndsAt = `${manana2.toISOString().slice(0, 10)}T11:30:00.000Z`;
+
+    const nuevoTurno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        resourceId: RESOURCE_B,
+        startsAt: turnoStartsAt,
+        durationMinutes: 30,
+      },
+    });
+    expect(nuevoTurno.statusCode, JSON.stringify(nuevoTurno.json())).toBe(201);
+    turnoParaLiberarId = nuevoTurno.json().appointmentId;
+  });
+
+  it("getAppointmentSlot devuelve el turno con el nombre del profesional y del servicio", async () => {
+    const { getAppointmentSlot } = await import("@aurea/module-scheduling");
+    const turno = await getAppointmentSlot({ tenantId: tenantId as never }, turnoParaLiberarId);
+    expect(turno?.branchId).toBe(BRANCH);
+    expect(turno?.professionalId).toBe(PROFESSIONAL);
+    expect(turno?.professionalName).toBe("Dra. Prueba");
+    expect(turno?.serviceId).toBe(serviceId);
+    expect(turno?.startsAt).toBe(turnoStartsAt);
+  });
+
+  it("getAppointmentSlot devuelve null si el turno no existe", async () => {
+    const { getAppointmentSlot } = await import("@aurea/module-scheduling");
+    const turno = await getAppointmentSlot(
+      { tenantId: tenantId as never },
+      "00000000-0000-4000-8000-000000000000",
+    );
+    expect(turno).toBeNull();
+  });
+
+  it("waitlistMatches con serviceId descarta a quien pidió otro tratamiento", async () => {
+    const correcto = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/waitlist",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        preferredWeekdays: [0, 1, 2, 3, 4, 5, 6],
+        preferredFrom: "00:00",
+        preferredTo: "23:59",
+      },
+    });
+    expect(correcto.statusCode, JSON.stringify(correcto.json())).toBe(201);
+
+    const otro = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/waitlist",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId: otroServicioId,
+        preferredWeekdays: [0, 1, 2, 3, 4, 5, 6],
+        preferredFrom: "00:00",
+        preferredTo: "23:59",
+      },
+    });
+    expect(otro.statusCode, JSON.stringify(otro.json())).toBe(201);
+
+    const { waitlistMatches } = await import("@aurea/module-scheduling");
+    const coincidencias = await waitlistMatches(
+      { tenantId: tenantId as never },
+      {
+        branchId: BRANCH,
+        professionalId: PROFESSIONAL,
+        serviceId,
+        startsAt: turnoStartsAt,
+        endsAt: turnoEndsAt,
+      },
+    );
+    const ids = coincidencias.map((m: { id: string }) => m.id);
+    expect(ids).toContain(correcto.json().id);
+    expect(ids).not.toContain(otro.json().id);
+  });
+});
+
 describe("bloqueos identifican turnos en conflicto (RRH-04, HU-043)", () => {
   const PROF_AUSENCIA = "a9e9da00-aaaa-4aaa-8aaa-a9e9da00a9e9";
   const diaAusencia = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10);

@@ -17,6 +17,7 @@
     "@aurea/module-comms": "workspace:*",
     "@aurea/module-inventory": "workspace:*",
     "@aurea/module-platform": "workspace:*",
+    "@aurea/module-scheduling": "workspace:*",
     "@aurea/module-retention": "workspace:*",
     "@aurea/module-staff": "workspace:*"
   }

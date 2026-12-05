@@ -2,10 +2,54 @@
  * Manejadores de eventos del trabajador, separados de `index.ts` para poder probar la lógica de
  * enganche (qué se llama según el estado) sin depender de que el despachador esté corriendo.
  */
-import type { TenantId } from "@aurea/kernel";
-import { cancelAppointmentReminders } from "@aurea/module-comms";
+import { isDomainError, type TenantId } from "@aurea/kernel";
+import { cancelAppointmentReminders, enqueueMessage } from "@aurea/module-comms";
 import { consumeForAppointment } from "@aurea/module-inventory";
+import { getAppointmentSlot, waitlistMatches } from "@aurea/module-scheduling";
 import { accrueForAppointment } from "@aurea/module-staff";
+
+/**
+ * Oferta automática del turno liberado al primero de la lista de espera que coincide (`AGE-14`,
+ * `HU-057`). Si no hay nadie, o el negocio nunca creó la plantilla "oferta-hueco-liberado", no
+ * pasa nada — no es un error: el resto del manejo del turno cancelado ya corrió antes de llegar
+ * aquí y no hay que repetirlo.
+ */
+async function offerReleasedSlotToWaitlist(
+  context: { tenantId: TenantId },
+  appointmentId: string,
+): Promise<{ offeredTo: string } | null> {
+  const turno = await getAppointmentSlot(context, appointmentId);
+  if (!turno) return null;
+  if (new Date(turno.startsAt).getTime() <= Date.now()) return null;
+
+  const coincidencias = await waitlistMatches(context, {
+    branchId: turno.branchId,
+    professionalId: turno.professionalId,
+    serviceId: turno.serviceId,
+    startsAt: turno.startsAt,
+    endsAt: turno.endsAt,
+  });
+  const primero = coincidencias[0] as { patient_id: string } | undefined;
+  if (!primero) return null;
+
+  const fecha = new Date(turno.startsAt).toLocaleString("es-AR", {
+    timeZone: "America/Argentina/Buenos_Aires",
+  });
+
+  try {
+    await enqueueMessage(context, {
+      patientId: primero.patient_id,
+      channel: "whatsapp",
+      templateCode: "oferta-hueco-liberado",
+      vars: { fecha, tratamiento: turno.serviceName, profesional: turno.professionalName },
+      kind: "transactional",
+    });
+    return { offeredTo: primero.patient_id };
+  } catch (error) {
+    if (isDomainError(error) && error.code === "NOT_FOUND") return null;
+    throw error;
+  }
+}
 
 /**
  * Un turno cambia de estado: según a qué estado llega, se dispara lo que corresponde.
@@ -14,7 +58,8 @@ import { accrueForAppointment } from "@aurea/module-staff";
  *   llegara más de una vez.
  * - `cancelled`: se cancelan los recordatorios que todavía estuvieran en cola para ese turno
  *   (HU-055), sin importar si lo canceló el personal o el paciente desde el portal — los dos
- *   caminos publican este mismo evento.
+ *   caminos publican este mismo evento — y se ofrece el hueco liberado al primero de la lista de
+ *   espera que coincide (`AGE-14`, `HU-057`).
  */
 export async function handleAppointmentStatusChanged(
   payload: unknown,
@@ -43,6 +88,7 @@ export async function handleAppointmentStatusChanged(
 
   if (to === "cancelled") {
     const recordatorios = await cancelAppointmentReminders(context, appointmentId);
+    const oferta = await offerReleasedSlotToWaitlist(context, appointmentId);
     console.log(
       JSON.stringify({
         nivel: "info",
@@ -51,6 +97,7 @@ export async function handleAppointmentStatusChanged(
         appointmentId,
         to,
         recordatorios,
+        oferta,
       }),
     );
   }

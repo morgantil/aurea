@@ -1,6 +1,6 @@
 # Cobertura de requisitos: qué está construido y qué no
 
-**Actualizado**: 2026-12-04 (`HU-056`) · **Fuente**: `docs/source/AUREA-Analisis-Funcional-v1.0.md`
+**Actualizado**: 2026-12-04 (`HU-057`) · **Fuente**: `docs/source/AUREA-Analisis-Funcional-v1.0.md`
 
 > **Corrección (2026-11-30)**: la fila `CMS` de esta tabla decía por error "CMS — contenido" y la
 > marcaba como 🔴 no existe. En el análisis funcional real, `CMS` = **Comisiones y honorarios**, no
@@ -32,7 +32,7 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 | AUD — auditoría            | 8    | ✅     | auditoría por entidad y usuario, sesiones de soporte                                                                              |
 | CLI — clientes             | 17   | ✅     | alta, búsqueda, duplicados, consentimientos, etiquetas, estado                                                                    |
 | CAT — catálogo y precios   | 10   | ✅     | servicios, duración, precios con vigencia                                                                                         |
-| AGE — agenda               | 20   | 🟡     | agenda, alta, solapamiento, profesionales, estados, horario/bloqueos/feriados/sobrecupo (`HU-027`), reserva online que respeta esas mismas reglas (`AGE-17`), reporte de inasistencias filtrable (`AGE-16`), reserva atómica de varios recursos con pantalla propia (`AGE-04`/`HU-002`+`HU-049`, 2026-12-03 — incluye alta de recursos, que no existía), series y recurrencias con pantalla propia (`AGE-12`/`HU-041`+`HU-049`, 2026-12-03), lista de espera con consulta de coincidencias, también con pantalla (`AGE-13`/`HU-042`+`HU-049`, 2026-12-03; sigue sin avisar sola, eso es `AGE-14`), check-in con o sin turno y pantalla pública de llamado que se actualiza sola por polling (`AGE-10`/`AGE-11`/`HU-051`, 2026-12-03 — no necesitaban tiempo real, una lectura anterior lo había descartado sin motivo). **Falta**: oferta automática de huecos liberados (`AGE-14`, *Could*, bloqueada por mensajería sin definir) |
+| AGE — agenda               | 20   | ✅     | agenda, alta, solapamiento, profesionales, estados, horario/bloqueos/feriados/sobrecupo (`HU-027`), reserva online que respeta esas mismas reglas (`AGE-17`), reporte de inasistencias filtrable (`AGE-16`), reserva atómica de varios recursos con pantalla propia (`AGE-04`/`HU-002`+`HU-049`, 2026-12-03 — incluye alta de recursos, que no existía), series y recurrencias con pantalla propia (`AGE-12`/`HU-041`+`HU-049`, 2026-12-03), lista de espera con consulta de coincidencias, también con pantalla (`AGE-13`/`HU-042`+`HU-049`, 2026-12-03), check-in con o sin turno y pantalla pública de llamado que se actualiza sola por polling (`AGE-10`/`AGE-11`/`HU-051`, 2026-12-03 — no necesitaban tiempo real, una lectura anterior lo había descartado sin motivo), y ahora `AGE-14`: al liberarse un turno, se ofrece solo por WhatsApp al primero de la lista de espera que coincide en día, franja, profesional (si lo pidió puntual) y servicio (`HU-057`, 2026-12-04 — el bloqueo "mensajería sin definir" ya no aplica desde `HU-054`/`HU-055`/`HU-056`). Las 20 requisitos completos |
 | VTA — ventas               | 15   | ✅     | presupuesto, líneas, descuento, conversión, recibo                                                                                |
 | PLN — planes y consumo     | 10   | ✅     | plan, topes, consumo, y el cupo bloquea el alta al excederse (corregido, ya no solo avisa)        |
 | FIN — finanzas y caja      | 20   | ✅     | cuenta corriente, cobros, antigüedad, caja con arqueo                                                                             |
@@ -67,6 +67,9 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 > Nota (2026-12-04): `POR` pasó a ✅ (`POR-04`/`HU-053`, pago de saldo con Mercado Pago). El
 > resumen de abajo ya venía desactualizado desde antes de este cambio (compará contra las filas de
 > arriba) — no se recalculó entero acá, mismo criterio que la nota anterior.
+>
+> Nota (2026-12-04): `AGE` pasó a ✅ (`AGE-14`/`HU-057`, oferta automática a la lista de espera).
+> Mismo criterio: el resumen de abajo no se recalculó entero, compará contra las filas de arriba.
 
 ## Cómo completarlo requisito por requisito
 
