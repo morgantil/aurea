@@ -2475,3 +2475,34 @@ sin una decisión, para destrabar lo que se pudiera:
   impersonación real de `HU-005.4`, API/webhooks de `INT-01`/`02`/`03`), el usuario eligió el
   prorrateo — **hecho** en `HU-068`. Impersonación real y la API pública siguen sin tocar,
   disponibles para la próxima vez que se pregunte o se pida explícitamente.
+- **Después de esto, pidió arrancar con `RET` real** (retención, CRM y fidelización — nueve
+  requisitos, ninguno construido) y dejar las tres piezas sueltas de arriba para cuando esa
+  épica cierre. `HU-069` ya hizo `RET-01`/`RET-02` (segmentos). Siguen `RET-03` a `RET-09`.
+
+---
+
+**2026-12-05 · `HU-069` — primeros dos requisitos reales de `RET` (retención, CRM y
+fidelización), cero bloqueos**
+
+Antes de esta historia, los nueve requisitos de `RET` (según el documento fuente: segmentos,
+seguimientos, campañas, puntos, membresías, encuestas, tablero) estaban en cero — el módulo de
+código que compartía la sigla (`packages/modules/retention`) es una cosa completamente distinta
+(purga de documentos/mensajes vencidos), ya aclarado desde `HU-038`/`HU-047`, pero que hacía
+parecer a `RET` más avanzado de lo que estaba en la tabla de cobertura.
+
+Se construyó un módulo nuevo, `engagement`, con segmentos dinámicos (`RET-01`: reglas sobre
+saldo, etiquetas, turnos y contacto, con el conteo siempre calculado en el momento, nunca
+guardado — así un alta o una baja de cliente se refleja sola) y los seis predefinidos de
+`RET-02` (sin contacto efectivo, con saldo, sin tratamiento en curso, VIP, cumpleaños del
+período, primeras consultas), sembrables de forma idempotente, copiables sin alterar el
+original. Cada criterio es uno de ocho campos de un catálogo cerrado — nunca una consulta libre.
+
+**Bug encontrado y corregido en el camino, sin relación con `engagement`**: `reports.test.ts`
+agendaba turnos a horas fijas de "hoy" (`16:00Z`, `17:00Z`, `19:00Z`, `21:00Z`) sin considerar
+que, corriendo la suite de tarde, el reloj real ya puede haber pasado esa hora — y un turno en el
+pasado se rechaza. Encontrado porque la corrida completa de esta sesión, muy larga, cruzó esa
+hora. Corregido para usar la hora fija solo si todavía no pasó.
+
+Siguen, sin ningún bloqueo, las siete partes restantes de la épica: `RET-03`/`04` (seguimientos
+y alertas), `RET-05` (campañas), `RET-06` (puntos), `RET-07` (membresías), `RET-08` (encuestas),
+`RET-09` (tablero). Ver `docs/historias/HU-069-retencion-y-crm.md`.

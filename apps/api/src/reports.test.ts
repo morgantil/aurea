@@ -13,6 +13,18 @@ const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
 let patientId = "";
 const hoy = new Date().toISOString().slice(0, 10);
 
+/**
+ * Una hora fija de "hoy" ya pasada rechaza el turno ("no se puede agendar en el pasado"): la
+ * corrida de la suite no es instantánea y, de tarde, el reloj real puede superarla. Se usa la
+ * hora fija si todavía no pasó, o un rato después de ahora si ya pasó — sigue siendo "hoy" para
+ * que los reportes de este mismo día lo sigan contando.
+ */
+function horaFutura(horaFija: string): string {
+  const candidata = new Date(`${hoy}T${horaFija}:00.000Z`);
+  const minima = new Date(Date.now() + 5 * 60_000);
+  return (candidata > minima ? candidata : minima).toISOString();
+}
+
 beforeAll(async () => {
   await app.ready();
   headers = (await crearSesionDePrueba(app, tenantId)).headers;
@@ -370,7 +382,7 @@ describe("reportes", () => {
         patientId,
         serviceId,
         professionalId,
-        startsAt: `${hoy}T16:00:00.000Z`,
+        startsAt: horaFutura("16:00"),
         durationMinutes: 45,
       },
     });
@@ -452,7 +464,7 @@ describe("reportes", () => {
         patientId,
         serviceId,
         professionalId,
-        startsAt: `${hoy}T17:00:00.000Z`,
+        startsAt: horaFutura("17:00"),
         durationMinutes: 20,
       },
     });
@@ -522,7 +534,7 @@ describe("reportes", () => {
         patientId,
         serviceId,
         professionalId,
-        startsAt: `${hoy}T19:00:00.000Z`,
+        startsAt: horaFutura("19:00"),
         durationMinutes: 15,
       },
     });
@@ -620,7 +632,7 @@ describe("reportes", () => {
         patientId,
         serviceId,
         professionalId,
-        startsAt: `${hoy}T21:00:00.000Z`,
+        startsAt: horaFutura("21:00"),
         durationMinutes: 15,
       },
     });
@@ -641,7 +653,10 @@ describe("reportes", () => {
     expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
     const cuerpo = response.json();
     expect(cuerpo.count).toBe(1);
-    expect(cuerpo.noShows[0]).toMatchObject({ appointmentId, professionalName: "Dra. Inasistencia" });
+    expect(cuerpo.noShows[0]).toMatchObject({
+      appointmentId,
+      professionalName: "Dra. Inasistencia",
+    });
 
     const otroPaciente = `4e900000-6666-4666-6666-${Date.now().toString().slice(-12)}`;
     const filtrado = await app.inject({

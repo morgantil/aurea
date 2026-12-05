@@ -373,6 +373,12 @@ export const PERMISSIONS: Record<
     scope: "tenant",
   },
 
+  "engagement.segment.read": { description: "Ver segmentos de clientes", scope: "cartera" },
+  "engagement.segment.write": {
+    description: "Crear, editar y copiar segmentos de clientes",
+    scope: "cartera",
+  },
+
   "audit.event.write": {
     description: "Registrar un evento de auditoría manual",
     scope: "tenant",

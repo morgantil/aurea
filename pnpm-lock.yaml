@@ -247,6 +247,9 @@ importers:
       '@aurea/module-documents':
         specifier: workspace:*
         version: link:../../packages/modules/documents
+      '@aurea/module-engagement':
+        specifier: workspace:*
+        version: link:../../packages/modules/engagement
       '@aurea/module-finance':
         specifier: workspace:*
         version: link:../../packages/modules/finance
@@ -507,6 +510,18 @@ importers:
       '@aurea/module-billing':
         specifier: workspace:*
         version: link:../billing
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
+
+  packages/modules/engagement:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam

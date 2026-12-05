@@ -67,6 +67,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-066 | Revisión del módulo de integraciones (INT)                                 | INT       | Must          | lista    |
 | HU-067 | Adaptador real del modelo para el copiloto                                 | CPL       | Should        | lista    |
 | HU-068 | Prorrateo al cambiar de plan desde la consola (HU-005.3)                   | PLT       | Should        | lista    |
+| HU-069 | Retención, CRM y fidelización — segmentos (RET-01/02)                      | RET       | Must/Should   | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

@@ -27,6 +27,7 @@
     "@aurea/module-comms": "workspace:*",
     "@aurea/module-copilot": "workspace:*",
     "@aurea/module-documents": "workspace:*",
+    "@aurea/module-engagement": "workspace:*",
     "@aurea/module-finance": "workspace:*",
     "@aurea/module-hr": "workspace:*",
     "@aurea/module-iam": "workspace:*",
