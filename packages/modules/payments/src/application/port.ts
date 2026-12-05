@@ -86,3 +86,20 @@ export function getPaymentPort(): PaymentPort {
 export function setPaymentPort(port: PaymentPort): void {
   instancia = port;
 }
+
+/**
+ * Fábrica para un puerto a partir de una credencial propia de un negocio (`COB-01`, `HU-062`).
+ * Separada de `getPaymentPort`/`setPaymentPort` (el token global) porque cada negocio con
+ * credencial propia necesita su propio adaptador, no el singleton compartido — las pruebas
+ * reemplazan esta fábrica para no pegarle a la API real con un token de prueba.
+ */
+let fabricaPorToken: (accessToken: string) => PaymentPort = (accessToken) =>
+  new MercadoPagoAdapter(accessToken);
+
+export function paymentPortForToken(accessToken: string): PaymentPort {
+  return fabricaPorToken(accessToken);
+}
+
+export function setPaymentAdapterFactory(fabrica: (accessToken: string) => PaymentPort): void {
+  fabricaPorToken = fabrica;
+}

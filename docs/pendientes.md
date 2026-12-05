@@ -552,6 +552,41 @@ de Node): 799 de 802.
 → De `COM`, falta el adaptador de correo real y la pantalla de la bandeja (API primero, pantalla
 después, mismo patrón que el resto del proyecto).
 
+**✅ 2026-12-05 · HU-062 (COB-01, Must) — credenciales de pasarela por negocio**
+Hasta ahora, `MERCADOPAGO_ACCESS_TOKEN` era una sola cuenta para toda la plataforma (la causa
+raíz detrás de `HU-059` siendo una operación de operador, no de negocio). Esta historia le da a
+cada negocio la opción de guardar su propia credencial, por sucursal si quiere
+(`payments.gateway_credential`, 0062). El token se cifra en reposo con AES-256-GCM
+(`CREDENTIALS_ENCRYPTION_KEY`, un mecanismo de cifrado de campo que no existía en el proyecto
+todavía — se armó chico y específico para esto, no uno genérico).
+
+**Decisión de diseño que evita inventar un segundo concepto**: en vez de "qué entorno está
+activo" separado de "qué credenciales existen", cada negocio puede guardar varias (una de
+prueba, una de producción) pero como máximo una **activa** a la vez por alcance — la activa es
+directamente la que se usa. Guardar una nueva activa desactiva la anterior en la misma
+transacción. Así "nunca cae a un entorno de prueba silenciosamente" queda satisfecho sin
+necesidad de un `fallback` implícito: o hay una activa, o no hay ninguna (y ahí se rechaza con
+mensaje claro), nunca hay ambigüedad entre cuál.
+
+**El problema real sin solución limpia, documentado en la historia**: el aviso de Mercado Pago
+no dice de qué negocio es. Con un token por negocio, confirmarlo significa probar el aviso
+contra cada credencial activa configurada (y la global, al final) hasta que una lo reconozca —
+funciona porque los ids de Mercado Pago son globales, pero no escala sin límite. La solución de
+fondo es que Mercado Pago sea una integración OAuth ("Marketplace", con autorización por
+negocio), que es una pieza bastante más grande que esta historia y no fue lo que se pidió. Queda
+anotado para cuando haya muchos negocios con credencial propia.
+
+**La conciliación (`COB-07`) queda sin tocar a propósito**: sigue mirando solo la cuenta
+compartida. Un negocio con token propio no se concilia todavía — hueco conocido, no inventado
+como alcance de esta historia.
+
+9 pruebas de aceptación nuevas (`apps/api/src/payments.test.ts`): sin credencial propia sigue
+usando la global, el token nunca se devuelve al guardar ni al listar, activar una nueva desactiva
+la anterior, con credencial propia la usa, el webhook confirma el pago de un negocio con
+credencial propia, sin ninguna activa el cobro se rechaza con 412 y un mensaje claro, y sin el
+permiso se rechaza con 403. `pnpm verify` completo en verde salvo lo ya conocido
+(`check:boundaries` por versión de Node): 811 de 814.
+
 **2026-12-04 · El webhook de entrega trata cualquier "undelivered"/"failed" como rebote duro**
 Simplificación consciente de `HU-056` (ver sus supuestos): no distingue el `ErrorCode` real de
 Twilio, que tiene decenas y está documentado como sujeto a cambio. Una dirección puede quedar

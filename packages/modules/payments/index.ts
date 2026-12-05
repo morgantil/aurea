@@ -5,6 +5,12 @@
  */
 
 export {
+  deactivateGatewayCredential,
+  type GatewayCredentialSummary,
+  listGatewayCredentials,
+  saveGatewayCredential,
+} from "./src/application/credential.ts";
+export {
   createBalancePayment,
   handleMercadoPagoWebhook,
   type PaymentsContext,
@@ -12,7 +18,12 @@ export {
   reconcilePayments,
   refundBalancePayment,
 } from "./src/application/payment.ts";
-export { getPaymentPort, MemoryAdapter, setPaymentPort } from "./src/application/port.ts";
+export {
+  getPaymentPort,
+  MemoryAdapter,
+  setPaymentAdapterFactory,
+  setPaymentPort,
+} from "./src/application/port.ts";
 export {
   assertHasBalance,
   type PaymentPort,

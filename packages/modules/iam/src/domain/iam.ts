@@ -152,6 +152,11 @@ export const PERMISSIONS: Record<
     scope: "branch",
     sensitive: true,
   },
+  "payments.credential.write": {
+    description: "Configurar la credencial de la pasarela de pagos del negocio",
+    scope: "tenant",
+    sensitive: true,
+  },
   "sales.quote.create": { description: "Crear presupuestos", scope: "cartera" },
   "sales.quote.convert": { description: "Convertir presupuesto en venta", scope: "cartera" },
   "sales.sale.cancel": { description: "Anular una venta", scope: "cartera", sensitive: true },

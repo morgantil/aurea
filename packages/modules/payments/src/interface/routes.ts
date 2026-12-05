@@ -15,6 +15,11 @@ import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import { authenticateOperator } from "@aurea/module-platform";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  deactivateGatewayCredential,
+  listGatewayCredentials,
+  saveGatewayCredential,
+} from "../application/credential.ts";
+import {
   handleMercadoPagoWebhook,
   type PaymentsContext,
   reconcilePayments,
@@ -104,6 +109,50 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
           ...(body.amount ? { amountMinor: parse(body.amount, "ARS").amount } : {}),
         }),
       );
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/payments/credentials", async (request, reply) => {
+    try {
+      await requirePermission("payments.credential.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        environment?: "test" | "production";
+        accessToken?: string;
+        publicKey?: string;
+        branchId?: string;
+      };
+      if (!body?.environment || !body?.accessToken) {
+        throw new DomainError("VALIDATION_FAILED", "environment y accessToken son obligatorios");
+      }
+      reply.code(201).send(
+        await saveGatewayCredential(contexto(request), {
+          environment: body.environment,
+          accessToken: body.accessToken,
+          ...(body.publicKey ? { publicKey: body.publicKey } : {}),
+          ...(body.branchId ? { branchId: body.branchId } : {}),
+        }),
+      );
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.get("/v1/payments/credentials", async (request, reply) => {
+    try {
+      await requirePermission("payments.credential.write")(request as AuthedRequest, reply);
+      reply.send({ credentials: await listGatewayCredentials(contexto(request)) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/payments/credentials/:id/deactivate", async (request, reply) => {
+    try {
+      await requirePermission("payments.credential.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      reply.send(await deactivateGatewayCredential(contexto(request), id));
     } catch (error) {
       fail(reply, error);
     }

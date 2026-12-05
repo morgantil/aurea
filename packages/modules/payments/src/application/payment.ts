@@ -8,12 +8,59 @@ import {
   refundPayment as postRefundEntry,
   registerPayment,
 } from "@aurea/module-finance";
-import { assertHasBalance } from "../domain/payment.ts";
-import { getPaymentPort } from "./port.ts";
+import { assertHasBalance, type PaymentPort, type ProviderPayment } from "../domain/payment.ts";
+import { allActiveCredentials, resolveActiveCredential } from "./credential.ts";
+import { getPaymentPort, paymentPortForToken } from "./port.ts";
 
 export interface PaymentsContext {
   tenantId: TenantId;
   userId?: UserId;
+}
+
+/**
+ * El puerto para un pago de este negocio: su credencial propia si configuró y activó una, el
+ * token global si nunca configuró nada (compatibilidad). Si configuró alguna vez pero ninguna
+ * quedó activa, los cobros online quedan deshabilitados con un motivo claro — nunca se cae al
+ * token global ni a una credencial de otro entorno (`COB-01`, ver supuestos de `HU-062`).
+ */
+async function resolvePaymentPort(
+  context: PaymentsContext,
+  branchId?: string,
+): Promise<PaymentPort> {
+  const resuelta = await resolveActiveCredential(context, branchId);
+  if (resuelta.accessToken) return paymentPortForToken(resuelta.accessToken);
+  if (resuelta.hasAnyCredential) {
+    throw new DomainError(
+      "PRECONDITION_FAILED",
+      "los cobros online están deshabilitados: el negocio configuró credenciales de pasarela pero ninguna está activa",
+    );
+  }
+  return getPaymentPort();
+}
+
+/**
+ * El aviso de Mercado Pago no dice de qué negocio es: se prueba contra cada credencial propia
+ * activa (y al final contra el token global) hasta que una la reconozca — ver supuestos de
+ * `HU-062` sobre por qué esto no escala sin la integración OAuth real de Mercado Pago.
+ */
+async function fetchPaymentAcrossCredentials(providerPaymentId: string): Promise<ProviderPayment> {
+  const credenciales = await allActiveCredentials();
+  for (const credencial of credenciales) {
+    try {
+      const pago = await paymentPortForToken(credencial.accessToken).fetchPayment(
+        providerPaymentId,
+      );
+      if (pago.externalReference) return pago;
+    } catch {
+      // esta credencial no es la correcta (o Mercado Pago no deja ver un pago de otra cuenta):
+      // se sigue probando con la próxima
+    }
+  }
+  try {
+    return await getPaymentPort().fetchPayment(providerPaymentId);
+  } catch {
+    return { status: "other", amountMinor: 0n, externalReference: null };
+  }
 }
 
 /** Inicia el pago del saldo total del paciente. */
@@ -25,7 +72,7 @@ export async function createBalancePayment(
   const balanceMinor = BigInt(estado.balanceMinor);
   assertHasBalance(balanceMinor);
 
-  const { id } = await withTenantTx(context, async (tx) => {
+  const { id, branchId } = await withTenantTx(context, async (tx) => {
     const sucursal = await tx.query("SELECT id FROM app.branch WHERE active ORDER BY name LIMIT 1");
     if (!sucursal.rows[0]) {
       throw new DomainError("PRECONDITION_FAILED", "el negocio no tiene una sucursal activa");
@@ -43,7 +90,8 @@ export async function createBalancePayment(
     return { id, branchId };
   });
 
-  const preferencia = await getPaymentPort().createPreference({
+  const puerto = await resolvePaymentPort(context, branchId);
+  const preferencia = await puerto.createPreference({
     externalReference: id,
     amountMinor: balanceMinor,
     currency: "ARS",
@@ -68,7 +116,7 @@ export async function handleMercadoPagoWebhook(payload: {
   if (payload.type !== "payment" || !payload.data?.id) return;
   const providerPaymentId = payload.data.id;
 
-  const pago = await getPaymentPort().fetchPayment(providerPaymentId);
+  const pago = await fetchPaymentAcrossCredentials(providerPaymentId);
   if (!pago.externalReference) return;
 
   const tenantId = await withPlatformTx(async (tx) => {
@@ -191,7 +239,7 @@ export async function refundBalancePayment(
 
   const intento = await withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT pi.id, pi.payment_id, pi.provider_payment_id, pi.amount_minor, pi.status,
+      `SELECT pi.id, pi.branch_id, pi.payment_id, pi.provider_payment_id, pi.amount_minor, pi.status,
               COALESCE(
                 (SELECT sum(r.amount_minor) FROM payments.refund r WHERE r.payment_intent_id = pi.id),
                 0
@@ -226,7 +274,8 @@ export async function refundBalancePayment(
     });
   }
 
-  const reembolso = await getPaymentPort().refundPayment(
+  const puertoReembolso = await resolvePaymentPort(context, intento.branch_id as string);
+  const reembolso = await puertoReembolso.refundPayment(
     intento.provider_payment_id as string,
     monto,
   );

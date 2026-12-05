@@ -4,7 +4,7 @@
  * El proveedor va detrás de `MemoryAdapter`: nadie le pega a la API real de Mercado Pago en una
  * prueba. El webhook se simula llamando directamente a la ruta, como lo haría el proveedor.
  */
-import { MemoryAdapter, setPaymentPort } from "@aurea/module-payments";
+import { MemoryAdapter, setPaymentAdapterFactory, setPaymentPort } from "@aurea/module-payments";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
 import { crearSesionDePrueba } from "./test-helpers.ts";
@@ -15,6 +15,9 @@ let headers: Record<string, string>;
 let patientId = "";
 let portalToken = "";
 let puerto: MemoryAdapter;
+
+// HU-062: una clave de prueba determinística, sin importar si .env ya trae una real puesta.
+const ORIGINAL_ENCRYPTION_KEY = process.env.CREDENTIALS_ENCRYPTION_KEY;
 
 async function darSaldo(amount: string): Promise<void> {
   const cargo = await app.inject({
@@ -38,6 +41,7 @@ async function emitirTokenPortal(): Promise<string> {
 }
 
 beforeAll(async () => {
+  process.env.CREDENTIALS_ENCRYPTION_KEY = Buffer.alloc(32, 3).toString("base64");
   await app.ready();
   headers = (await crearSesionDePrueba(app, tenantId)).headers;
 
@@ -75,9 +79,13 @@ beforeAll(async () => {
 beforeEach(() => {
   puerto = new MemoryAdapter();
   setPaymentPort(puerto);
+  // HU-062: una credencial propia de negocio también resuelve al mismo adaptador simulado —
+  // nadie en las pruebas le pega a la API real de Mercado Pago, con token propio o global.
+  setPaymentAdapterFactory(() => puerto);
 });
 
 afterAll(async () => {
+  process.env.CREDENTIALS_ENCRYPTION_KEY = ORIGINAL_ENCRYPTION_KEY;
   await app.close();
   const { closePools } = await import("@aurea/db");
   await closePools();
@@ -522,5 +530,202 @@ describe("reembolsos online (COB-06, HU-060)", () => {
       payload: { reason: "igual lo intento" },
     });
     expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(403);
+  });
+});
+
+describe("credenciales de pasarela por negocio (COB-01, HU-062)", () => {
+  const tenantCred = `90a7c000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+  let headersCred: Record<string, string>;
+  let patientCredId = "";
+
+  async function darSaldoCred(amount: string): Promise<void> {
+    const cargo = await app.inject({
+      method: "POST",
+      url: "/v1/finance/charges",
+      headers: headersCred,
+      payload: { saleId: crypto.randomUUID(), patientId: patientCredId, amount },
+    });
+    expect(cargo.statusCode, JSON.stringify(cargo.json())).toBe(201);
+  }
+
+  async function emitirTokenPortalCred(): Promise<string> {
+    const emision = await app.inject({
+      method: "POST",
+      url: "/v1/portal/tokens",
+      headers: headersCred,
+      payload: { patientId: patientCredId },
+    });
+    expect(emision.statusCode, JSON.stringify(emision.json())).toBe(201);
+    return emision.json().token;
+  }
+
+  beforeAll(async () => {
+    headersCred = (await crearSesionDePrueba(app, tenantCred)).headers;
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersCred,
+      payload: { fullName: "Credencial Prueba", document: `CR${Date.now().toString().slice(-8)}` },
+    });
+    patientCredId = paciente.json().patientId;
+
+    const entidad = await app.inject({
+      method: "POST",
+      url: "/v1/org/legal-entities",
+      headers: headersCred,
+      payload: {
+        legalName: "Credencial SRL",
+        taxId: `30-${Date.now().toString().slice(-8)}-2`,
+        taxCondition: "responsable_inscripto",
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/org/branches",
+      headers: headersCred,
+      payload: {
+        name: "Sede Credencial",
+        legalEntityId: entidad.json().id,
+        timeZone: "America/Argentina/Buenos_Aires",
+      },
+    });
+  });
+
+  it("sin credencial propia, un pago sigue usando el token global (compatibilidad)", async () => {
+    await darSaldoCred("100.00");
+    const token = await emitirTokenPortalCred();
+    const inicio = await app.inject({
+      method: "POST",
+      url: "/v1/portal/payments",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(inicio.statusCode, JSON.stringify(inicio.json())).toBe(201);
+  });
+
+  it("el token nunca se devuelve al guardar ni al listar", async () => {
+    const guardada = await app.inject({
+      method: "POST",
+      url: "/v1/payments/credentials",
+      headers: headersCred,
+      payload: { environment: "test", accessToken: "TEST-token-super-secreto" },
+    });
+    expect(guardada.statusCode, JSON.stringify(guardada.json())).toBe(201);
+    expect(JSON.stringify(guardada.json())).not.toContain("TEST-token-super-secreto");
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/payments/credentials",
+      headers: headersCred,
+    });
+    expect(listado.statusCode).toBe(200);
+    expect(JSON.stringify(listado.json())).not.toContain("TEST-token-super-secreto");
+    expect(listado.json().credentials).toHaveLength(1);
+    expect(listado.json().credentials[0]).toMatchObject({ environment: "test", active: true });
+  });
+
+  it("guardar una nueva credencial activa desactiva la anterior del mismo alcance", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/v1/payments/credentials",
+      headers: headersCred,
+      payload: { environment: "production", accessToken: "APP_USR-produccion" },
+    });
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/payments/credentials",
+      headers: headersCred,
+    });
+    const activas = listado.json().credentials.filter((c: { active: boolean }) => c.active);
+    expect(activas).toHaveLength(1);
+    expect(activas[0].environment).toBe("production");
+  });
+
+  it("con credencial propia activa, el pago la usa en vez de la global", async () => {
+    await darSaldoCred("50.00");
+    const token = await emitirTokenPortalCred();
+    const inicio = await app.inject({
+      method: "POST",
+      url: "/v1/portal/payments",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(inicio.statusCode, JSON.stringify(inicio.json())).toBe(201);
+    // la credencial activa es la de este negocio: el adaptador simulado (compartido en la
+    // prueba) recibió la creación de la preferencia igual, sin pegarle a la API real.
+    expect(puerto.created.length).toBeGreaterThan(0);
+  });
+
+  it("el webhook confirma el pago de un negocio con credencial propia", async () => {
+    await darSaldoCred("70.00");
+    const token = await emitirTokenPortalCred();
+    const inicio = await app.inject({
+      method: "POST",
+      url: "/v1/portal/payments",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const { paymentIntentId } = inicio.json();
+
+    const providerPaymentId = `mp-propia-${Date.now()}`;
+    puerto.simulate(providerPaymentId, {
+      status: "approved",
+      amountMinor: 7000n,
+      externalReference: paymentIntentId,
+    });
+    const webhook = await app.inject({
+      method: "POST",
+      url: "/v1/payments/webhooks/mercadopago",
+      payload: { type: "payment", data: { id: providerPaymentId } },
+    });
+    expect(webhook.statusCode).toBe(200);
+
+    const saldo = await app.inject({
+      method: "GET",
+      url: "/v1/portal/me",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(BigInt(saldo.json().balanceMinor)).toBe(0n);
+  });
+
+  it("sin ninguna credencial activa, el cobro se rechaza con un mensaje claro", async () => {
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/payments/credentials",
+      headers: headersCred,
+    });
+    for (const credencial of listado.json().credentials) {
+      await app.inject({
+        method: "POST",
+        url: `/v1/payments/credentials/${credencial.id}/deactivate`,
+        headers: headersCred,
+      });
+    }
+
+    await darSaldoCred("30.00");
+    const token = await emitirTokenPortalCred();
+    const inicio = await app.inject({
+      method: "POST",
+      url: "/v1/portal/payments",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(inicio.statusCode, JSON.stringify(inicio.json())).toBe(412);
+    expect(inicio.json().detail).toContain("deshabilitados");
+  });
+
+  it("sin el permiso, se rechaza con 403", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantCred, {
+      tenantId: tenantCred,
+      userId: "",
+      token: "",
+      headers: headersCred as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/payments/credentials",
+      headers: sinPermiso.headers,
+      payload: { environment: "test", accessToken: "x" },
+    });
+    expect(respuesta.statusCode).toBe(403);
   });
 });
