@@ -2350,10 +2350,11 @@ criterio, contra el código real — ver cada historia para el detalle:
 - `HU-001` (alta de paciente): **cerrada** (2026-12-05) — se corrigió el texto de CA-03
   (documento idéntico es conflicto 409, no advertencia) y se agregó la auditoría del alta que
   faltaba de verdad (`crm.patient.created`, mismo patrón que `finance` en `HU-004`).
-- `HU-003` (presupuesto y conversión): falta de verdad un tope de descuento con estado "pendiente
-  de autorización" — hoy cualquiera con permiso de presupuesto aplica cualquier descuento sin
-  tope. No está bloqueado (es una decisión de negocio chica, como el monto de la seña en
-  `HU-063`), queda para la próxima historia que se tome.
+- `HU-003` (presupuesto y conversión): **cerrada** (2026-12-05) — se agregó el tope de descuento
+  por negocio (`sales.discount_policy`, 10 % por defecto), el permiso de excepción
+  `sales.discount.override` y el estado `pending_authorization`. El código ya tenía
+  `discountPercent()` escrito con un comentario que anticipaba esto, pero nunca se usaba en
+  ningún lado — quedó como código muerto hasta ahora.
 - `HU-005` (consola de AUREA / superadmin, 6 partes): la más grande de las cuatro, lejos de
   cerrarse. `docs/pendientes.md` (entradas del 2026-11-28) ya tenía varios gaps reales sin
   resolver: alta de superadmin desde la consola, `GET /v1/platform/tenants` sin paginar ni

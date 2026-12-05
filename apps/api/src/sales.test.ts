@@ -123,6 +123,176 @@ describe("ventas", () => {
     expect(response.statusCode).toBe(409);
   });
 
+  it("un descuento sobre el tope deja el presupuesto pendiente de autorización (CA-03)", async () => {
+    // rol propio con permiso de crear presupuesto pero SIN la excepción al tope: admin ya tiene
+    // todo el catálogo, igual que en scheduling.test.ts para sobrecupo.
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: "sin_override",
+        name: "Sin excepción de descuento",
+        permissions: [{ permission: "sales.quote.create", scope: "cartera" }],
+      },
+    });
+    const roleId = rol.json().roleId as string;
+    const email = `sin-override-${Date.now()}@test.aurea`;
+    const password = "Pr#ueba-sin-override-12345";
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers,
+      payload: { email, fullName: "Sin Override", password },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: alta.json().userId, roleId },
+    });
+    const login = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      headers: { "x-tenant-id": tenantId },
+      payload: { email, password },
+    });
+    const headersSinOverride = {
+      "x-tenant-id": tenantId,
+      "x-user-id": alta.json().userId,
+      authorization: `Bearer ${login.json().token}`,
+    };
+
+    const presupuesto = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers: headersSinOverride,
+      payload: { branchId: BRANCH, patientId },
+    });
+    const otroQuoteId = presupuesto.json().quoteId as string;
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/lines`,
+      headers: headersSinOverride,
+      payload: { description: "Botox", quantity: 1, unitPrice: "1000.00" },
+    });
+
+    // 20 % > el tope del 10 % por defecto
+    const descuento = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/lines`,
+      headers: headersSinOverride,
+      payload: {
+        kind: "discount",
+        description: "Descuento grande",
+        quantity: 1,
+        unitPrice: "200.00",
+        reason: "pide mucho descuento",
+      },
+    });
+    expect(descuento.statusCode, JSON.stringify(descuento.json())).toBe(201);
+    expect(descuento.json().status).toBe("pending_authorization");
+
+    const quote = await app.inject({
+      method: "GET",
+      url: `/v1/sales/quotes/${otroQuoteId}`,
+      headers,
+    });
+    expect(quote.json().status).toBe("pending_authorization");
+
+    const conversionBloqueada = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/convert`,
+      headers,
+    });
+    expect(conversionBloqueada.statusCode).toBe(412);
+
+    const autorizarSinPermiso = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/authorize`,
+      headers: headersSinOverride,
+    });
+    expect(autorizarSinPermiso.statusCode).toBe(403);
+
+    const autorizar = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/authorize`,
+      headers,
+    });
+    expect(autorizar.statusCode, JSON.stringify(autorizar.json())).toBe(200);
+    expect(autorizar.json().status).toBe("draft");
+
+    const conversionOk = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/convert`,
+      headers,
+    });
+    expect(conversionOk.statusCode, JSON.stringify(conversionOk.json())).toBe(201);
+  });
+
+  it("con el permiso de excepción, el descuento sobre el tope se aplica directo", async () => {
+    const presupuesto = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId },
+    });
+    const otroQuoteId = presupuesto.json().quoteId as string;
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/lines`,
+      headers,
+      payload: { description: "Botox", quantity: 1, unitPrice: "1000.00" },
+    });
+    const descuento = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/lines`,
+      headers, // admin: tiene sales.discount.override
+      payload: {
+        kind: "discount",
+        description: "Descuento grande",
+        quantity: 1,
+        unitPrice: "200.00",
+        reason: "lo autoriza quien lo aplica",
+      },
+    });
+    expect(descuento.json().status).toBe("draft");
+  });
+
+  it("configura el tope del negocio; sin el permiso se rechaza", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermisoSesion = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const sinPermiso = await app.inject({
+      method: "PUT",
+      url: "/v1/sales/discount-policy",
+      headers: sinPermisoSesion.headers,
+      payload: { capPercent: 20 },
+    });
+    expect(sinPermiso.statusCode).toBe(403);
+
+    const ok = await app.inject({
+      method: "PUT",
+      url: "/v1/sales/discount-policy",
+      headers,
+      payload: { capPercent: 20 },
+    });
+    expect(ok.statusCode, JSON.stringify(ok.json())).toBe(200);
+    expect(ok.json().capPercent).toBe(20);
+
+    const leido = await app.inject({
+      method: "GET",
+      url: "/v1/sales/discount-policy",
+      headers,
+    });
+    expect(leido.json().capPercent).toBe(20);
+  });
+
   it("anular una venta exige motivo", async () => {
     const venta = await app.inject({
       method: "GET",

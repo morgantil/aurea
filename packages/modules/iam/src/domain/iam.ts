@@ -165,6 +165,16 @@ export const PERMISSIONS: Record<
   "sales.quote.create": { description: "Crear presupuestos", scope: "cartera" },
   "sales.quote.convert": { description: "Convertir presupuesto en venta", scope: "cartera" },
   "sales.sale.cancel": { description: "Anular una venta", scope: "cartera", sensitive: true },
+  "sales.discount.override": {
+    description: "Aplicar descuentos por encima del tope, y autorizar presupuestos pendientes",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "sales.discount.policy.write": {
+    description: "Configurar el tope de descuento del negocio",
+    scope: "tenant",
+    sensitive: true,
+  },
   "reporting.export": { description: "Exportar reportes", scope: "tenant", sensitive: true },
 
   // ---- ampliación 2026-11-29: permiso fino por acción (antes solo existía en iam) ----

@@ -13,6 +13,7 @@ export const QUOTE_STATUSES = [
   "converted",
   "expired",
   "cancelled",
+  "pending_authorization",
 ] as const;
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 
@@ -72,6 +73,15 @@ export function assertDiscountWithinSubtotal(lines: QuoteLine[]): void {
       descuentos: descuentos.toString(),
     });
   }
+}
+
+/**
+ * ¿El descuento de estas líneas supera el tope del negocio? Quien tiene
+ * `sales.discount.override` lo aplica igual sin pasar por acá — este chequeo es solo para quien
+ * no lo tiene.
+ */
+export function exceedsDiscountCap(lines: QuoteLine[], capPercent: number): boolean {
+  return discountPercent(lines) > capPercent;
 }
 
 /** Porcentaje de descuento sobre el subtotal, para comparar contra el tope del rol. */
@@ -152,5 +162,16 @@ export function assertCanConvert(
   const hoy = today ?? new Date().toISOString().slice(0, 10);
   if (validUntil && validUntil < hoy) {
     throw new DomainError("PRECONDITION_FAILED", "el presupuesto está vencido", { validUntil });
+  }
+}
+
+/** Solo se autoriza lo que está pendiente — no tiene sentido autorizar un borrador sin descuento. */
+export function assertCanAuthorize(status: QuoteStatus): void {
+  if (status !== "pending_authorization") {
+    throw new DomainError(
+      "PRECONDITION_FAILED",
+      "este presupuesto no está pendiente de autorización",
+      { status },
+    );
   }
 }

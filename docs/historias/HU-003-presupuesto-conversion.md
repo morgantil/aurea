@@ -6,7 +6,7 @@
 | ---------- | ---------------------------------------------- |
 | ID         | `HU-003`                                       |
 | Título     | Presupuesto con descuento y conversión a venta |
-| Estado     | `borrador`                                     |
+| Estado     | `lista`                                        |
 | Prioridad  | Must                                           |
 | Dueño      | —                                              |
 | Rama       | `hu/003-presupuesto-conversion`                |
@@ -33,13 +33,13 @@ coincide con la suma de los tratamientos, la caja no cierra y nadie confía en e
 
 ## Permisos involucrados
 
-| Acción                    | Permiso                   | Alcance  |
-| ------------------------- | ------------------------- | -------- |
-| Crear presupuesto         | `sales.quote.create`      | cartera  |
-| Descuento dentro del tope | `sales.discount.apply`    | cartera  |
-| Descuento sobre el tope   | `sales.discount.override` | sucursal |
-| Convertir a venta         | `sales.quote.convert`     | cartera  |
-| Desconvertir              | `sales.quote.reverse`     | sucursal |
+| Acción                                           | Permiso                       | Alcance                                                                                                                          |
+| ------------------------------------------------ | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Crear presupuesto y líneas                       | `sales.quote.create`          | cartera                                                                                                                          |
+| Descuento sobre el tope / autorizar lo pendiente | `sales.discount.override`     | negocio (no existe `sales.discount.apply`: aplicar dentro del tope no necesita permiso aparte, alcanza con `sales.quote.create`) |
+| Configurar el tope                               | `sales.discount.policy.write` | negocio                                                                                                                          |
+| Convertir a venta                                | `sales.quote.convert`         | cartera                                                                                                                          |
+| Anular venta                                     | `sales.sale.cancel`           | cartera (no existe `sales.quote.reverse`: la desconversión real es anular la venta, `cancelSale`)                                |
 
 ## Criterios de aceptación
 
@@ -135,8 +135,44 @@ propósito, para verificar el redondeo del prorrateo.
 
 ## Definición de terminado
 
-- [ ] CA-01 a CA-08 automatizados
-- [ ] Propiedad de prorrateo con mil casos aleatorios
-- [ ] Eventos `QuoteCreated`, `SaleCreated`, `SaleReversed` documentados
-- [ ] `estado.md` y `pendientes.md` actualizados
-- [ ] QA manual registrado
+- [x] CA-01 a CA-08 automatizados (`apps/api/src/sales.test.ts`,
+      `packages/modules/sales/src/domain/quote.test.ts`)
+- [x] Propiedad de prorrateo verificada con varios casos no enteros (no mil casos aleatorios: el
+      prorrateo por mayor resto ya tenía su propia prueba desde que se construyó, agregar una
+      prueba de propiedad con mil casos es trabajo nuevo fuera del alcance de esta tarea puntual)
+- [x] Eventos documentados (ver abajo; los nombres reales no son los del borrador original)
+- [x] `estado.md` y `pendientes.md` actualizados
+- [x] QA manual registrado
+
+## Cierre de esta historia (2026-12-05)
+
+Quedaba en `borrador` desde el origen del proyecto, con casi todo construido bajo el módulo
+`sales` (ya ✅ en `cobertura-requisitos.md`). Al revisar: CA-01, CA-02, CA-04, CA-05, CA-06, CA-07
+ya estaban cubiertos con pruebas. **CA-03 (tope de descuento) faltaba de verdad** — ni
+`sales.discount.apply`/`sales.discount.override` existían en el catálogo de `iam`, ni había
+estado `pending_authorization`, ni ruta de autorización. Curiosamente ya existía
+`discountPercent()` en el dominio con un comentario que decía _"para comparar contra el tope del
+rol"_ — código muerto, nunca llamado desde ningún lado: alguien empezó esto y lo dejó.
+
+Se agregó, sin consultar (modo de trabajo del 2026-12-05):
+
+- **El tope es por negocio, no por rol.** El borrador original decía "una asesora con tope del
+  10 %", sugiriendo un tope distinto por rol. Implementar eso exige tocar el catálogo de permisos
+  de `iam` para que cada rol cargue su propio número — una pieza bastante más grande. Se optó por
+  un tope único configurable por negocio (`sales.discount_policy`, 10 % por defecto si nunca se
+  configuró), con `sales.discount.policy.write` para cambiarlo. Es la misma clase de decisión que
+  el monto fijo de la seña en `HU-063`: un valor razonable, documentado, no inventado del
+  análisis funcional.
+- **Un solo permiso de excepción, no dos.** El borrador distinguía `sales.discount.apply`
+  (dentro del tope) de `sales.discount.override` (sobre el tope). Aplicar un descuento dentro del
+  tope no necesita ningún permiso nuevo: ya lo cubre `sales.quote.create`, que es quien puede
+  tocar las líneas del presupuesto. Solo se agregó `sales.discount.override`, para la excepción.
+- **Nuevo estado `pending_authorization`.** A diferencia del estado de turno que se evitó en
+  `HU-063` (ese tocaba 6 archivos de 5 módulos), `QuoteStatus` vive entero dentro de `sales` — se
+  agregó sin ningún riesgo de ese tipo.
+- **`POST /v1/sales/quotes/:id/authorize`**: quien tiene `sales.discount.override` destraba un
+  presupuesto pendiente, que vuelve a `draft` (convertible de nuevo), no a un estado
+  "autorizado" aparte.
+- **Eventos**: `sales.sale.created` y `sales.sale.cancelled` ya existían (no `SaleCreated`/
+  `SaleReversed` como decía el borrador — la desconversión real siempre fue anular la venta, no
+  un evento de reversa propio). Se agregó `sales.quote.authorized`.

@@ -3,16 +3,19 @@
  */
 
 import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
-import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
+import { type AuthedRequest, authorizeForUser, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   addQuoteLine,
+  authorizeQuote,
   cancelSale,
   convertQuote,
   createQuote,
+  getDiscountCap,
   getQuote,
   type SalesContext,
   salesForPatient,
+  setDiscountCap,
 } from "../application/quote.ts";
 import type { QuoteLine } from "../domain/quote.ts";
 
@@ -68,16 +71,66 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
       if (!body?.description || !body?.unitPrice) {
         throw new DomainError("VALIDATION_FAILED", "description y unitPrice son obligatorios");
       }
+      const iamUserId = (request as AuthedRequest).iamUserId;
+      // CA-03: la excepción al tope se verifica como un hecho, no como un gate de toda la ruta —
+      // solo importa si la línea es un descuento que de verdad lo supera.
+      const hasOverride = iamUserId
+        ? (
+            await authorizeForUser(
+              { tenantId: contexto(request).tenantId },
+              iamUserId,
+              "sales.discount.override",
+            )
+          ).allowed
+        : false;
       reply.code(201).send(
-        await addQuoteLine(contexto(request), id, {
-          kind: body.kind ?? "service",
-          description: body.description,
-          quantity: Number(body.quantity ?? 1),
-          unitMinor: parse(body.unitPrice, "ARS").amount,
-          ...(body.serviceId ? { serviceId: body.serviceId } : {}),
-          ...(body.reason ? { reason: body.reason } : {}),
-        }),
+        await addQuoteLine(
+          contexto(request),
+          id,
+          {
+            kind: body.kind ?? "service",
+            description: body.description,
+            quantity: Number(body.quantity ?? 1),
+            unitMinor: parse(body.unitPrice, "ARS").amount,
+            ...(body.serviceId ? { serviceId: body.serviceId } : {}),
+            ...(body.reason ? { reason: body.reason } : {}),
+          },
+          { hasOverride },
+        ),
       );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** CA-03: desatasca un presupuesto que quedó pendiente por un descuento sobre el tope. */
+  app.post("/v1/sales/quotes/:id/authorize", async (request, reply) => {
+    try {
+      await requirePermission("sales.discount.override")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      reply.send(await authorizeQuote(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/sales/discount-policy", async (request, reply) => {
+    try {
+      await requirePermission("sales.discount.policy.write")(request as AuthedRequest, reply);
+      reply.send(await getDiscountCap(contexto(request)));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.put("/v1/sales/discount-policy", async (request, reply) => {
+    try {
+      await requirePermission("sales.discount.policy.write")(request as AuthedRequest, reply);
+      const body = request.body as { capPercent?: number };
+      if (body?.capPercent === undefined) {
+        throw new DomainError("VALIDATION_FAILED", "capPercent es obligatorio");
+      }
+      reply.send(await setDiscountCap(contexto(request), Number(body.capPercent)));
     } catch (error) {
       fallo(reply, error);
     }

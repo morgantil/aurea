@@ -5,14 +5,18 @@
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
 import {
+  assertCanAuthorize,
   assertCanConvert,
   assertDiscountWithinSubtotal,
   assertLine,
   buildSaleLines,
+  exceedsDiscountCap,
   type QuoteLine,
   type QuoteStatus,
   quoteTotal,
 } from "../domain/quote.ts";
+
+const DEFAULT_DISCOUNT_CAP_PERCENT = 10;
 
 export interface SalesContext {
   tenantId: TenantId;
@@ -42,6 +46,42 @@ export async function createQuote(
   });
 }
 
+/** Tope de descuento vigente del negocio; `DEFAULT_DISCOUNT_CAP_PERCENT` si nunca se configuró. */
+async function discountCapPercent(tx: Tx, tenantId: TenantId): Promise<number> {
+  const { rows } = await tx.query(
+    "SELECT cap_percent FROM sales.discount_policy WHERE tenant_id = $1",
+    [tenantId],
+  );
+  return rows[0] ? Number(rows[0].cap_percent) : DEFAULT_DISCOUNT_CAP_PERCENT;
+}
+
+/** Configura el tope de descuento del negocio (VTA-03/CA-03). */
+export async function setDiscountCap(
+  context: SalesContext,
+  capPercent: number,
+): Promise<{ capPercent: number }> {
+  if (!(capPercent >= 0 && capPercent <= 100)) {
+    throw new DomainError("VALIDATION_FAILED", "el tope debe estar entre 0 y 100");
+  }
+  return withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO sales.discount_policy (tenant_id, cap_percent, created_by, updated_by)
+       VALUES ($1, $2, $3, $3)
+       ON CONFLICT (tenant_id) DO UPDATE
+         SET cap_percent = $2, updated_by = $3, updated_at = now(),
+             version = sales.discount_policy.version + 1`,
+      [context.tenantId, capPercent, context.userId ?? null],
+    );
+    return { capPercent };
+  });
+}
+
+export async function getDiscountCap(context: SalesContext): Promise<{ capPercent: number }> {
+  return withTenantTx(context, async (tx) => ({
+    capPercent: await discountCapPercent(tx, context.tenantId),
+  }));
+}
+
 export async function addQuoteLine(
   context: SalesContext,
   quoteId: string,
@@ -53,7 +93,8 @@ export async function addQuoteLine(
     serviceId?: string;
     reason?: string;
   },
-): Promise<{ lineId: string; totalMinor: string }> {
+  options: { hasOverride?: boolean } = {},
+): Promise<{ lineId: string; totalMinor: string; status: QuoteStatus }> {
   const totalMinor =
     input.kind === "discount"
       ? -input.unitMinor * BigInt(input.quantity)
@@ -96,7 +137,66 @@ export async function addQuoteLine(
       ],
     );
 
-    return { lineId, totalMinor: totalMinor.toString() };
+    let status = fila.status as QuoteStatus;
+    // CA-03: sin el permiso de excepción, un descuento sobre el tope deja el presupuesto
+    // pendiente de autorización en vez de guardarse sin más.
+    if (input.kind === "discount" && !options.hasOverride) {
+      const { rows: lineasActuales } = await tx.query(
+        "SELECT kind, total_minor FROM sales.quote_line WHERE quote_id = $1",
+        [quoteId],
+      );
+      const lines = lineasActuales.map((row: { kind: QuoteLine["kind"]; total_minor: string }) => ({
+        id: "",
+        kind: row.kind,
+        description: "",
+        quantity: 1,
+        unitMinor: 0n,
+        totalMinor: BigInt(row.total_minor),
+      }));
+      const cap = await discountCapPercent(tx, context.tenantId);
+      if (exceedsDiscountCap(lines, cap)) {
+        await tx.query(
+          "UPDATE sales.quote SET status = 'pending_authorization', updated_at = now(), version = version + 1 WHERE id = $1",
+          [quoteId],
+        );
+        status = "pending_authorization";
+      }
+    }
+
+    return { lineId, totalMinor: totalMinor.toString(), status };
+  });
+}
+
+/**
+ * Autoriza un presupuesto pendiente por descuento sobre el tope. Lo deja en `draft` de nuevo —
+ * convertible, igual que cualquier otro — no en un estado "autorizado" aparte: lo único distinto
+ * de un borrador común ya quedó dicho en el evento.
+ */
+export async function authorizeQuote(
+  context: SalesContext,
+  quoteId: string,
+): Promise<{ quoteId: string; status: "draft" }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query("SELECT status FROM sales.quote WHERE id = $1 FOR UPDATE", [
+      quoteId,
+    ]);
+    const fila = rows[0];
+    if (!fila) throw new DomainError("NOT_FOUND", "el presupuesto no existe", { quoteId });
+    assertCanAuthorize(fila.status as QuoteStatus);
+
+    await tx.query(
+      "UPDATE sales.quote SET status = 'draft', updated_at = now(), version = version + 1 WHERE id = $1",
+      [quoteId],
+    );
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "sales.quote.authorized",
+        tenantId: context.tenantId,
+        payload: { quoteId },
+      }),
+    );
+    return { quoteId, status: "draft" as const };
   });
 }
 

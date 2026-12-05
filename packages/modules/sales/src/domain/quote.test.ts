@@ -1,11 +1,13 @@
 import { DomainError } from "@aurea/kernel";
 import { describe, expect, it } from "vitest";
 import {
+  assertCanAuthorize,
   assertCanConvert,
   assertDiscountWithinSubtotal,
   assertLine,
   buildSaleLines,
   discountPercent,
+  exceedsDiscountCap,
   type QuoteLine,
   quoteTotal,
 } from "./quote.ts";
@@ -112,5 +114,28 @@ describe("estados", () => {
   it("rechaza un presupuesto vencido", () => {
     expect(() => assertCanConvert("draft", "2026-01-01", "2026-06-01")).toThrow(/vencido/);
     expect(() => assertCanConvert("draft", "2026-12-31", "2026-06-01")).not.toThrow();
+  });
+
+  it("solo autoriza lo que está pendiente (CA-03)", () => {
+    expect(() => assertCanAuthorize("pending_authorization")).not.toThrow();
+    expect(() => assertCanAuthorize("draft")).toThrow(/no está pendiente/);
+  });
+});
+
+describe("tope de descuento (CA-03)", () => {
+  it("un descuento exactamente en el tope no lo supera", () => {
+    const lineas = [
+      linea({ id: "a", totalMinor: 1_000n }),
+      linea({ id: "d", kind: "discount", totalMinor: -100n, reason: "x" }),
+    ];
+    expect(exceedsDiscountCap(lineas, 10)).toBe(false);
+  });
+
+  it("un descuento por encima del tope sí lo supera", () => {
+    const lineas = [
+      linea({ id: "a", totalMinor: 1_000n }),
+      linea({ id: "d", kind: "discount", totalMinor: -150n, reason: "x" }),
+    ];
+    expect(exceedsDiscountCap(lineas, 10)).toBe(true);
   });
 });
