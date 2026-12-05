@@ -26,7 +26,7 @@ export interface Uso {
   metric: string;
   used: number;
   limit: number | null;
-  check: { allowed: boolean; remaining: number | null };
+  check: { allowed: boolean; remaining: number | null; nearLimit: boolean };
 }
 
 export interface Factura {

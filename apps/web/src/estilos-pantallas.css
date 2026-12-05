@@ -267,6 +267,10 @@
   .barra-uso.al-limite {
     background: var(--peligro);
   }
+
+  .barra-uso.cerca-del-limite {
+    background: var(--aviso);
+  }
 }
 
 @layer pantallas {

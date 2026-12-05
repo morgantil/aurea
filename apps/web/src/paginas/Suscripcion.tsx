@@ -185,12 +185,19 @@ export function Suscripcion({ sesion }: { sesion: Sesion }) {
                     <span className="ayuda">
                       {consumo.used}
                       {consumo.limit === null ? " · sin tope" : ` de ${consumo.limit}`}
+                      {consumo.check.nearLimit ? " · cerca del límite" : null}
                     </span>
                   </div>
                   {consumo.limit === null ? null : (
                     <div className="barra-consumo" role="presentation">
                       <span
-                        className={`barra-uso ${consumo.check.allowed ? "" : "al-limite"}`}
+                        className={`barra-uso ${
+                          !consumo.check.allowed
+                            ? "al-limite"
+                            : consumo.check.nearLimit
+                              ? "cerca-del-limite"
+                              : ""
+                        }`}
                         style={{ inlineSize: `${porcentaje}%` }}
                       />
                     </div>

@@ -243,3 +243,72 @@ describe("el cupo del plan bloquea el alta, no solo avisa", () => {
     expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(201);
   });
 });
+
+describe("alerta al acercarse al cupo de mensajes (COM-09, HU-058)", () => {
+  const tenantAlerta = `b1111000-4444-4444-8444-${Date.now().toString().slice(-12)}`;
+  let headersAlerta: Record<string, string>;
+
+  beforeAll(async () => {
+    headersAlerta = (await crearSesionDePrueba(app, tenantAlerta)).headers;
+    const { withPlatformTx, withTenantTx } = await import("@aurea/db");
+    await withPlatformTx(async (tx) => {
+      await tx.query(
+        `INSERT INTO platform.plan (id, code, name, price_minor, currency)
+         VALUES (gen_random_uuid(), 'cupo-mensajes', 'Cupo mensajes', 100000, 'ARS')
+         ON CONFLICT (code) DO NOTHING`,
+      );
+      await tx.query(
+        `INSERT INTO platform.plan_limit (plan_code, metric, limit_value) VALUES
+           ('cupo-mensajes', 'messages_month', 5),
+           ('cupo-mensajes', 'patients', 1000),
+           ('cupo-mensajes', 'branches', 10),
+           ('cupo-mensajes', 'storage_mb', 1000),
+           ('cupo-mensajes', 'seats', 10)
+         ON CONFLICT (plan_code, metric) DO UPDATE SET limit_value = excluded.limit_value`,
+      );
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/billing/subscribe",
+      headers: headersAlerta,
+      payload: { planCode: "cupo-mensajes", price: "100.00", seats: 1 },
+    });
+
+    // 4 de 5 (80 % del cupo): directo por SQL, no importa el contenido, solo que cuenten como
+    // mensajes de este mes para `billing.usage`.
+    await withTenantTx({ tenantId: tenantAlerta as never }, async (tx) => {
+      for (let i = 0; i < 4; i += 1) {
+        await tx.query(
+          `INSERT INTO comms.message (tenant_id, id, channel, kind, to_address, body, status)
+           VALUES ($1, gen_random_uuid(), 'email', 'transactional', 'x@x.com', 'cuerpo', 'queued')`,
+          [tenantAlerta],
+        );
+      }
+    });
+  });
+
+  it("al 80% del cupo de mensajes, GET /v1/billing/usage avisa con nearLimit", async () => {
+    const respuesta = await app.inject({
+      method: "GET",
+      url: "/v1/billing/usage",
+      headers: headersAlerta,
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(200);
+    const fila = respuesta
+      .json()
+      .usage.find((u: { metric: string }) => u.metric === "messages_month");
+    expect(fila.used).toBe(4);
+    expect(fila.check.allowed).toBe(true);
+    expect(fila.check.nearLimit).toBe(true);
+  });
+
+  it("las demás métricas, lejos de su cupo, no avisan", async () => {
+    const respuesta = await app.inject({
+      method: "GET",
+      url: "/v1/billing/usage",
+      headers: headersAlerta,
+    });
+    const fila = respuesta.json().usage.find((u: { metric: string }) => u.metric === "patients");
+    expect(fila.check.nearLimit).toBe(false);
+  });
+});

@@ -44,6 +44,41 @@ describe("límites", () => {
   });
 });
 
+describe("alerta al acercarse al límite (COM-09, HU-058)", () => {
+  // `adding: 0` en todas: es como llama `GET /v1/billing/usage` (solo muestra el estado actual,
+  // no simula un alta más), que es el único lugar donde se va a leer `nearLimit`.
+
+  it("lejos del cupo no hay alerta", () => {
+    expect(checkLimit({ metric: "messages_month", used: 100, limit: 500 }, 0).nearLimit).toBe(
+      false,
+    );
+  });
+
+  it("al 80% del cupo, todavía permitido, hay alerta", () => {
+    const chequeo = checkLimit({ metric: "messages_month", used: 420, limit: 500 }, 0);
+    expect(chequeo.allowed).toBe(true);
+    expect(chequeo.nearLimit).toBe(true);
+  });
+
+  it("justo debajo del 80% todavía no alerta", () => {
+    expect(checkLimit({ metric: "messages_month", used: 399, limit: 500 }, 0).nearLimit).toBe(
+      false,
+    );
+  });
+
+  it("ya bloqueado no es 'cerca': ya pasó, lo relevante es el bloqueo", () => {
+    const chequeo = checkLimit({ metric: "messages_month", used: 501, limit: 500 }, 0);
+    expect(chequeo.allowed).toBe(false);
+    expect(chequeo.nearLimit).toBe(false);
+  });
+
+  it("sin tope nunca alerta, sea cual sea el uso", () => {
+    expect(checkLimit({ metric: "messages_month", used: 999_999, limit: null }, 0).nearLimit).toBe(
+      false,
+    );
+  });
+});
+
 describe("ciclos", () => {
   it("el ciclo mensual termina el día anterior del mes siguiente", () => {
     expect(monthlyCycle("2026-06-01")).toEqual({ start: "2026-06-01", end: "2026-06-30" });

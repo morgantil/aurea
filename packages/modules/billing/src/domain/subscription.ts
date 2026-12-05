@@ -28,20 +28,27 @@ export interface LimitCheck {
   used: number;
   limit: number | null;
   remaining: number | null;
+  nearLimit: boolean;
   reason?: string;
 }
+
+/** Umbral de la alerta temprana (`COM-09`, `HU-058`): 80 % del tope, todavía sin bloquear. */
+export const UMBRAL_ALERTA_CUPO = 0.8;
 
 /**
  * ¿Se puede crear un recurso más?
  *
  * Límite nulo significa sin tope. Al llegar al tope **no se bloquea el uso existente**: solo se
  * impide crear más. Un negocio que ya tiene 500 pacientes no pierde el acceso a los 500.
+ *
+ * `nearLimit` avisa temprano (`COM-09`): llegó al 80 % del tope pero todavía puede seguir. Una
+ * vez bloqueado, lo relevante es el bloqueo, no la cercanía — `nearLimit` vuelve a `false`.
  */
 export function checkLimit(snapshot: UsageSnapshot, adding = 1): LimitCheck {
   const { metric, used, limit } = snapshot;
 
   if (limit === null) {
-    return { allowed: true, used, limit: null, remaining: null };
+    return { allowed: true, used, limit: null, remaining: null, nearLimit: false };
   }
 
   const restante = Math.max(limit - used, 0);
@@ -51,10 +58,17 @@ export function checkLimit(snapshot: UsageSnapshot, adding = 1): LimitCheck {
       used,
       limit,
       remaining: restante,
+      nearLimit: false,
       reason: `el plan permite ${limit} ${metric} y ya hay ${used}`,
     };
   }
-  return { allowed: true, used, limit, remaining: restante - adding };
+  return {
+    allowed: true,
+    used,
+    limit,
+    remaining: restante - adding,
+    nearLimit: used + adding >= limit * UMBRAL_ALERTA_CUPO,
+  };
 }
 
 export function assertWithinLimit(snapshot: UsageSnapshot, adding = 1): void {

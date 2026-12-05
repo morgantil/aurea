@@ -1211,6 +1211,36 @@ después de las 15:00 UTC, porque agendaba un turno de prueba a una hora fija (`
 prueba la que asumía que siempre se la iba a correr antes de esa hora. Se cambió a `new
 Date().toISOString()` (ahora mismo), que nunca está en el pasado.
 
+**✅ 2026-12-04 · HU-058 (COM-09, Must) — alerta al acercarse al cupo de mensajes**
+`COM-09` pide dos cosas: "cupo de envíos por plan y período" y "alerta al acercarse al límite".
+La primera mitad era justo esto que está arriba (`assertCanAdd` conectado a `messages_month`
+desde el 2026-11-30) — no hacía falta nada nuevo, solo encontrarla al revisar qué quedaba del
+análisis funcional. La segunda mitad faltaba de verdad: `checkLimit` solo distinguía "permitido" /
+"bloqueado", nada entre medio. Se agregó `nearLimit` (umbral fijo del 80 %, constante
+`UMBRAL_ALERTA_CUPO` en `billing/src/domain/subscription.ts`) a `LimitCheck`, que `GET
+/v1/billing/usage` ya devolvía por métrica — sin ruta nueva. La pantalla "Plan y consumo"
+(`apps/web/src/paginas/Suscripcion.tsx`) ahora pinta la barra en el color `--aviso` y agrega el
+texto "cerca del límite" cuando corresponde, además del rojo que ya tenía para el bloqueo.
+
+**Por qué es genérico y no solo de mensajes**: `checkLimit` es una sola función que usan las seis
+métricas del plan — separar un camino aparte solo para `messages_month` hubiera sido una rama de
+código artificial. El efecto es que la misma alerta temprana ya funciona para `patients`,
+`branches`, `storage_mb` y el resto, gratis, por cómo ya estaba construido el mecanismo.
+
+**Hallazgo documentado, no corregido en esta historia** (ver supuestos de `HU-058`): la ruta de
+uso llama `checkLimit(fila, 0)` (muestra el estado actual, sin simular un alta más), así que
+`allowed` en la pantalla solo pasa a `false` cuando `used` **supera** el tope, no al llegar justo
+a él. Para `messages_month` nunca se nota en la práctica (`assertCanAdd` ya bloquea el envío antes
+de que `used` llegue a superarlo), pero significa que la barra roja de "Plan y consumo" no se
+activa nunca para una métrica bien protegida — queda siempre en el color de "cerca del límite" al
+tope exacto. Es un detalle visual preexistente a esta historia (mismo `checkLimit(fila, 0)` de
+antes), no algo que `HU-058` haya roto ni que le toque arreglar.
+
+8 pruebas nuevas: 5 de dominio (`subscription.test.ts`, los límites del umbral) y 3 de aceptación
+contra Postgres real (`billing.test.ts`, un plan con cupo de 5 mensajes al 80 % de uso avisa, y
+una métrica lejos de su cupo no avisa). `pnpm verify` completo en verde salvo lo ya conocido
+(`check:boundaries` por versión de Node): 778 de 781.
+
 **✅ 2026-11-30 · HU-027 — horarios de atención, bloqueos, feriados y sobrecupo (AGE-06, AGE-18,
 AGE-19)**
 Sin horario configurado la sucursal estaba abierta siempre: ni un horario de atención por
