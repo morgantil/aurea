@@ -816,3 +816,148 @@ describe("campañas (RET-05)", () => {
     expect(escritura.statusCode).toBe(403);
   });
 });
+
+describe("puntos de fidelización (RET-06)", () => {
+  let earnRuleId = "";
+  let redeemRuleId = "";
+  let patientFiel = "";
+
+  beforeAll(async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Paciente Fiel", document: `F${Date.now().toString().slice(-8)}` },
+    });
+    patientFiel = paciente.json().patientId;
+
+    const earn = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/rules",
+      headers,
+      payload: { concept: "compra-mostrador", kind: "earn", points: 10 },
+    });
+    earnRuleId = earn.json().ruleId;
+
+    const redeem = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/rules",
+      headers,
+      payload: { concept: "canje-descuento", kind: "redeem", points: 25 },
+    });
+    redeemRuleId = redeem.json().ruleId;
+  });
+
+  it("acumula puntos y el saldo es la suma de los movimientos", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/apply",
+      headers,
+      payload: { patientId: patientFiel, ruleId: earnRuleId },
+    });
+    const segunda = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/apply",
+      headers,
+      payload: { patientId: patientFiel, ruleId: earnRuleId },
+    });
+    expect(segunda.statusCode, JSON.stringify(segunda.json())).toBe(200);
+    expect(segunda.json()).toEqual({
+      movementId: segunda.json().movementId,
+      points: 10,
+      balance: 20,
+    });
+
+    const saldo = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/loyalty/patients/${patientFiel}/balance`,
+      headers,
+    });
+    expect(saldo.json()).toEqual({ patientId: patientFiel, balance: 20 });
+
+    const movimientos = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/loyalty/patients/${patientFiel}/movements`,
+      headers,
+    });
+    expect(movimientos.json().movements).toHaveLength(2);
+  });
+
+  it("no se puede canjear más de lo que hay", async () => {
+    const insuficiente = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/apply",
+      headers,
+      payload: { patientId: patientFiel, ruleId: redeemRuleId },
+    });
+    expect(insuficiente.statusCode, JSON.stringify(insuficiente.json())).toBe(412);
+  });
+
+  it("al acumular lo suficiente, el canje descuenta exactamente los puntos de la regla", async () => {
+    for (let i = 0; i < 3; i += 1) {
+      await app.inject({
+        method: "POST",
+        url: "/v1/engagement/loyalty/apply",
+        headers,
+        payload: { patientId: patientFiel, ruleId: earnRuleId },
+      });
+    }
+    // saldo ahora: 20 + 30 = 50
+    const canje = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/apply",
+      headers,
+      payload: { patientId: patientFiel, ruleId: redeemRuleId },
+    });
+    expect(canje.statusCode, JSON.stringify(canje.json())).toBe(200);
+    expect(canje.json()).toEqual({ movementId: canje.json().movementId, points: -25, balance: 25 });
+  });
+
+  it("una regla fuera de su vigencia no se puede aplicar", async () => {
+    const vencida = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/rules",
+      headers,
+      payload: {
+        concept: "promo-vencida",
+        kind: "earn",
+        points: 5,
+        validUntil: new Date(Date.now() - 86_400_000).toISOString(),
+      },
+    });
+    const vencidaId = vencida.json().ruleId;
+
+    const aplicar = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/apply",
+      headers,
+      payload: { patientId: patientFiel, ruleId: vencidaId },
+    });
+    expect(aplicar.statusCode).toBe(412);
+  });
+
+  it("sin el permiso, reglas y aplicación se rechazan con 403", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+
+    const lectura = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/loyalty/rules",
+      headers: sinPermiso.headers,
+    });
+    expect(lectura.statusCode).toBe(403);
+
+    const escritura = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/apply",
+      headers: sinPermiso.headers,
+      payload: { patientId: patientFiel, ruleId: earnRuleId },
+    });
+    expect(escritura.statusCode).toBe(403);
+  });
+});

@@ -388,6 +388,14 @@ export const PERMISSIONS: Record<
   },
   "engagement.campaign.read": { description: "Ver campañas y sus métricas", scope: "cartera" },
   "engagement.campaign.write": { description: "Crear y enviar campañas", scope: "cartera" },
+  "engagement.loyalty.read": {
+    description: "Ver reglas, saldo e historial de puntos de fidelización",
+    scope: "cartera",
+  },
+  "engagement.loyalty.write": {
+    description: "Crear reglas y aplicarlas (acumular o canjear puntos)",
+    scope: "cartera",
+  },
 
   "audit.event.write": {
     description: "Registrar un evento de auditoría manual",

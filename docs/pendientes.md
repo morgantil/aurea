@@ -2555,3 +2555,27 @@ Con esto, `RET` tiene cinco de sus nueve requisitos reales construidos (`RET-01`
 Siguen, sin ningún bloqueo: `RET-06` (puntos de fidelización), `RET-07` (membresías), `RET-08`
 (encuestas de satisfacción), `RET-09` (tablero de retención). Ver
 `docs/historias/HU-071-campanas.md`.
+
+---
+
+**2026-12-05 · `HU-072` — puntos de fidelización, `RET-06`, cero bloqueos**
+
+Cuarta parte de la épica `RET`. `engagement.loyalty_rule` define reglas por concepto (acumula o
+canjea, con una cantidad fija de puntos por aplicación y una vigencia opcional).
+`engagement.loyalty_movement` es **de solo inserción** —ni la aplicación tiene permiso de
+`UPDATE` sobre ella, mismo criterio que `comms.inbound_message`— así que el saldo de un cliente
+nunca es un número que alguien escriba: siempre es `sum(points)` sobre sus movimientos.
+
+`POST /v1/engagement/loyalty/apply` aplica una regla a un cliente: rechaza si la regla está fuera
+de su vigencia, o si es de canje y el cliente no tiene saldo suficiente — nunca deja un saldo
+negativo.
+
+**Supuestos elegidos (regla 2 de `AGENTS.md`)**: una regla tiene un valor fijo de puntos por
+aplicación, no una tasa variable (ej. no "1 punto por cada $100"); la vigencia es de la regla
+(una ventana de fechas en la que se puede aplicar, pensada para promociones), no un vencimiento
+individual de cada punto ya acumulado; no hay ningún disparador automático desde ventas o
+turnos — se aplica explícitamente.
+
+Con esto, `RET` tiene seis de sus nueve requisitos reales construidos (`RET-01` a `RET-06`).
+Siguen, sin ningún bloqueo: `RET-07` (membresías), `RET-08` (encuestas de satisfacción), `RET-09`
+(tablero de retención). Ver `docs/historias/HU-072-puntos-de-fidelizacion.md`.
