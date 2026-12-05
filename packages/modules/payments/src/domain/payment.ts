@@ -25,9 +25,18 @@ export interface ProviderPayment {
   externalReference: string | null;
 }
 
+/** Un pago tal como lo lista la búsqueda del proveedor (`COB-07`, `HU-059`): necesita su propio
+ * id, que `ProviderPayment` no lleva porque `fetchPayment` ya lo recibe aparte. */
+export interface ProviderPaymentSummary extends ProviderPayment {
+  id: string;
+  dateApproved: string | null;
+}
+
 export interface PaymentPort {
   createPreference(input: PaymentPreferenceInput): Promise<PaymentPreferenceResult>;
   fetchPayment(providerPaymentId: string): Promise<ProviderPayment>;
+  /** Pagos aprobados por el proveedor en el rango, para conciliar contra lo registrado. */
+  listApprovedPayments(input: { from: string; to: string }): Promise<ProviderPaymentSummary[]>;
 }
 
 /** No se puede iniciar un pago si no hay nada que cobrarle al paciente. */

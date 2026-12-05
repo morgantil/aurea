@@ -10,6 +10,7 @@ import type {
   PaymentPreferenceInput,
   PaymentPreferenceResult,
   ProviderPayment,
+  ProviderPaymentSummary,
 } from "../domain/payment.ts";
 
 const BASE_URL = "https://api.mercadopago.com";
@@ -73,5 +74,52 @@ export class MercadoPagoAdapter implements PaymentPort {
       amountMinor: BigInt(Math.round(cuerpo.transaction_amount * 100)),
       externalReference: cuerpo.external_reference,
     };
+  }
+
+  /**
+   * Conciliación (`COB-07`, `HU-059`): hasta 100 pagos aprobados del rango, sin paginar (alcanza
+   * para el volumen actual — paginar si crece es trabajo de otra historia, ver `pendientes.md`).
+   */
+  async listApprovedPayments(input: {
+    from: string;
+    to: string;
+  }): Promise<ProviderPaymentSummary[]> {
+    const parametros = new URLSearchParams({
+      sort: "date_approved",
+      criteria: "desc",
+      range: "date_approved",
+      begin_date: input.from,
+      end_date: input.to,
+      status: "approved",
+      limit: "100",
+    });
+
+    const respuesta = await fetch(`${BASE_URL}/v1/payments/search?${parametros.toString()}`, {
+      headers: { Authorization: `Bearer ${this.accessToken}` },
+    });
+
+    if (!respuesta.ok) {
+      throw new Error(`mercado pago rechazó la búsqueda de pagos: ${respuesta.status}`);
+    }
+
+    const cuerpo = (await respuesta.json()) as {
+      results: {
+        id: number | string;
+        status: string;
+        transaction_amount: number;
+        external_reference: string | null;
+        date_approved: string | null;
+      }[];
+    };
+
+    return cuerpo.results
+      .filter((resultado) => resultado.status === "approved")
+      .map((resultado) => ({
+        id: String(resultado.id),
+        status: "approved" as const,
+        amountMinor: BigInt(Math.round(resultado.transaction_amount * 100)),
+        externalReference: resultado.external_reference,
+        dateApproved: resultado.date_approved,
+      }));
   }
 }

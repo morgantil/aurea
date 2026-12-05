@@ -2002,6 +2002,33 @@ intento conocido igual responde 200 (así no reintenta para siempre algo que nun
 en parte por lo de arriba, aunque no del todo: el sandbox de WhatsApp no depende de comprar un
 número.
 
+**✅ 2026-12-04 · HU-059 (COB-07, Must) — conciliación con Mercado Pago**
+`COB-07` pide comparar lo registrado contra lo que informa el proveedor. Se agregó
+`listApprovedPayments` al `PaymentPort` (el adaptador real pide hasta 100 pagos aprobados del
+rango a `GET /v1/payments/search` de Mercado Pago, sin paginar) y `reconcilePayments`, que para
+cada uno busca su `payment_intent` por `provider_payment_id` o `external_id` en una transacción de
+plataforma — mismo patrón que ya usa el webhook para resolver el negocio sin sesión.
+
+**Por qué es una operación de operador y no de un negocio**: hoy hay una sola cuenta de Mercado
+Pago compartida por `MERCADOPAGO_ACCESS_TOKEN` (ver arriba, "la firma del webhook usa un único
+secreto global") — ningún negocio tiene su propia credencial todavía (`COB-01` no está
+construido). Un pago "ausente en el sistema" no tiene, por definición, un negocio al que
+atribuirlo hasta que se lo encuentra. Por eso `GET /v1/payments/reconcile` vive detrás de
+`requireOperator` (el mismo esquema que `/v1/platform/*`), devolviendo `tenantId: null` cuando el
+hueco no tiene ningún `payment_intent` que lo explique, y el `tenantId` real cuando sí hay un
+intento pero quedó en un estado distinto de `paid` (el caso real que esto existe para encontrar:
+el webhook nunca llegó o falló al procesarse).
+
+**Simplificaciones tomadas (regla 2 de AGENTS.md)**: solo se compara contra pagos `approved` del
+proveedor (un rechazado ausente no le cuesta plata a nadie); no se compara el monto, solo la
+presencia y el estado; es de solo lectura, no reintenta ni acredita nada por su cuenta.
+
+9 pruebas de aceptación nuevas (`apps/api/src/payments.test.ts`): sin token de operador se
+rechaza con 401, un pago bien reflejado no es un hueco, uno sin ningún `payment_intent` aparece
+con `tenantId: null`, y uno cuyo intento quedó `pending` (el webhook nunca llegó) aparece con el
+negocio correcto. `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` por
+versión de Node): 782 de 785.
+
 **✅ 2026-12-04 · HU-054 (COM, Should) — adaptador real de Twilio (WhatsApp y SMS)**
 **Solo en local — commit sin `push`, migraciones sin aplicar a la Neon de producción** (esta
 historia no agrega ninguna, pero sigue bajo la misma pausa de despliegue). `comms.getMessagePort()`

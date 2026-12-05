@@ -596,6 +596,9 @@ importers:
       '@aurea/module-finance':
         specifier: workspace:*
         version: link:../finance
+      '@aurea/module-platform':
+        specifier: workspace:*
+        version: link:../platform
 
   packages/modules/plans: {}
 

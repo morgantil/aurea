@@ -14,11 +14,11 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **778 de 781** en verde (verificado contra base real el 2026-12-04; los 3 fallos son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
+| Pruebas                | **782 de 785** en verde (verificado contra base real el 2026-12-04; los 3 fallos son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
 | Tablas con aislamiento | **101** verificadas por `check-rls` (verificado 2026-12-04)   |
 | Permiso fino           | **94** endpoints de escritura (de 103) + **41** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-04) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
-| Commits                | 191 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
+| Commits                | 192 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
 
 ## Qué está listo
 
@@ -67,14 +67,14 @@
 | Personal — evaluación (fase 4)  | ✅ evaluación de desempeño por período, con criterios libres (nombre + puntaje 1-5) y evaluador siempre el usuario autenticado — cierra las ocho historias de `RRH` (`RRH-07`/`HU-046`, 2026-12-02) |
 | Retención (fase 4)              | 🟡 plazos, bloqueo legal, anonimización, exportación y ejecución programada para pacientes (`HU-038`, 2026-12-02), extendida a documentos y mensajes cargados/enviados directo a un paciente (`HU-047`, 2026-12-03) — falta `sales`/`records`/`audit`, cada una bloqueada por una decisión de negocio, no por falta de tiempo (ver supuestos de `HU-047`) |
 | Copiloto (fase 4)               | 🟡 diez consultas determinísticas contra datos reales, con verificación de que el modelo no invente cifras (`HU-050`, 2026-12-03, suma agenda de mañana/inasistencias/stock bajo/comisiones pendientes a las seis de origen) — sigue siendo un MVP de palabras clave, no el catálogo de métricas con permisos y trazabilidad formal que describe el análisis funcional |
-| Pagos (fase 4)                  | ✅ pago del saldo total desde el portal con Mercado Pago (Checkout Pro), acreditado a la cuenta corriente solo al confirmar el webhook contra el proveedor — nunca a partir de su cuerpo solo —, reutilizando el mismo libro mayor (`finance.registerPayment`, método `online`) y el mismo patrón de resolución de negocio sin sesión que ya usa `portal.authenticate` (`POR-04`/`HU-053`, 2026-12-04 — primera historia real del módulo `payments`, antes un scaffold vacío). Seña al reservar queda fuera de alcance, con el modelo de datos ya preparado para no pedir una migración nueva el día que se agregue |
+| Pagos (fase 4)                  | ✅ pago del saldo total desde el portal con Mercado Pago (Checkout Pro), acreditado a la cuenta corriente solo al confirmar el webhook contra el proveedor — nunca a partir de su cuerpo solo —, reutilizando el mismo libro mayor (`finance.registerPayment`, método `online`) y el mismo patrón de resolución de negocio sin sesión que ya usa `portal.authenticate` (`POR-04`/`HU-053`, 2026-12-04 — primera historia real del módulo `payments`, antes un scaffold vacío), y ahora `COB-07`: `GET /v1/payments/reconcile` detecta un pago aprobado por Mercado Pago que no quedó reflejado (webhook perdido o fallido), operación de operador de plataforma porque hoy es una sola cuenta compartida, no una por negocio (`HU-059`, 2026-12-04). Seña al reservar queda fuera de alcance, con el modelo de datos ya preparado para no pedir una migración nueva el día que se agregue |
 | Trabajador — enganches automáticos (fase 5) | ✅ un turno que queda "attended" descuenta el stock del tratamiento solo, además de devengar la comisión que ya disparaba solo desde antes (`HU-012`, deuda cerrada en `HU-055`, 2026-12-04) — idempotente por turno, así la ruta manual y el trabajador no descuentan dos veces si los dos la llaman |
 
 ## En curso
 
 | Quién  | Qué | Desde |
 | ------ | --- | ----- |
-| Claude | `HU-053` a `HU-057` ya pusheadas a `origin/main` (2026-12-04, a pedido explícito del usuario); `HU-058` (alerta de cupo de mensajes, `COM-09`) lista, probada y documentada en el mismo commit | 2026-12-04 |
+| Claude | `HU-053` a `HU-058` ya pusheadas a `origin/main` (2026-12-04, a pedido explícito del usuario); `HU-059` (conciliación con Mercado Pago, `COB-07`) lista, probada y documentada en el mismo commit | 2026-12-04 |
 
 ## Auditoría PO+QA (2026-11-29)
 

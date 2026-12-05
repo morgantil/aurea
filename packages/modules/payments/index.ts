@@ -8,9 +8,15 @@ export {
   createBalancePayment,
   handleMercadoPagoWebhook,
   type PaymentsContext,
+  type ReconciliationGap,
+  reconcilePayments,
 } from "./src/application/payment.ts";
 export { getPaymentPort, MemoryAdapter, setPaymentPort } from "./src/application/port.ts";
-export { assertHasBalance, type PaymentPort } from "./src/domain/payment.ts";
+export {
+  assertHasBalance,
+  type PaymentPort,
+  type ProviderPaymentSummary,
+} from "./src/domain/payment.ts";
 export { paymentsRoutes } from "./src/interface/routes.ts";
 
 export const MODULE_NAME = "payments" as const;

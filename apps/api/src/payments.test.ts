@@ -244,3 +244,124 @@ describe("pago de saldo con Mercado Pago", () => {
     expect(webhook.statusCode).toBe(200);
   });
 });
+
+describe("conciliación con Mercado Pago (COB-07, HU-059)", () => {
+  const tokenOperador = `prueba-reconcile-${Date.now().toString(36)}-${"x".repeat(24)}`;
+  const authOperador = { authorization: `Bearer ${tokenOperador}` };
+  const desde = "2000-01-01";
+  const hasta = "2100-01-01";
+
+  beforeAll(async () => {
+    const { withPlatformTx } = await import("@aurea/db");
+    const { hashToken } = await import("@aurea/module-platform");
+    await withPlatformTx(async (tx) => {
+      await tx.query(
+        `INSERT INTO platform.operator (id, email, name, token_hash, active)
+         VALUES (gen_random_uuid(), $1, 'Operador de conciliación', $2, true)
+         ON CONFLICT (email) DO UPDATE SET token_hash = EXCLUDED.token_hash, active = true`,
+        [`prueba-reconcile-${Date.now()}@aurea.local`, hashToken(tokenOperador)],
+      );
+    });
+  });
+
+  it("rechaza sin token de operador", async () => {
+    const respuesta = await app.inject({
+      method: "GET",
+      url: `/v1/payments/reconcile?from=${desde}&to=${hasta}`,
+    });
+    expect(respuesta.statusCode).toBe(401);
+  });
+
+  it("un pago aprobado y ya pagado en el sistema no es un hueco", async () => {
+    await darSaldo("300.00");
+    portalToken = await emitirTokenPortal();
+    const saldo = await app.inject({
+      method: "GET",
+      url: "/v1/portal/me",
+      headers: { authorization: `Bearer ${portalToken}` },
+    });
+    const balance = BigInt(saldo.json().balanceMinor);
+
+    const inicio = await app.inject({
+      method: "POST",
+      url: "/v1/portal/payments",
+      headers: { authorization: `Bearer ${portalToken}` },
+    });
+    const { paymentIntentId } = inicio.json();
+
+    const providerPaymentId = `mp-ok-${Date.now()}`;
+    puerto.simulate(
+      providerPaymentId,
+      { status: "approved", amountMinor: balance, externalReference: paymentIntentId },
+      new Date().toISOString(),
+    );
+    await app.inject({
+      method: "POST",
+      url: "/v1/payments/webhooks/mercadopago",
+      payload: { type: "payment", data: { id: providerPaymentId } },
+    });
+
+    const conciliacion = await app.inject({
+      method: "GET",
+      url: `/v1/payments/reconcile?from=${desde}&to=${hasta}`,
+      headers: authOperador,
+    });
+    expect(conciliacion.statusCode, JSON.stringify(conciliacion.json())).toBe(200);
+    const huecos = conciliacion
+      .json()
+      .gaps.map((g: { providerPaymentId: string }) => g.providerPaymentId);
+    expect(huecos).not.toContain(providerPaymentId);
+  });
+
+  it("un pago aprobado sin ningún payment_intent aparece como hueco sin negocio conocido", async () => {
+    const providerPaymentId = `mp-huerfano-${Date.now()}`;
+    puerto.simulate(
+      providerPaymentId,
+      { status: "approved", amountMinor: 777_00n, externalReference: null },
+      new Date().toISOString(),
+    );
+
+    const conciliacion = await app.inject({
+      method: "GET",
+      url: `/v1/payments/reconcile?from=${desde}&to=${hasta}`,
+      headers: authOperador,
+    });
+    expect(conciliacion.statusCode, JSON.stringify(conciliacion.json())).toBe(200);
+    const hueco = conciliacion
+      .json()
+      .gaps.find((g: { providerPaymentId: string }) => g.providerPaymentId === providerPaymentId);
+    expect(hueco).toMatchObject({ reason: "missing", tenantId: null });
+  });
+
+  it("un pago aprobado cuyo intento quedó pendiente aparece como hueco con el negocio correcto", async () => {
+    await darSaldo("150.00");
+    portalToken = await emitirTokenPortal();
+
+    const inicio = await app.inject({
+      method: "POST",
+      url: "/v1/portal/payments",
+      headers: { authorization: `Bearer ${portalToken}` },
+    });
+    const { paymentIntentId } = inicio.json();
+
+    // nunca se llama al webhook: el payment_intent queda en "pending", pero Mercado Pago ya lo
+    // tiene como aprobado — exactamente el caso que esta historia tiene que encontrar.
+    const providerPaymentId = `mp-pendiente-${Date.now()}`;
+    puerto.simulate(
+      providerPaymentId,
+      { status: "approved", amountMinor: 15000n, externalReference: paymentIntentId },
+      new Date().toISOString(),
+    );
+
+    const conciliacion = await app.inject({
+      method: "GET",
+      url: `/v1/payments/reconcile?from=${desde}&to=${hasta}`,
+      headers: authOperador,
+    });
+    expect(conciliacion.statusCode, JSON.stringify(conciliacion.json())).toBe(200);
+    const hueco = conciliacion
+      .json()
+      .gaps.find((g: { providerPaymentId: string }) => g.providerPaymentId === providerPaymentId);
+    expect(hueco).toMatchObject({ reason: "status_mismatch", tenantId });
+  });
+});

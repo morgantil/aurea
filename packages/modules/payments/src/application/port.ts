@@ -10,13 +10,14 @@ import type {
   PaymentPreferenceInput,
   PaymentPreferenceResult,
   ProviderPayment,
+  ProviderPaymentSummary,
 } from "../domain/payment.ts";
 import { MercadoPagoAdapter } from "./mercadopago-adapter.ts";
 
 /** Adaptador de memoria: no llama a ningún proveedor; las pruebas simulan el aviso del webhook. */
 export class MemoryAdapter implements PaymentPort {
   public readonly created: { externalId: string; input: PaymentPreferenceInput }[] = [];
-  private readonly pagos = new Map<string, ProviderPayment>();
+  private readonly pagos = new Map<string, ProviderPaymentSummary>();
 
   async createPreference(input: PaymentPreferenceInput): Promise<PaymentPreferenceResult> {
     const externalId = input.externalReference;
@@ -32,9 +33,27 @@ export class MemoryAdapter implements PaymentPort {
     return pago;
   }
 
+  async listApprovedPayments(input: {
+    from: string;
+    to: string;
+  }): Promise<ProviderPaymentSummary[]> {
+    return [...this.pagos.values()].filter(
+      (pago) =>
+        pago.status === "approved" &&
+        pago.dateApproved !== null &&
+        pago.dateApproved >= input.from &&
+        pago.dateApproved <= input.to,
+    );
+  }
+
   /** Solo para pruebas: deja preparado lo que Mercado Pago reportaría para ese pago. */
-  simulate(providerPaymentId: string, payment: ProviderPayment): void {
-    this.pagos.set(providerPaymentId, payment);
+  simulate(providerPaymentId: string, payment: ProviderPayment, dateApproved?: string): void {
+    this.pagos.set(providerPaymentId, {
+      ...payment,
+      id: providerPaymentId,
+      dateApproved:
+        payment.status === "approved" ? (dateApproved ?? new Date().toISOString()) : null,
+    });
   }
 }
 

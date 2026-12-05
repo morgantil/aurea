@@ -117,3 +117,58 @@ export async function handleMercadoPagoWebhook(payload: {
   }
   // 'pending'/'other': se deja igual, Mercado Pago vuelve a avisar cuando cambie
 }
+
+export interface ReconciliationGap {
+  providerPaymentId: string;
+  tenantId: string | null;
+  amountMinor: string;
+  externalReference: string | null;
+  dateApproved: string | null;
+  reason: "missing" | "status_mismatch";
+}
+
+/**
+ * Conciliación con Mercado Pago (`COB-07`, `HU-059`): operación de plataforma, no de un negocio
+ * — ver la historia para el porqué (una sola cuenta de Mercado Pago compartida hoy).
+ */
+export async function reconcilePayments(input: {
+  from: string;
+  to: string;
+}): Promise<{ checked: number; gaps: ReconciliationGap[] }> {
+  const aprobados = await getPaymentPort().listApprovedPayments(input);
+  const huecos: ReconciliationGap[] = [];
+
+  await withPlatformTx(async (tx) => {
+    for (const pago of aprobados) {
+      const { rows } = await tx.query(
+        `SELECT tenant_id, status FROM payments.payment_intent
+          WHERE provider_payment_id = $1 OR external_id = $2
+          LIMIT 1`,
+        [pago.id, pago.externalReference],
+      );
+      const intento = rows[0];
+
+      if (!intento) {
+        huecos.push({
+          providerPaymentId: pago.id,
+          tenantId: null,
+          amountMinor: pago.amountMinor.toString(),
+          externalReference: pago.externalReference,
+          dateApproved: pago.dateApproved,
+          reason: "missing",
+        });
+      } else if (intento.status !== "paid") {
+        huecos.push({
+          providerPaymentId: pago.id,
+          tenantId: intento.tenant_id as string,
+          amountMinor: pago.amountMinor.toString(),
+          externalReference: pago.externalReference,
+          dateApproved: pago.dateApproved,
+          reason: "status_mismatch",
+        });
+      }
+    }
+  });
+
+  return { checked: aprobados.length, gaps: huecos };
+}
