@@ -2064,6 +2064,29 @@ parcial que deja el resto disponible y luego bloquea un tercer intento, sin moti
 nunca acreditado, el proveedor lo rechaza, y sin el permiso. `pnpm verify` completo en verde salvo
 lo ya conocido (`check:boundaries` por versión de Node): 788 de 791.
 
+**✅ 2026-12-04 · Corregido el hallazgo de seguridad de arriba (`collections-routes.ts` sin
+permiso)**
+A pedido explícito del usuario, corregido en la misma sesión en vez de quedar en espera. Las
+cuatro rutas de `collections-routes.ts` ahora declaran permiso: `apply` y `reverse` usan
+`finance.payment.write`/`finance.payment.reverse` (ya existían, mismo criterio que
+`financeRoutes`); las dos lecturas (`GET .../:id` y `GET .../aging`) usan `finance.account.read`
+(alcance `cartera`, sin resolución de sucursal) y se agregaron a `GETS_SENSIBLES`. `reverse`
+necesitó resolver la sucursal del pago antes de `requirePermission` (su cuerpo solo manda
+`reason`), con el mismo helper que ya usa `financeRoutes` para la caja.
+
+**El punto ciego de la herramienta también se corrigió, no solo el síntoma**:
+`check-authz.mjs` escaneaba un único archivo por módulo (`src/interface/routes.ts`); ahora
+escanea todos los archivos que terminan en `routes.ts` dentro de `src/interface/` de cada
+módulo. Es el mismo criterio ya aplicado dos veces antes en esta sesión para otros puntos
+ciegos (el `GRANT` de esquema que faltaba tres veces distintas, la falta de filtro por servicio
+en la lista de espera): no alcanza con arreglar el caso encontrado si la causa puede repetirse en
+otro lado sin que nada lo note.
+
+1 prueba de aceptación nueva (`apps/api/src/collections.test.ts`): un usuario sin permiso se
+rechaza con 403 en las cuatro rutas. `check-authz` pasó de 95 a 97 rutas mutantes y de 41 a 43
+lecturas sensibles con permiso declarado. `pnpm verify` completo en verde salvo lo ya conocido:
+789 de 792.
+
 **✅ 2026-12-04 · HU-054 (COM, Should) — adaptador real de Twilio (WhatsApp y SMS)**
 **Solo en local — commit sin `push`, migraciones sin aplicar a la Neon de producción** (esta
 historia no agrega ninguna, pero sigue bajo la misma pausa de despliegue). `comms.getMessagePort()`

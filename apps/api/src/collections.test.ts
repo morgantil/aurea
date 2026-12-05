@@ -3,11 +3,12 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
-import { crearSesionDePrueba } from "./test-helpers.ts";
+import { crearSesionDePrueba, crearUsuarioSinPermisos } from "./test-helpers.ts";
 
 const app = buildServer();
 const tenantId = `c011ec00-1111-4111-8111-${Date.now().toString().slice(-12)}`;
 let headers: Record<string, string>;
+let headersSinPermisos: Record<string, string>;
 const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
 
 let patientId = "";
@@ -46,7 +47,9 @@ async function crearVentaConCargo(monto: string): Promise<string> {
 
 beforeAll(async () => {
   await app.ready();
-  headers = (await crearSesionDePrueba(app, tenantId)).headers;
+  const admin = await crearSesionDePrueba(app, tenantId);
+  headers = admin.headers;
+  headersSinPermisos = (await crearUsuarioSinPermisos(app, tenantId, admin)).headers;
   const paciente = await app.inject({
     method: "POST",
     url: "/v1/crm/patients",
@@ -192,5 +195,37 @@ describe("cobros", () => {
     });
     expect(detalle.json().status).toBe("reversed");
     expect(detalle.json().allocations).toEqual([]);
+  });
+
+  it("sin permiso, ninguna de las cuatro rutas deja pasar (hallazgo de HU-060)", async () => {
+    const aplicar = await app.inject({
+      method: "POST",
+      url: `/v1/collections/payments/${pagoGrande}/apply`,
+      headers: headersSinPermisos,
+      payload: { patientId, branchId: BRANCH },
+    });
+    expect(aplicar.statusCode).toBe(403);
+
+    const detalle = await app.inject({
+      method: "GET",
+      url: `/v1/collections/payments/${pagoGrande}`,
+      headers: headersSinPermisos,
+    });
+    expect(detalle.statusCode).toBe(403);
+
+    const antiguedad = await app.inject({
+      method: "GET",
+      url: "/v1/collections/aging",
+      headers: headersSinPermisos,
+    });
+    expect(antiguedad.statusCode).toBe(403);
+
+    const anular = await app.inject({
+      method: "POST",
+      url: `/v1/collections/payments/${pagoGrande}/reverse`,
+      headers: headersSinPermisos,
+      payload: { reason: "igual lo intento" },
+    });
+    expect(anular.statusCode).toBe(403);
   });
 });

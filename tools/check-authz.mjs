@@ -21,6 +21,12 @@
  *  - `/v1/comms/webhooks/twilio/status`: mismo motivo — lo llama Twilio, con firma propia
  *    verificada en la ruta (`verifyTwilioSignature`), no un usuario con rol (HU-056).
  *
+ * Escanea **todos** los archivos que terminan en `routes.ts` dentro de `src/interface/` de cada
+ * módulo, no solo `routes.ts` a secas. Hasta el 2026-12-04 solo miraba ese único nombre: `finance`
+ * reparte sus rutas en un segundo archivo (`collections-routes.ts`) que quedaba completamente
+ * invisible para este script — 4 rutas mutantes sin `requirePermission`, incluida anular un
+ * cobro, nunca aparecían como problema. Ver `pendientes.md` (hallazgo de `HU-060`).
+ *
  * Uso: node tools/check-authz.mjs
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -48,6 +54,8 @@ const GETS_SENSIBLES = new Set([
   "finance:/v1/finance/cash/branch/:branchId",
   "finance:/v1/finance/cash/:id",
   "finance:/v1/finance/invariants",
+  "finance:/v1/collections/payments/:id",
+  "finance:/v1/collections/aging",
   "audit:/v1/audit/entity/:type/:id",
   "audit:/v1/audit/user/:id",
   "audit:/v1/support/sessions/active",
@@ -122,47 +130,53 @@ const reRequirePermission = /requirePermission\(\s*["'`]([a-z_]+\.[a-z_.]+)["'`]
 
 for (const entry of readdirSync(MODULOS_DIR, { withFileTypes: true })) {
   if (!entry.isDirectory() || MODULOS_EXENTOS.has(entry.name)) continue;
-  const rutaArchivo = join(MODULOS_DIR, entry.name, "src", "interface", "routes.ts");
-  if (!existsSync(rutaArchivo)) continue;
+  const interfaceDir = join(MODULOS_DIR, entry.name, "src", "interface");
+  if (!existsSync(interfaceDir)) continue;
 
-  const texto = readFileSync(rutaArchivo, "utf8");
-  const matches = [...texto.matchAll(reApp)];
+  const archivosDeRutas = readdirSync(interfaceDir, { withFileTypes: true })
+    .filter((archivo) => archivo.isFile() && archivo.name.endsWith("routes.ts"))
+    .map((archivo) => join(interfaceDir, archivo.name));
 
-  for (let i = 0; i < matches.length; i += 1) {
-    const actual = matches[i];
-    const metodo = actual[1];
-    const url = actual[2];
-    const inicio = actual.index + actual[0].length;
-    const fin = i + 1 < matches.length ? matches[i + 1].index : texto.length;
-    const cuerpo = texto.slice(inicio, fin);
-    const conPermiso = cuerpo.match(reRequirePermission);
+  for (const rutaArchivo of archivosDeRutas) {
+    const texto = readFileSync(rutaArchivo, "utf8");
+    const matches = [...texto.matchAll(reApp)];
 
-    if (metodo === "get") {
-      if (!GETS_SENSIBLES.has(`${entry.name}:${url}`)) continue;
-      if (!conPermiso) {
-        problemas.push(
-          `${entry.name}: GET ${url} está en la lista de lecturas sensibles pero no declara requirePermission(...)`,
-        );
-        continue;
+    for (let i = 0; i < matches.length; i += 1) {
+      const actual = matches[i];
+      const metodo = actual[1];
+      const url = actual[2];
+      const inicio = actual.index + actual[0].length;
+      const fin = i + 1 < matches.length ? matches[i + 1].index : texto.length;
+      const cuerpo = texto.slice(inicio, fin);
+      const conPermiso = cuerpo.match(reRequirePermission);
+
+      if (metodo === "get") {
+        if (!GETS_SENSIBLES.has(`${entry.name}:${url}`)) continue;
+        if (!conPermiso) {
+          problemas.push(
+            `${entry.name}: GET ${url} está en la lista de lecturas sensibles pero no declara requirePermission(...)`,
+          );
+          continue;
+        }
+        lecturasConPermiso += 1;
+      } else {
+        mutantesRevisados += 1;
+        if (mutacionExenta(entry.name, metodo, url)) continue;
+        if (!conPermiso) {
+          problemas.push(
+            `${entry.name}: ${metodo.toUpperCase()} ${url} no declara requirePermission(...)`,
+          );
+          continue;
+        }
+        mutantesConPermiso += 1;
       }
-      lecturasConPermiso += 1;
-    } else {
-      mutantesRevisados += 1;
-      if (mutacionExenta(entry.name, metodo, url)) continue;
-      if (!conPermiso) {
-        problemas.push(
-          `${entry.name}: ${metodo.toUpperCase()} ${url} no declara requirePermission(...)`,
-        );
-        continue;
-      }
-      mutantesConPermiso += 1;
-    }
 
-    const permiso = conPermiso[1];
-    if (permisosConocidos.size > 0 && !permisosConocidos.has(permiso)) {
-      problemas.push(
-        `${entry.name}: ${metodo.toUpperCase()} ${url} usa "${permiso}", que no está en el catálogo de iam`,
-      );
+      const permiso = conPermiso[1];
+      if (permisosConocidos.size > 0 && !permisosConocidos.has(permiso)) {
+        problemas.push(
+          `${entry.name}: ${metodo.toUpperCase()} ${url} usa "${permiso}", que no está en el catálogo de iam`,
+        );
+      }
     }
   }
 }

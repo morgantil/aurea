@@ -14,11 +14,11 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **788 de 791** en verde (verificado contra base real el 2026-12-04; los 3 fallos son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
+| Pruebas                | **789 de 792** en verde (verificado contra base real el 2026-12-04; los 3 fallos son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
 | Tablas con aislamiento | **102** verificadas por `check-rls` (verificado 2026-12-04)   |
-| Permiso fino           | **95** endpoints de escritura (de 104) + **41** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-04) |
+| Permiso fino           | **97** endpoints de escritura (de 106) + **43** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-04 — corregido el punto ciego de `collections-routes.ts`, ver `pendientes.md`) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
-| Commits                | 193 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
+| Commits                | 194 tras esta corrección (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
 
 ## Qué está listo
 
@@ -74,7 +74,7 @@
 
 | Quién  | Qué | Desde |
 | ------ | --- | ----- |
-| Claude | `HU-053` a `HU-059` ya pusheadas a `origin/main` (2026-12-04, a pedido explícito del usuario); `HU-060` (reembolsos online, `COB-06`) lista, probada y documentada en el mismo commit. **Hallazgo pendiente de decisión del usuario**: `collections-routes.ts` (finance) tiene 4 rutas, incluida la anulación de un cobro, sin `requirePermission` — invisible para `check-authz` porque solo escanea `interface/routes.ts` de cada módulo. Ver `pendientes.md` | 2026-12-04 |
+| Claude | `HU-053` a `HU-060` ya pusheadas a `origin/main` (2026-12-04, a pedido explícito del usuario). El hallazgo de seguridad de `collections-routes.ts` (4 rutas de `finance` sin `requirePermission`) ya se corrigió, a pedido del usuario, junto con el punto ciego de `check-authz.mjs` que lo dejaba invisible — ver `pendientes.md` | 2026-12-04 |
 
 ## Auditoría PO+QA (2026-11-29)
 
