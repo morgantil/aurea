@@ -363,6 +363,11 @@ export const PERMISSIONS: Record<
     scope: "tenant",
     sensitive: true,
   },
+  "integrations.connection.read": {
+    description: "Ver las conexiones a proveedores externos y su historial de sincronización",
+    scope: "tenant",
+    sensitive: true,
+  },
   "integrations.operate": {
     description: "Ejecutar una operación contra un proveedor externo",
     scope: "tenant",

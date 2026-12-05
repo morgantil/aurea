@@ -238,6 +238,30 @@ describe("integraciones", () => {
     expect(cantidad).toBe(1);
   });
 
+  it("sin el permiso de lectura, no se puede ver las conexiones ni el historial", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+
+    const lista = await app.inject({
+      method: "GET",
+      url: "/v1/integrations",
+      headers: sinPermiso.headers,
+    });
+    expect(lista.statusCode).toBe(403);
+
+    const historial = await app.inject({
+      method: "GET",
+      url: "/v1/integrations/history",
+      headers: sinPermiso.headers,
+    });
+    expect(historial.statusCode).toBe(403);
+  });
+
   it("desconectar no borra el registro", async () => {
     const response = await app.inject({
       method: "DELETE",

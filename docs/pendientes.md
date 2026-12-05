@@ -2425,3 +2425,27 @@ Se agregó: activo, y (sin ingreso en 14 días o con una factura emitida cuyo pe
 de introducir un caso de cada tipo, para no depender de cuántos negocios de prueba haya ya en la
 base. Sigue sin resolverse "consumo del mes" en el listado de `HU-005.1` (no bloqueado: falta
 decidir contra qué métrica medirlo, no es trabajo pendiente de hacer sin esa decisión).
+
+---
+
+**2026-12-05 · `HU-066` — bug de seguridad real en `integrations`, y dos requisitos de `INT` que
+ya estaban satisfechos sin contarse**
+`GET /v1/integrations` (devuelve `credentials_ref`) y `GET /v1/integrations/history` no pedían
+ningún permiso: alcanzaba con un `x-tenant-id` válido. **Corregido**: nuevo permiso
+`integrations.connection.read` (sensible), exigido en las dos rutas, agregado a `GETS_SENSIBLES`
+de `tools/check-authz.mjs`.
+
+De paso: `INT-05` (exportación) e `INT-06` (adaptadores por puertos con simulado) ya estaban
+completamente satisfechos, construidos bajo `platform`/`payments`/`comms` en vez de bajo el
+módulo genérico `integrations` — que existe en paralelo, probado, pero **sin que nada real lo
+use** (`scheduling`, `sales` y `comms` no pasan por él). No se tocó ese hallazgo más allá de
+anotarlo: fusionar o retirar un módulo entero es una decisión de los responsables del proyecto,
+no algo para resolver en silencio. Ver `docs/historias/HU-066-revision-de-integraciones.md`.
+
+**Bloqueo real para `CPL` (el que sigue, según lo que pidió el usuario: dejar copiloto e
+integración para el final)**: `CPL-02` exige que "el modelo elige herramienta y filtros" — un
+LLM real con function-calling. No hay ninguna credencial de proveedor de modelo configurada
+(`.env.example` no tiene ninguna variable de ese tipo) y elegir proveedor es una decisión de
+producto con costo recurrente, no algo para decidir sin preguntar. El `HU-050` existente (diez
+consultas por palabra clave) sigue siendo todo lo que hay; construir la arquitectura real de
+`CPL-01`/`02`/`03`/`04`/`05`/`06`/`07` queda bloqueado hasta esa decisión.

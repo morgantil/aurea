@@ -38,6 +38,7 @@ function fallo(reply: FastifyReply, error: unknown): void {
 export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/integrations", async (request, reply) => {
     try {
+      await requirePermission("integrations.connection.read")(request as AuthedRequest, reply);
       reply.send({ connections: await listConnections(contexto(request)) });
     } catch (error) {
       fallo(reply, error);
@@ -156,6 +157,7 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/integrations/history", async (request, reply) => {
     try {
+      await requirePermission("integrations.connection.read")(request as AuthedRequest, reply);
       const query = request.query as { limit?: string };
       reply.send({
         entries: await syncHistory(contexto(request), query.limit ? Number(query.limit) : 50),
