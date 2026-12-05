@@ -71,6 +71,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-070 | Seguimientos y sus alertas (RET-03/04)                                     | RET       | Must/Should   | lista    |
 | HU-071 | Campañas (RET-05)                                                          | RET       | Should        | lista    |
 | HU-072 | Puntos de fidelización (RET-06)                                            | RET       | Should        | lista    |
+| HU-073 | Membresías (RET-07)                                                        | RET       | Could         | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

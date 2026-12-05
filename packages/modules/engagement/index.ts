@@ -1,8 +1,8 @@
 /**
  * Módulo de retención y CRM (RET): segmentos, seguimientos, campañas, fidelización.
  * Por ahora: segmentos dinámicos y predefinidos (RET-01/RET-02, HU-069), seguimientos con sus
- * alertas (RET-03/RET-04, HU-070), campañas (RET-05, HU-071) y puntos de fidelización
- * (RET-06, HU-072).
+ * alertas (RET-03/RET-04, HU-070), campañas (RET-05, HU-071), puntos de fidelización
+ * (RET-06, HU-072) y membresías (RET-07, HU-073).
  */
 
 export {
@@ -31,6 +31,17 @@ export {
   loyaltyBalance,
   loyaltyMovements,
 } from "./src/application/loyalty.ts";
+export {
+  type CreateMembershipTierInput,
+  createMembershipTier,
+  listMembershipTiers,
+  type MembershipHistoryEntry,
+  type MembershipStatus,
+  type MembershipTierSummary,
+  membershipHistory,
+  membershipStatus,
+  recalculateMembership,
+} from "./src/application/membership.ts";
 export {
   copySegment,
   createSegment,
@@ -71,6 +82,12 @@ export {
   type LoyaltyRuleKind,
 } from "./src/domain/loyalty.ts";
 export {
+  assertMinPoints,
+  assertTierName,
+  type MembershipTier,
+  pickTier,
+} from "./src/domain/membership.ts";
+export {
   assertCriteria,
   assertEditable,
   PREDEFINED_SEGMENTS,
@@ -84,4 +101,5 @@ export {
 export { campaignRoutes } from "./src/interface/campaign-routes.ts";
 export { followUpRoutes } from "./src/interface/follow-up-routes.ts";
 export { loyaltyRoutes } from "./src/interface/loyalty-routes.ts";
+export { membershipRoutes } from "./src/interface/membership-routes.ts";
 export { engagementRoutes } from "./src/interface/routes.ts";

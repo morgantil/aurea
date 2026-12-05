@@ -396,6 +396,14 @@ export const PERMISSIONS: Record<
     description: "Crear reglas y aplicarlas (acumular o canjear puntos)",
     scope: "cartera",
   },
+  "engagement.membership.read": {
+    description: "Ver niveles de membresía y el historial de cambios",
+    scope: "cartera",
+  },
+  "engagement.membership.write": {
+    description: "Crear niveles de membresía y recalcularlos",
+    scope: "cartera",
+  },
 
   "audit.event.write": {
     description: "Registrar un evento de auditoría manual",

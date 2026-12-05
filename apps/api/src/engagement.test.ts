@@ -961,3 +961,210 @@ describe("puntos de fidelización (RET-06)", () => {
     expect(escritura.statusCode).toBe(403);
   });
 });
+
+describe("membresías (RET-07)", () => {
+  let bronceId = "";
+  let plataId = "";
+  let oroId = "";
+  let earnGrande = "";
+  let redeemGrande = "";
+  let patientMiembro = "";
+
+  beforeAll(async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Paciente Miembro", document: `M${Date.now().toString().slice(-8)}` },
+    });
+    patientMiembro = paciente.json().patientId;
+
+    const bronce = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/membership/tiers",
+      headers,
+      payload: { name: "Bronce", minPoints: 0, benefits: "nada especial" },
+    });
+    bronceId = bronce.json().tierId;
+
+    const plata = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/membership/tiers",
+      headers,
+      payload: { name: "Plata", minPoints: 200, benefits: "10% de descuento" },
+    });
+    plataId = plata.json().tierId;
+
+    const oro = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/membership/tiers",
+      headers,
+      payload: { name: "Oro", minPoints: 500, benefits: "20% de descuento y turno prioritario" },
+    });
+    oroId = oro.json().tierId;
+
+    const earn = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/rules",
+      headers,
+      payload: { concept: "compra-grande", kind: "earn", points: 250 },
+    });
+    earnGrande = earn.json().ruleId;
+
+    const redeem = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/rules",
+      headers,
+      payload: { concept: "canje-grande", kind: "redeem", points: 450 },
+    });
+    redeemGrande = redeem.json().ruleId;
+  });
+
+  it("sin puntos, al recalcular queda en el nivel de entrada", async () => {
+    const recalculo = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/membership/patients/${patientMiembro}/recalculate`,
+      headers,
+    });
+    expect(recalculo.statusCode, JSON.stringify(recalculo.json())).toBe(200);
+    expect(recalculo.json()).toEqual({
+      changed: true,
+      tierId: bronceId,
+      tierName: "Bronce",
+      balance: 0,
+    });
+
+    const estado = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/membership/patients/${patientMiembro}`,
+      headers,
+    });
+    expect(estado.json()).toEqual({
+      patientId: patientMiembro,
+      balance: 0,
+      tierId: bronceId,
+      tierName: "Bronce",
+    });
+  });
+
+  it("al cruzar un umbral, sube de nivel y queda en el historial", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/apply",
+      headers,
+      payload: { patientId: patientMiembro, ruleId: earnGrande },
+    }); // saldo: 250
+
+    const recalculo = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/membership/patients/${patientMiembro}/recalculate`,
+      headers,
+    });
+    expect(recalculo.json()).toEqual({
+      changed: true,
+      tierId: plataId,
+      tierName: "Plata",
+      balance: 250,
+    });
+
+    const historial = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/membership/patients/${patientMiembro}/history`,
+      headers,
+    });
+    expect(historial.json().history).toHaveLength(2);
+    expect(historial.json().history[1]).toMatchObject({
+      previousTierId: bronceId,
+      newTierId: plataId,
+      balanceAtChange: 250,
+    });
+  });
+
+  it("recalcular sin cruzar ningún umbral no agrega nada al historial", async () => {
+    await app.inject({
+      method: "POST",
+      url: `/v1/engagement/membership/patients/${patientMiembro}/recalculate`,
+      headers,
+    });
+    const historial = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/membership/patients/${patientMiembro}/history`,
+      headers,
+    });
+    expect(historial.json().history).toHaveLength(2);
+  });
+
+  it("al bajar de nivel, queda una segunda fila de historial, en orden", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/apply",
+      headers,
+      payload: { patientId: patientMiembro, ruleId: earnGrande },
+    }); // saldo: 250 + 250 = 500
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/apply",
+      headers,
+      payload: { patientId: patientMiembro, ruleId: redeemGrande },
+    }); // saldo: 500 - 450 = 50
+
+    const recalculo = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/membership/patients/${patientMiembro}/recalculate`,
+      headers,
+    });
+    expect(recalculo.json()).toEqual({
+      changed: true,
+      tierId: bronceId,
+      tierName: "Bronce",
+      balance: 50,
+    });
+
+    const historial = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/membership/patients/${patientMiembro}/history`,
+      headers,
+    });
+    expect(historial.json().history).toHaveLength(3);
+    expect(historial.json().history[2]).toMatchObject({
+      previousTierId: plataId,
+      newTierId: bronceId,
+    });
+  });
+
+  it("lista los niveles activos ordenados por puntos mínimos", async () => {
+    const lista = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/membership/tiers",
+      headers,
+    });
+    const nombres = lista.json().tiers.map((t: { name: string }) => t.name);
+    expect(nombres.indexOf("Bronce")).toBeLessThan(nombres.indexOf("Plata"));
+    expect(nombres.indexOf("Plata")).toBeLessThan(nombres.indexOf("Oro"));
+  });
+
+  it("sin el permiso, niveles y recálculo se rechazan con 403", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+
+    const lectura = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/membership/tiers",
+      headers: sinPermiso.headers,
+    });
+    expect(lectura.statusCode).toBe(403);
+
+    const escritura = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/membership/patients/${patientMiembro}/recalculate`,
+      headers: sinPermiso.headers,
+    });
+    expect(escritura.statusCode).toBe(403);
+  });
+});

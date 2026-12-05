@@ -2579,3 +2579,26 @@ turnos — se aplica explícitamente.
 Con esto, `RET` tiene seis de sus nueve requisitos reales construidos (`RET-01` a `RET-06`).
 Siguen, sin ningún bloqueo: `RET-07` (membresías), `RET-08` (encuestas de satisfacción), `RET-09`
 (tablero de retención). Ver `docs/historias/HU-072-puntos-de-fidelizacion.md`.
+
+---
+
+**2026-12-05 · `HU-073` — membresías, `RET-07`, cero bloqueos**
+
+Quinta parte de la épica `RET`. El nivel de un cliente se basa en su saldo de puntos de
+fidelización de `RET-06` (no se inventó una métrica nueva, ver supuestos). El nivel actual nunca
+es una columna aparte: `engagement.membership_history` es **de solo inserción** —mismo criterio
+que `engagement.loyalty_movement`— y el nivel actual es siempre su fila más reciente para ese
+cliente. `POST .../recalculate` compara el nivel que corresponde al saldo de ahora contra el
+actual; si son iguales, no agrega nada (un recálculo que no cambia nada no ensucia el
+historial); si son distintos, agrega la fila del cambio.
+
+**Supuestos elegidos (regla 2 de `AGENTS.md`)**: la condición de permanencia es el saldo de
+puntos de fidelización, no una métrica aparte (ej. gasto histórico) — evita inventar una segunda
+fuente de verdad para "cuánto vale este cliente" cuando `RET-06` ya resuelve exactamente eso; el
+nivel se fija al recalcular (acción explícita), no es un valor siempre vivo como los segmentos —
+así tiene sentido hablar de "un cambio" y guardar su historial; los beneficios son una
+descripción libre, no un motor de reglas que aplique descuentos automáticamente.
+
+Con esto, `RET` tiene siete de sus nueve requisitos reales construidos (`RET-01` a `RET-07`).
+Siguen, sin ningún bloqueo: `RET-08` (encuestas de satisfacción), `RET-09` (tablero de
+retención). Ver `docs/historias/HU-073-membresias.md`.
