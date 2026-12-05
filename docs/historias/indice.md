@@ -65,6 +65,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-064 | Adaptador real de correo (SendGrid)                                        | COM       | Should        | lista    |
 | HU-065 | Pantalla de la bandeja de conversaciones (COM-08)                          | WEB       | Should        | lista    |
 | HU-066 | Revisión del módulo de integraciones (INT)                                 | INT       | Must          | lista    |
+| HU-067 | Adaptador real del modelo para el copiloto                                 | CPL       | Should        | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

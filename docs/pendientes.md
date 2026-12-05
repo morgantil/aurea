@@ -2442,10 +2442,14 @@ use** (`scheduling`, `sales` y `comms` no pasan por él). No se tocó ese hallaz
 anotarlo: fusionar o retirar un módulo entero es una decisión de los responsables del proyecto,
 no algo para resolver en silencio. Ver `docs/historias/HU-066-revision-de-integraciones.md`.
 
-**Bloqueo real para `CPL` (el que sigue, según lo que pidió el usuario: dejar copiloto e
-integración para el final)**: `CPL-02` exige que "el modelo elige herramienta y filtros" — un
-LLM real con function-calling. No hay ninguna credencial de proveedor de modelo configurada
-(`.env.example` no tiene ninguna variable de ese tipo) y elegir proveedor es una decisión de
-producto con costo recurrente, no algo para decidir sin preguntar. El `HU-050` existente (diez
-consultas por palabra clave) sigue siendo todo lo que hay; construir la arquitectura real de
-`CPL-01`/`02`/`03`/`04`/`05`/`06`/`07` queda bloqueado hasta esa decisión.
+**`CPL` — se pudo avanzar una parte, el resto sigue bloqueado por una decisión de producto**:
+`HU-067` agregó el adaptador real del modelo (Claude, vía la API de Anthropic) al puerto que el
+copiloto ya tenía preparado para esto desde `HU-018` — redacta con una voz más natural cuando hay
+`ANTHROPIC_API_KEY`, nunca inventa un número (`assertGrounded` ya existía y lo sigue
+verificando), escrito y probado sin necesitar la clave real. Esto **no** es lo que pide `CPL-02`
+("el modelo elige herramienta y filtros"): sigue decidiendo `classify()` por palabra clave, el
+modelo solo redacta. Construir la arquitectura real de `CPL-01` a `CPL-07` (catálogo de métricas
+administrable, el modelo eligiendo entre herramientas, trazabilidad formal, alertas proactivas,
+dictado a ficha, cuotas con costo por plan) sigue bloqueado: necesita decisiones de producto que
+no están en los documentos fuente (qué significa "catálogo administrable" en la consola, qué
+proveedor de voz a texto para el dictado, etc.), no solo una credencial.

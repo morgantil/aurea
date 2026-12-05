@@ -87,6 +87,12 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 > satisfechos en otros módulos y nunca se contaron ahí. De paso se corrigió un bug de seguridad
 > real (dos lecturas de `integrations` sin ningún permiso). El resumen de abajo no se
 > recalculó entero.
+>
+> Nota (2026-12-05): `CPL` sigue 🟡, sin cambio de estado — `HU-067` agregó el adaptador real del
+> modelo (Claude vía la API de Anthropic) para redactar, con el mismo patrón de `payments`/
+> `comms`. Ninguno de los siete requisitos que faltaban (`CPL-01` a `CPL-07`, la arquitectura
+> real de herramientas elegidas por el modelo) queda satisfecho por esto: sigue siendo el MVP de
+> `HU-050` con una voz más natural cuando hay credencial, no una arquitectura nueva.
 
 ## Cómo completarlo requisito por requisito
 
