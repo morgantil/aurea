@@ -2,7 +2,7 @@
  * Módulo de retención y CRM (RET): segmentos, seguimientos, campañas, fidelización.
  * Por ahora: segmentos dinámicos y predefinidos (RET-01/RET-02, HU-069), seguimientos con sus
  * alertas (RET-03/RET-04, HU-070), campañas (RET-05, HU-071), puntos de fidelización
- * (RET-06, HU-072) y membresías (RET-07, HU-073).
+ * (RET-06, HU-072), membresías (RET-07, HU-073) y encuestas de satisfacción (RET-08, HU-074).
  */
 
 export {
@@ -56,6 +56,13 @@ export {
   updateSegment,
 } from "./src/application/segment.ts";
 export {
+  respondSurvey,
+  type SurveyResults,
+  sendSatisfactionSurvey,
+  surveyByAppointment,
+  surveyResults,
+} from "./src/application/survey.ts";
+export {
   assertChannel,
   assertName,
   assertSendable,
@@ -98,8 +105,10 @@ export {
   type SegmentOp,
   type SegmentoPredefinido,
 } from "./src/domain/segment.ts";
+export { assertNotResponded, assertScore } from "./src/domain/survey.ts";
 export { campaignRoutes } from "./src/interface/campaign-routes.ts";
 export { followUpRoutes } from "./src/interface/follow-up-routes.ts";
 export { loyaltyRoutes } from "./src/interface/loyalty-routes.ts";
 export { membershipRoutes } from "./src/interface/membership-routes.ts";
 export { engagementRoutes } from "./src/interface/routes.ts";
+export { surveyRoutes } from "./src/interface/survey-routes.ts";

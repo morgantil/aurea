@@ -99,6 +99,8 @@ const GETS_SENSIBLES = new Set([
   "engagement:/v1/engagement/membership/tiers",
   "engagement:/v1/engagement/membership/patients/:id",
   "engagement:/v1/engagement/membership/patients/:id/history",
+  "engagement:/v1/engagement/surveys/appointment/:appointmentId",
+  "engagement:/v1/engagement/surveys/results",
 ]);
 
 /** true si esta ruta mutante de este módulo no necesita `requirePermission`. */

@@ -1168,3 +1168,179 @@ describe("membresías (RET-07)", () => {
     expect(escritura.statusCode).toBe(403);
   });
 });
+
+describe("encuestas de satisfacción (RET-08)", () => {
+  let serviceId = "";
+  let horasDeOffset = 4;
+
+  beforeAll(async () => {
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: "eng-survey-serv",
+        name: "Tratamiento Encuesta",
+        durationMinutes: 30,
+        price: "100.00",
+      },
+    });
+    serviceId = servicio.json().serviceId;
+  });
+
+  async function crearTurnoAtendido(): Promise<{ appointmentId: string; patientId: string }> {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Paciente Encuestado",
+        document: `E${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 100)}`,
+        phone: "+5491100000099",
+      },
+    });
+    const patientId = paciente.json().patientId;
+
+    // cada turno en su propia hora, lejos de los demás de este describe y del de "primera
+    // consulta" del beforeAll general (también a +3h) para no pisarse unos a otros (AGE-03).
+    horasDeOffset += 1;
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        startsAt: new Date(Date.now() + horasDeOffset * 3_600_000).toISOString(),
+        durationMinutes: 30,
+      },
+    });
+    const appointmentId = turno.json().appointmentId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${appointmentId}/status`,
+      headers,
+      payload: { status: "in_room" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${appointmentId}/status`,
+      headers,
+      payload: { status: "attended" },
+    });
+    return { appointmentId, patientId };
+  }
+
+  it("al atender, genera la encuesta sin mandar mensaje si no existe la plantilla", async () => {
+    const { sendSatisfactionSurvey } = await import("@aurea/module-engagement");
+    const { appointmentId } = await crearTurnoAtendido();
+
+    const resultado = await sendSatisfactionSurvey({ tenantId: tenantId as never }, appointmentId);
+    expect(resultado.surveyId).not.toBeNull();
+    expect(resultado.messageSent).toBe(false);
+
+    const encuesta = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/surveys/appointment/${appointmentId}`,
+      headers,
+    });
+    expect(encuesta.statusCode, JSON.stringify(encuesta.json())).toBe(200);
+    expect(encuesta.json()).toMatchObject({ score: null, respondedAt: null });
+  });
+
+  it("es idempotente: un segundo intento sobre el mismo turno no duplica nada", async () => {
+    const { sendSatisfactionSurvey } = await import("@aurea/module-engagement");
+    const { appointmentId } = await crearTurnoAtendido();
+
+    const primera = await sendSatisfactionSurvey({ tenantId: tenantId as never }, appointmentId);
+    expect(primera.surveyId).not.toBeNull();
+
+    const segunda = await sendSatisfactionSurvey({ tenantId: tenantId as never }, appointmentId);
+    expect(segunda.surveyId).toBeNull();
+  });
+
+  it("con la plantilla creada, además encola el mensaje", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: {
+        code: "encuesta-satisfaccion",
+        channel: "whatsapp",
+        kind: "transactional",
+        body: "¿Cómo te fue?",
+      },
+    });
+
+    const { sendSatisfactionSurvey } = await import("@aurea/module-engagement");
+    const { appointmentId } = await crearTurnoAtendido();
+
+    const resultado = await sendSatisfactionSurvey({ tenantId: tenantId as never }, appointmentId);
+    expect(resultado.messageSent).toBe(true);
+  });
+
+  it("registra la respuesta; responder dos veces da 409; un puntaje inválido da 400", async () => {
+    const { sendSatisfactionSurvey } = await import("@aurea/module-engagement");
+    const { appointmentId } = await crearTurnoAtendido();
+    const { surveyId } = await sendSatisfactionSurvey(
+      { tenantId: tenantId as never },
+      appointmentId,
+    );
+
+    const invalido = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/surveys/${surveyId}/respond`,
+      headers,
+      payload: { score: 7 },
+    });
+    expect(invalido.statusCode).toBe(400);
+
+    const ok = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/surveys/${surveyId}/respond`,
+      headers,
+      payload: { score: 5, comment: "Excelente atención" },
+    });
+    expect(ok.statusCode, JSON.stringify(ok.json())).toBe(200);
+
+    const otraVez = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/surveys/${surveyId}/respond`,
+      headers,
+      payload: { score: 4 },
+    });
+    expect(otraVez.statusCode).toBe(409);
+  });
+
+  it("los resultados agregados reflejan las respuestas reales", async () => {
+    const resultados = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/surveys/results",
+      headers,
+    });
+    expect(resultados.statusCode, JSON.stringify(resultados.json())).toBe(200);
+    const cuerpo = resultados.json();
+    expect(cuerpo.sent).toBeGreaterThanOrEqual(4);
+    expect(cuerpo.responded).toBeGreaterThanOrEqual(1);
+    expect(cuerpo.averageScore).not.toBeNull();
+  });
+
+  it("sin el permiso, se rechaza con 403", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+
+    const lectura = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/surveys/results",
+      headers: sinPermiso.headers,
+    });
+    expect(lectura.statusCode).toBe(403);
+  });
+});

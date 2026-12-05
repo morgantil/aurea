@@ -2602,3 +2602,29 @@ descripción libre, no un motor de reglas que aplique descuentos automáticament
 Con esto, `RET` tiene siete de sus nueve requisitos reales construidos (`RET-01` a `RET-07`).
 Siguen, sin ningún bloqueo: `RET-08` (encuestas de satisfacción), `RET-09` (tablero de
 retención). Ver `docs/historias/HU-073-membresias.md`.
+
+---
+
+**2026-12-05 · `HU-074` — encuestas de satisfacción, `RET-08`, cero bloqueos**
+
+Sexta parte de la épica `RET`. `engagement.survey_response` es única por turno
+(`appointment_id`) — es, literalmente, la "sesión que la originó" que pide el criterio de
+aceptación. El envío es automático: se enganchó al mismo lugar donde `apps/worker/src/handlers.ts`
+ya devenga la comisión del profesional y descuenta el stock al atender un turno (`HU-013`/
+`HU-012`), mismo patrón que la oferta de hueco liberado (`HU-057`) — si el negocio no creó la
+plantilla `encuesta-satisfaccion`, la fila de la encuesta se genera igual, pero no se encola
+ningún mensaje. El `UNIQUE` sobre `appointment_id` hace idempotente el envío si el evento
+llegara dos veces.
+
+`POST .../respond` registra el puntaje (1 a 5) y rechaza responder una encuesta ya respondida
+(409). Los resultados agregados (`GET .../results`) son siempre una consulta contra las
+respuestas reales: enviadas, respondidas, tasa de respuesta y promedio.
+
+**Supuestos elegidos (regla 2 de `AGENTS.md`)**: escala de 1 a 5 (no NPS de 0 a 10, que mide otra
+cosa); no se construye el flujo de portal del paciente para responder sin iniciar sesión de
+negocio — eso es una integración de portal aparte si se pide; una encuesta sin plantilla
+configurada genera igual su fila, solo el mensaje es condicional.
+
+Con esto, `RET` tiene ocho de sus nueve requisitos reales construidos (`RET-01` a `RET-08`).
+Sigue, sin ningún bloqueo, la última pieza de la épica: `RET-09` (tablero de retención). Ver
+`docs/historias/HU-074-encuestas-de-satisfaccion.md`.

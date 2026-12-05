@@ -2,8 +2,10 @@
  * Manejadores de eventos del trabajador, separados de `index.ts` para poder probar la lógica de
  * enganche (qué se llama según el estado) sin depender de que el despachador esté corriendo.
  */
+
 import { isDomainError, type TenantId } from "@aurea/kernel";
 import { cancelAppointmentReminders, enqueueMessage } from "@aurea/module-comms";
+import { sendSatisfactionSurvey } from "@aurea/module-engagement";
 import { consumeForAppointment } from "@aurea/module-inventory";
 import { getAppointmentSlot, waitlistMatches } from "@aurea/module-scheduling";
 import { accrueForAppointment } from "@aurea/module-staff";
@@ -53,9 +55,10 @@ async function offerReleasedSlotToWaitlist(
 
 /**
  * Un turno cambia de estado: según a qué estado llega, se dispara lo que corresponde.
- * - `attended`: se devenga la comisión del profesional (HU-013) y se descuenta el stock del
- *   tratamiento (HU-012). Ambas son idempotentes por turno, así que no hay riesgo si el evento
- *   llegara más de una vez.
+ * - `attended`: se devenga la comisión del profesional (HU-013), se descuenta el stock del
+ *   tratamiento (HU-012) y se genera la encuesta de satisfacción de esa atención, encolando el
+ *   mensaje si existe la plantilla (RET-08, HU-074). Las tres son idempotentes por turno, así
+ *   que no hay riesgo si el evento llegara más de una vez.
  * - `cancelled`: se cancelan los recordatorios que todavía estuvieran en cola para ese turno
  *   (HU-055), sin importar si lo canceló el personal o el paciente desde el portal — los dos
  *   caminos publican este mismo evento — y se ofrece el hueco liberado al primero de la lista de
@@ -72,6 +75,7 @@ export async function handleAppointmentStatusChanged(
   if (to === "attended") {
     const comision = await accrueForAppointment(context, appointmentId);
     const consumo = await consumeForAppointment(context, appointmentId);
+    const encuesta = await sendSatisfactionSurvey(context, appointmentId);
     console.log(
       JSON.stringify({
         nivel: "info",
@@ -81,6 +85,7 @@ export async function handleAppointmentStatusChanged(
         to,
         comision,
         consumo,
+        encuesta,
       }),
     );
     return;

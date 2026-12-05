@@ -404,6 +404,14 @@ export const PERMISSIONS: Record<
     description: "Crear niveles de membresía y recalcularlos",
     scope: "cartera",
   },
+  "engagement.survey.read": {
+    description: "Ver encuestas de satisfacción y sus resultados agregados",
+    scope: "cartera",
+  },
+  "engagement.survey.write": {
+    description: "Registrar la respuesta de una encuesta de satisfacción",
+    scope: "cartera",
+  },
 
   "audit.event.write": {
     description: "Registrar un evento de auditoría manual",
