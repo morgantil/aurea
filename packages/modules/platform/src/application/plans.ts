@@ -6,7 +6,8 @@
  * mensual siempre da cero porque ningún centro tiene plan.
  */
 import { withPlatformTx } from "@aurea/db";
-import { DomainError, type TenantId, uuidv7 } from "@aurea/kernel";
+import { DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { changePlan, currentSubscription, proratedChange } from "@aurea/module-billing";
 
 const METRICAS_VALIDAS = new Set([
   "seats",
@@ -121,19 +122,86 @@ export async function crearPlan(input: {
   });
 }
 
-/** Asigna un plan a un centro. El cambio de precio no prorratea acá: eso es de la suscripción. */
-export async function asignarPlan(
-  tenantId: string,
-  planId: string,
-): Promise<{ id: string; planId: string }> {
+interface PlanFila {
+  code: string;
+  price_minor: string;
+  currency: string;
+}
+
+async function planActivo(planId: string): Promise<PlanFila> {
   return withPlatformTx(async (tx) => {
-    const plan = await tx.query("SELECT 1 FROM platform.plan WHERE id = $1 AND active", [planId]);
-    if (plan.rowCount === 0) {
+    const { rows } = await tx.query(
+      "SELECT code, price_minor::text AS price_minor, currency FROM platform.plan WHERE id = $1 AND active",
+      [planId],
+    );
+    const fila = rows[0];
+    if (!fila) {
       throw new DomainError("VALIDATION_FAILED", "el plan no existe o está desactivado", {
         planId,
       });
     }
+    return fila as PlanFila;
+  });
+}
 
+export interface PrevisualizacionCambioPlan {
+  hasSubscription: boolean;
+  toPlanCode: string;
+  toPriceMinor: string;
+  fromPlanCode?: string;
+  prorated?: { amountMinor: string; kind: "charge" | "credit" | "none"; daysRemaining: number };
+}
+
+/**
+ * Previsualiza qué pasaría si se asigna este plan, sin tocar nada (HU-005.3).
+ *
+ * El centro puede no tener ninguna suscripción propia todavía (`billing.subscribe` es un paso
+ * aparte, que no corre solo al dar de alta un centro) — en ese caso no hay período contra el que
+ * prorratear, y se dice así en vez de inventar un número.
+ */
+export async function previsualizarCambioPlan(
+  tenantId: string,
+  planId: string,
+): Promise<PrevisualizacionCambioPlan> {
+  const plan = await planActivo(planId);
+  const suscripcion = await currentSubscription({ tenantId: tenantId as TenantId });
+
+  if (!suscripcion) {
+    return { hasSubscription: false, toPlanCode: plan.code, toPriceMinor: plan.price_minor };
+  }
+
+  const prorrateo = proratedChange({
+    fromPriceMinor: BigInt(suscripcion.price_minor),
+    toPriceMinor: BigInt(plan.price_minor),
+    cycle: { start: suscripcion.current_period_start, end: suscripcion.current_period_end },
+    changeDate: new Date().toISOString().slice(0, 10),
+  });
+
+  return {
+    hasSubscription: true,
+    fromPlanCode: suscripcion.plan_code,
+    toPlanCode: plan.code,
+    toPriceMinor: plan.price_minor,
+    prorated: {
+      amountMinor: prorrateo.amountMinor.toString(),
+      kind: prorrateo.kind,
+      daysRemaining: prorrateo.daysRemaining,
+    },
+  };
+}
+
+/**
+ * Asigna un plan a un centro. Si el centro ya tiene una suscripción propia, el cambio se aplica
+ * también ahí (con el mismo prorrateo que ya calcula `billing.changePlan`) — si no, se avisa.
+ */
+export async function asignarPlan(
+  tenantId: string,
+  planId: string,
+  actorId: string,
+): Promise<{ id: string; planId: string; prorated?: PrevisualizacionCambioPlan["prorated"] }> {
+  const plan = await planActivo(planId);
+
+  const fila = await withPlatformTx(async (tx) => {
     const { rows } = await tx.query(
       `UPDATE platform.tenant
           SET plan_id = $2, updated_at = now(), version = version + 1
@@ -141,11 +209,28 @@ export async function asignarPlan(
         RETURNING id, plan_id`,
       [tenantId, planId],
     );
-    const fila = rows[0];
-    if (!fila) throw new DomainError("NOT_FOUND", "el negocio no existe", { tenantId });
-
-    return { id: fila.id, planId: fila.plan_id };
+    return rows[0];
   });
+  if (!fila) throw new DomainError("NOT_FOUND", "el negocio no existe", { tenantId });
+
+  const context = { tenantId: tenantId as TenantId, userId: actorId as UserId };
+  const suscripcion = await currentSubscription(context);
+  if (!suscripcion) return { id: fila.id, planId: fila.plan_id };
+
+  const cambio = await changePlan(context, {
+    planCode: plan.code,
+    priceMinor: BigInt(plan.price_minor),
+  });
+
+  return {
+    id: fila.id,
+    planId: fila.plan_id,
+    prorated: {
+      amountMinor: cambio.prorated.amountMinor,
+      kind: cambio.prorated.kind as "charge" | "credit" | "none",
+      daysRemaining: cambio.prorated.daysRemaining,
+    },
+  };
 }
 
 /** Solo para tipar la tabla de límites sin `any`. */

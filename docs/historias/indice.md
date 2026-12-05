@@ -66,6 +66,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-065 | Pantalla de la bandeja de conversaciones (COM-08)                          | WEB       | Should        | lista    |
 | HU-066 | Revisión del módulo de integraciones (INT)                                 | INT       | Must          | lista    |
 | HU-067 | Adaptador real del modelo para el copiloto                                 | CPL       | Should        | lista    |
+| HU-068 | Prorrateo al cambiar de plan desde la consola (HU-005.3)                   | PLT       | Should        | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

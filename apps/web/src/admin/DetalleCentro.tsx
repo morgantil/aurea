@@ -9,7 +9,9 @@ import {
   type DetalleCentro as Detalle,
   detalleCentro,
   type PlanPlataforma,
+  type ProrrateoCambioPlan,
   planes,
+  previsualizarCambioPlan,
   type SesionSoporte,
   textoEstado,
 } from "./api-admin.ts";
@@ -40,6 +42,7 @@ export function DetalleCentro({
   const [ocupado, setOcupado] = useState(false);
   const [catalogo, setCatalogo] = useState<PlanPlataforma[]>([]);
   const [planElegido, setPlanElegido] = useState("");
+  const [prorrateo, setProrrateo] = useState<ProrrateoCambioPlan | null>(null);
   const [motivoSoporte, setMotivoSoporte] = useState("");
   const [minutos, setMinutos] = useState(30);
   const [sesion, setSesion] = useState<SesionSoporte | null>(null);
@@ -50,7 +53,7 @@ export function DetalleCentro({
       .then((datos) => {
         if (cancelado) return;
         setCatalogo(datos.planes);
-        const primero = datos.planes[0];
+        const primero = datos.planes.find((plan) => plan.active);
         if (primero) setPlanElegido((valor) => valor || primero.id);
       })
       .catch(() => {
@@ -60,6 +63,24 @@ export function DetalleCentro({
       cancelado = true;
     };
   }, [token]);
+
+  useEffect(() => {
+    if (!planElegido) {
+      setProrrateo(null);
+      return;
+    }
+    let cancelado = false;
+    previsualizarCambioPlan(token, centro.id, planElegido)
+      .then((datos) => {
+        if (!cancelado) setProrrateo(datos);
+      })
+      .catch(() => {
+        if (!cancelado) setProrrateo(null);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [token, centro.id, planElegido]);
 
   useEffect(() => {
     let cancelado = false;
@@ -145,8 +166,12 @@ export function DetalleCentro({
     setError(null);
     setAviso(null);
     try {
-      await asignarPlan(token, centro.id, planElegido);
-      setAviso("Plan asignado. La facturación mensual ya lo cuenta.");
+      const resultado = await asignarPlan(token, centro.id, planElegido);
+      setAviso(
+        resultado.prorated && resultado.prorated.kind !== "none"
+          ? `Plan asignado. ${textoProrrateo(resultado.prorated)}`
+          : "Plan asignado. La facturación mensual ya lo cuenta.",
+      );
       const datos = await detalleCentro(token, centro.id);
       setDetalle(datos);
       onCambio();
@@ -155,6 +180,18 @@ export function DetalleCentro({
     } finally {
       setOcupado(false);
     }
+  }
+
+  function textoProrrateo(p: {
+    amountMinor: string;
+    kind: "charge" | "credit" | "none";
+    daysRemaining: number;
+  }): string {
+    if (p.kind === "none") return "No hay diferencia que prorratear.";
+    const monto = pesos(p.amountMinor);
+    return p.kind === "charge"
+      ? `Se cobra ${monto} de diferencia, prorrateado por los ${p.daysRemaining} días que quedan del período.`
+      : `Se acredita ${monto} de diferencia, prorrateado por los ${p.daysRemaining} días que quedan del período.`;
   }
 
   return (
@@ -201,16 +238,27 @@ export function DetalleCentro({
           onChange={(evento) => setPlanElegido(evento.target.value)}
           aria-describedby="plan-centro-ayuda"
         >
-          {catalogo.map((plan) => (
-            <option key={plan.id} value={plan.id}>
-              {plan.name} · {pesos(plan.priceMinor)}
-            </option>
-          ))}
+          {catalogo
+            .filter((plan) => plan.active)
+            .map((plan) => (
+              <option key={plan.id} value={plan.id}>
+                {plan.name} · {pesos(plan.priceMinor)}
+              </option>
+            ))}
         </select>
         <p id="plan-centro-ayuda" className="ayuda">
           El plan define los límites del centro y cuánto suma a la facturación mensual.
         </p>
       </div>
+
+      {prorrateo ? (
+        <p className="ayuda" role="status">
+          {prorrateo.hasSubscription && prorrateo.prorated
+            ? textoProrrateo(prorrateo.prorated)
+            : "Este centro no tiene una suscripción propia todavía: no hay período contra el que prorratear, el plan se asigna directo."}
+        </p>
+      ) : null}
+
       <div className="accesos">
         <button
           type="button"

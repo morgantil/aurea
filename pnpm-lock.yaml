@@ -628,6 +628,9 @@ importers:
       '@aurea/module-audit':
         specifier: workspace:*
         version: link:../audit
+      '@aurea/module-billing':
+        specifier: workspace:*
+        version: link:../billing
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam

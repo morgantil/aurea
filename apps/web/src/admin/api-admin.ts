@@ -176,11 +176,35 @@ export function crearPlan(
   });
 }
 
+export interface ProrrateoCambioPlan {
+  hasSubscription: boolean;
+  toPlanCode: string;
+  toPriceMinor: string;
+  fromPlanCode?: string;
+  prorated?: { amountMinor: string; kind: "charge" | "credit" | "none"; daysRemaining: number };
+}
+
+/** Qué pasaría si se asigna este plan, sin confirmarlo todavía (HU-005.3). */
+export function previsualizarCambioPlan(
+  token: string,
+  tenantId: string,
+  planId: string,
+): Promise<ProrrateoCambioPlan> {
+  return pedir<ProrrateoCambioPlan>(
+    token,
+    `/v1/platform/tenants/${tenantId}/plan/preview?planId=${planId}`,
+  );
+}
+
 export function asignarPlan(token: string, tenantId: string, planId: string) {
-  return pedir<{ id: string; planId: string }>(token, `/v1/platform/tenants/${tenantId}/plan`, {
-    method: "POST",
-    body: JSON.stringify({ planId }),
-  });
+  return pedir<{ id: string; planId: string; prorated?: ProrrateoCambioPlan["prorated"] }>(
+    token,
+    `/v1/platform/tenants/${tenantId}/plan`,
+    {
+      method: "POST",
+      body: JSON.stringify({ planId }),
+    },
+  );
 }
 
 export function cambiarEstadoPlan(token: string, planId: string, active: boolean) {

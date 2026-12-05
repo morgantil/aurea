@@ -748,3 +748,121 @@ describe("centros en riesgo en el resumen (HU-005.2)", () => {
     }).catch(() => undefined);
   });
 });
+
+describe("prorrateo al cambiar de plan desde la consola (HU-005.3)", () => {
+  let tenantIdPropio = "";
+
+  afterAll(async () => {
+    if (!tenantIdPropio) return;
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdPropio]);
+    }).catch(() => undefined);
+  });
+
+  it("sin suscripción propia, la previsualización lo dice y la asignación es directa", async () => {
+    const sub = `sin-suscripcion-${Date.now().toString(36)}`;
+    const adminEmail = `admin-${sub}@aurea.local`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: { name: "Sin Suscripcion", subdomain: sub, adminEmail, adminName: "Admin" },
+    });
+    tenantIdPropio = alta.json().tenantId;
+
+    const planes = await app.inject({ method: "GET", url: "/v1/platform/plans", headers: auth });
+    const planId = planes.json().planes.find((p: { active: boolean }) => p.active)?.id;
+
+    const previa = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${tenantIdPropio}/plan/preview?planId=${planId}`,
+      headers: auth,
+    });
+    expect(previa.statusCode, JSON.stringify(previa.json())).toBe(200);
+    expect(previa.json().hasSubscription).toBe(false);
+
+    const asignado = await app.inject({
+      method: "POST",
+      url: `/v1/platform/tenants/${tenantIdPropio}/plan`,
+      headers: auth,
+      payload: { planId },
+    });
+    expect(asignado.statusCode, JSON.stringify(asignado.json())).toBe(200);
+    expect(asignado.json().prorated).toBeUndefined();
+  });
+
+  it("con suscripción propia, la previsualización coincide con lo que de verdad se aplica", async () => {
+    const sub = `con-suscripcion-${Date.now().toString(36)}`;
+    const adminEmail = `admin-${sub}@aurea.local`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: { name: "Con Suscripcion", subdomain: sub, adminEmail, adminName: "Admin" },
+    });
+    const tenantId = alta.json().tenantId;
+    const login = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      headers: { "x-tenant-id": tenantId },
+      payload: { email: adminEmail, password: alta.json().admin.temporaryPassword },
+    });
+    const headersTenant = {
+      "x-tenant-id": tenantId,
+      "x-user-id": login.json().userId,
+      authorization: `Bearer ${login.json().token}`,
+    };
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/billing/subscribe",
+      headers: headersTenant,
+      payload: { planCode: "esencial", price: "30000.00" },
+    });
+
+    const planes = await app.inject({ method: "GET", url: "/v1/platform/plans", headers: auth });
+    const nuevoPlan = planes
+      .json()
+      .planes.find((p: { active: boolean; code: string }) => p.active && p.code !== "esencial");
+    expect(
+      nuevoPlan,
+      "necesita un segundo plan activo con precio distinto en el catálogo",
+    ).toBeDefined();
+
+    const previa = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${tenantId}/plan/preview?planId=${nuevoPlan.id}`,
+      headers: auth,
+    });
+    expect(previa.statusCode, JSON.stringify(previa.json())).toBe(200);
+    expect(previa.json().hasSubscription).toBe(true);
+    expect(previa.json().fromPlanCode).toBe("esencial");
+    expect(previa.json().prorated.kind).not.toBe("none");
+
+    const asignado = await app.inject({
+      method: "POST",
+      url: `/v1/platform/tenants/${tenantId}/plan`,
+      headers: auth,
+      payload: { planId: nuevoPlan.id },
+    });
+    expect(asignado.statusCode, JSON.stringify(asignado.json())).toBe(200);
+    expect(asignado.json().prorated.kind).toBe(previa.json().prorated.kind);
+    expect(asignado.json().prorated.amountMinor).toBe(previa.json().prorated.amountMinor);
+
+    const { withTenantTx } = await import("@aurea/db");
+    const suscripcion = await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query("SELECT plan_code FROM billing.subscription WHERE status = 'active'"),
+    );
+    expect(suscripcion.rows[0].plan_code).toBe(nuevoPlan.code);
+
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantId]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [tenantId]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantId]);
+    }).catch(() => undefined);
+  });
+});

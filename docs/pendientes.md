@@ -2453,3 +2453,25 @@ administrable, el modelo eligiendo entre herramientas, trazabilidad formal, aler
 dictado a ficha, cuotas con costo por plan) sigue bloqueado: necesita decisiones de producto que
 no están en los documentos fuente (qué significa "catálogo administrable" en la consola, qué
 proveedor de voz a texto para el dictado, etc.), no solo una credencial.
+
+---
+
+**2026-12-05 · Decisiones confirmadas por el usuario, preguntado directamente**
+
+Se le preguntó al usuario (con opciones concretas) sobre los tres bloqueos reales que quedaban
+sin una decisión, para destrabar lo que se pudiera:
+
+- **AFIP (`COB-08`/`09`/`10`)**: todavía no tiene un CUIT ni certificado real. **Sigue
+  bloqueado**, sin cambios — no se investigó un facturador de terceros como atajo porque no se
+  pidió esa opción.
+- **Retención de `audit.log` (`RET`)**: el usuario no sabe la política correcta — es una
+  pregunta legal/de cumplimiento, no técnica. **Sigue bloqueado** hasta que alguien la responda
+  por fuera del código; no se toca `forbid_mutation()` ni se agrega ninguna excepción mientras
+  tanto.
+- **Arquitectura completa de `CPL` (`CPL-01` a `CPL-07`)**: el usuario eligió **no invertir en
+  eso por ahora**. El copiloto queda como está (MVP de diez preguntas + redacción con Claude de
+  `HU-067`); no se arranca ninguna historia nueva de esa arquitectura hasta que lo pida.
+- **Prioridad elegida para seguir**: de las tres piezas sueltas ofrecidas (prorrateo de `HU-005.3`,
+  impersonación real de `HU-005.4`, API/webhooks de `INT-01`/`02`/`03`), el usuario eligió el
+  prorrateo — **hecho** en `HU-068`. Impersonación real y la API pública siguen sin tocar,
+  disponibles para la próxima vez que se pregunte o se pida explícitamente.

@@ -197,7 +197,8 @@ superadmin-y-permisos, de listado con plan, de catálogo de planes, ni de sesió
   ¿pacientes? ¿las cinco a la vez, como el límite de un plan?) y los otros campos de esta misma
   historia (plan, último acceso) sí tenían una interpretación obvia — inventar cuál era el
   supuesto correcto acá hubiera sido completar el requisito, no implementarlo.
-- `HU-005.3`: cambiar de plan no muestra el prorrateo antes de confirmar (asigna directo).
+- `HU-005.3`: **resuelto** (`HU-068`, 2026-12-05) — la previsualización y la asignación ya
+  prorratean de verdad, sincronizado con la suscripción propia del negocio si existe una.
 - `HU-005.4`: la sesión de soporte **registra** quién, por qué y hasta cuándo, pero no hay ningún
   mecanismo real de impersonación — `abrirSoporte` no emite ningún token para "entrar como el
   cliente". Hoy es una bitácora de intención, no la función que describe el escenario "entrar

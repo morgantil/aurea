@@ -17,7 +17,13 @@ import {
 } from "../application/invoices.ts";
 import { enabledModules, setFlag, toggleModule } from "../application/modules.ts";
 import { authenticateOperator, type Operador } from "../application/operator-auth.ts";
-import { asignarPlan, cambiarEstadoPlan, crearPlan, listarPlanes } from "../application/plans.ts";
+import {
+  asignarPlan,
+  cambiarEstadoPlan,
+  crearPlan,
+  listarPlanes,
+  previsualizarCambioPlan,
+} from "../application/plans.ts";
 import { cancelarAlta, provisionTenantComplete } from "../application/provision-complete.ts";
 import { changeTenantStatus, resolveTenantByHost } from "../application/resolve-tenant.ts";
 import { resumenNegocio } from "../application/summary.ts";
@@ -216,14 +222,27 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  /** Asigna un plan a un centro. */
-  app.post("/v1/platform/tenants/:id/plan", async (request, reply) => {
+  /** Previsualiza el prorrateo de cambiar a este plan, sin confirmarlo (HU-005.3). */
+  app.get("/v1/platform/tenants/:id/plan/preview", async (request, reply) => {
     try {
       await requireOperator(request);
       const { id } = request.params as { id: string };
+      const query = request.query as { planId?: string };
+      if (!query?.planId) throw new DomainError("VALIDATION_FAILED", "planId es obligatorio");
+      reply.send(await previsualizarCambioPlan(id, query.planId));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Asigna un plan a un centro. */
+  app.post("/v1/platform/tenants/:id/plan", async (request, reply) => {
+    try {
+      const operador = await requireOperator(request);
+      const { id } = request.params as { id: string };
       const body = request.body as { planId?: string };
       if (!body?.planId) throw new DomainError("VALIDATION_FAILED", "planId es obligatorio");
-      reply.send(await asignarPlan(id, body.planId));
+      reply.send(await asignarPlan(id, body.planId, operador.id));
     } catch (error) {
       fail(reply, error);
     }
