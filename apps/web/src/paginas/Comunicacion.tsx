@@ -4,10 +4,13 @@ import {
   crearPlantilla,
   despachar,
   encolar,
+  hiloDeConversacion,
   type Mensaje,
+  type MensajeDeHilo,
   mensajesDelPaciente,
   type Plantilla,
   plantillas,
+  responderEnHilo,
   textoCanal,
   textoEstado,
 } from "../api-comunicacion.ts";
@@ -31,6 +34,13 @@ export function Comunicacion({ sesion }: { sesion: Sesion }) {
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [refresco, setRefresco] = useState(0);
+
+  // bandeja de conversaciones (COM-08): hilo entrante/saliente de un canal, aparte del historial
+  // general de arriba, que mezcla todos los canales sin distinguir quién escribió qué.
+  const [canalBandeja, setCanalBandeja] = useState<"whatsapp" | "sms">("whatsapp");
+  const [hilo, setHilo] = useState<MensajeDeHilo[]>([]);
+  const [textoRespuesta, setTextoRespuesta] = useState("");
+  const [enviandoRespuesta, setEnviandoRespuesta] = useState(false);
 
   useEffect(() => {
     // `refresco` es el disparador explícito de recarga; se lee para que la dependencia sea real
@@ -73,6 +83,46 @@ export function Comunicacion({ sesion }: { sesion: Sesion }) {
     setConsulta(candidato.full_name);
     const datos = await mensajesDelPaciente(sesion, candidato.id).catch(() => ({ messages: [] }));
     setMensajes(datos.messages);
+  }
+
+  useEffect(() => {
+    if (!paciente) {
+      setHilo([]);
+      return;
+    }
+    hiloDeConversacion(sesion, paciente.id, canalBandeja)
+      .then((datos) => setHilo(datos.thread))
+      .catch(() => setHilo([]));
+  }, [sesion, paciente, canalBandeja]);
+
+  async function responder() {
+    if (!paciente || !textoRespuesta.trim()) return;
+    setError(null);
+    setAviso(null);
+    setEnviandoRespuesta(true);
+    try {
+      const resultado = await responderEnHilo(sesion, paciente.id, canalBandeja, textoRespuesta);
+      if (resultado.status === "suppressed") {
+        setAviso(`No se envió: ${resultado.reason ?? "sin consentimiento"}.`);
+      } else {
+        setAviso("Respuesta encolada.");
+      }
+      setTextoRespuesta("");
+      const datos = await hiloDeConversacion(sesion, paciente.id, canalBandeja).catch(() => ({
+        thread: [],
+      }));
+      setHilo(datos.thread);
+      // la respuesta también queda en comms.message: el historial general de arriba (todos los
+      // canales mezclados) tiene que verla también, no solo el hilo de este canal puntual.
+      const historial = await mensajesDelPaciente(sesion, paciente.id).catch(() => ({
+        messages: [],
+      }));
+      setMensajes(historial.messages);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos enviar la respuesta.");
+    } finally {
+      setEnviandoRespuesta(false);
+    }
   }
 
   async function enviar() {
@@ -308,6 +358,64 @@ export function Comunicacion({ sesion }: { sesion: Sesion }) {
               ))}
             </ul>
           )}
+        </section>
+      ) : null}
+
+      {paciente ? (
+        <section className="tarjeta" aria-labelledby="bandeja-titulo">
+          <h2 id="bandeja-titulo" className="titulo-seccion">
+            Conversación con {paciente.full_name}
+          </h2>
+
+          <div className="campo campo-inline">
+            <label htmlFor="canal-bandeja">Canal</label>
+            <select
+              id="canal-bandeja"
+              value={canalBandeja}
+              onChange={(evento) => setCanalBandeja(evento.target.value as "whatsapp" | "sms")}
+            >
+              <option value="whatsapp">WhatsApp</option>
+              <option value="sms">SMS</option>
+            </select>
+          </div>
+
+          {hilo.length === 0 ? (
+            <p className="ayuda">Todavía no hay mensajes en este canal.</p>
+          ) : (
+            <ul className="hilo-conversacion" aria-label="Hilo de la conversación">
+              {hilo.map((mensaje) => (
+                <li
+                  key={mensaje.id}
+                  className={`burbuja ${mensaje.direction === "inbound" ? "burbuja-entrante" : "burbuja-saliente"}`}
+                >
+                  <p>{mensaje.body}</p>
+                  <span className="ayuda">
+                    {mensaje.direction === "inbound" ? "Paciente" : "Negocio"}
+                    {mensaje.status ? ` · ${textoEstado(mensaje.status)}` : ""} ·{" "}
+                    {new Date(mensaje.createdAt).toLocaleString("es-AR")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="campo">
+            <label htmlFor="respuesta-bandeja">Responder</label>
+            <textarea
+              id="respuesta-bandeja"
+              rows={2}
+              value={textoRespuesta}
+              onChange={(evento) => setTextoRespuesta(evento.target.value)}
+              placeholder="Escribí la respuesta..."
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => void responder()}
+            disabled={!textoRespuesta.trim() || enviandoRespuesta}
+          >
+            {enviandoRespuesta ? "Enviando..." : "Responder"}
+          </button>
         </section>
       ) : null}
     </>

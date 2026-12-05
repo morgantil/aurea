@@ -160,6 +160,39 @@
     padding-block: 0.15rem;
   }
 
+  .hilo-conversacion {
+    display: flex;
+    flex-direction: column;
+    gap: var(--e-2);
+    margin: 0 0 var(--e-4);
+    padding: 0;
+    list-style: none;
+    max-block-size: 20rem;
+    overflow-y: auto;
+  }
+
+  .burbuja {
+    max-inline-size: 75%;
+    padding: var(--e-2) var(--e-3);
+    border-radius: var(--e-3);
+    font-size: var(--t-sm);
+  }
+
+  .burbuja p {
+    margin: 0 0 var(--e-1);
+    white-space: pre-wrap;
+  }
+
+  .burbuja-entrante {
+    align-self: flex-start;
+    background: var(--superficie-2);
+  }
+
+  .burbuja-saliente {
+    align-self: flex-end;
+    background: var(--marca-suave);
+  }
+
   .tabla-envoltura tbody tr[aria-selected="true"] {
     background: var(--marca-suave);
   }

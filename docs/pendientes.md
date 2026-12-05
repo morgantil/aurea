@@ -518,12 +518,13 @@ La mitad de backend de lo de arriba: `POST /v1/comms/webhooks/twilio/inbound` (f
 mismo esquema que el de estado) resuelve el paciente por teléfono buscando en todos los negocios
 —misma causa que `COB-07`: una sola cuenta de Twilio compartida— e inserta en la nueva
 `comms.inbound_message` (idempotente por `MessageSid`, `UNIQUE (tenant_id, provider_message_id)`
-+ `ON CONFLICT DO NOTHING`). `GET /v1/comms/conversations/:patientId/:channel` devuelve el hilo
-(`UNION ALL` entre `comms.inbound_message` y `comms.message`, en orden). `POST
+
+- `ON CONFLICT DO NOTHING`). `GET /v1/comms/conversations/:patientId/:channel` devuelve el hilo
+  (`UNION ALL` entre `comms.inbound_message` y `comms.message`, en orden). `POST
 .../reply` responde desde el sistema: `enqueueMessage` ahora acepta `body` en vez de
-`templateCode` para un envío puntual sin plantilla, pasando por el mismo consentimiento,
-supresión y cupo del plan (`COM-09`) que cualquier otro mensaje — no se inventó un camino de
-envío aparte para las respuestas.
+  `templateCode` para un envío puntual sin plantilla, pasando por el mismo consentimiento,
+  supresión y cupo del plan (`COM-09`) que cualquier otro mensaje — no se inventó un camino de
+  envío aparte para las respuestas.
 
 **Cuarta vez que aparece el mismo olvido de `GRANT`**: `aurea_platform` nunca tenía acceso al
 esquema `crm` (lo necesita para resolver el paciente por teléfono entre negocios, igual patrón
@@ -1157,7 +1158,7 @@ necesita el nombre de Ubuntu de base (`noble`, vía `UBUNTU_CODENAME`), no el de
 `x-tenant-id`/`x-user-id` se leían como hecho dado, sin sesión, en todos los módulos salvo `iam`,
 `platform` y el portal del paciente. Cualquier cliente HTTP operaba como cualquier usuario de
 cualquier negocio. `tools/check-authz.mjs` (el control que `docs/seguridad.md` describe como
-garantía de esto) es un *stub* que siempre pasa — no detectaba nada. Era más grave que cualquier
+garantía de esto) es un _stub_ que siempre pasa — no detectaba nada. Era más grave que cualquier
 deuda de producto documentada hasta acá.
 
 **✅ 2026-11-29 · Guardián de sesión global (cierra la anterior, y las entradas de
@@ -1182,7 +1183,7 @@ de la guarda de solapamiento del commit anterior.
 → Lo que sigue, y es más difícil: no hay permiso fino por acción todavía (`requirePermission` por
 endpoint), salvo en `iam`. Cualquier usuario autenticado de un negocio puede llamar cualquier ruta
 de ese negocio. Falta diseñar el permiso de cada acción sensible (anulaciones, bajas, pagos) y
-hacer que `check-authz` deje de ser un *stub*.
+hacer que `check-authz` deje de ser un _stub_.
 
 **✅ 2026-11-29 · Revisados los 6 reportes esenciales que pide `docs/source/02-alcance-v1.md`
 (auditoría del mismo día): 2 de 6 faltaban de verdad, no 4**
@@ -1236,7 +1237,7 @@ en verde).
 `ADR-012-permiso-fino-por-accion.md`. 40 permisos nuevos en el catálogo de `iam`, conectados con
 `requirePermission(...)` a los 69 endpoints mutantes de 16 módulos (los 66 del barrido original
 más 2 de `portal/tokens` y 1 de `copilot/ask`, que no estaban en la lista inicial y los encontró
-`check-authz`). `tools/check-authz.mjs` dejó de ser el *stub* del paso 0.1: ahora falla de verdad
+`check-authz`). `tools/check-authz.mjs` dejó de ser el _stub_ del paso 0.1: ahora falla de verdad
 si una ruta mutante no declara su permiso, o declara uno que no existe en el catálogo.
 
 `apps/api/src/authz.test.ts` (nuevo): un usuario sin rol asignado prueba las 69 rutas y espera 403
@@ -1365,7 +1366,7 @@ real con el que compararse.
 (permite hasta el límite, bloquea el siguiente con `412` y el motivo), sucursales, mensajes,
 archivos, y un negocio sin plan sin tope. 590 de 593 en verde.
 
-**Bug de test encontrado y corregido en el camino, sin relación con lo anterior**: 
+**Bug de test encontrado y corregido en el camino, sin relación con lo anterior**:
 `apps/api/src/reports.test.ts` ("primeras consultas") fallaba de forma determinística al correrlo
 después de las 15:00 UTC, porque agendaba un turno de prueba a una hora fija (`15:00:00.000Z`) y
 `scheduling` rechaza agendar más de una hora en el pasado. No era un bug del producto — era la
@@ -1436,12 +1437,10 @@ JSON de siempre, y deja un registro en `audit.log` (`reports.export`, primer uso
 
 **✅ 2026-11-30 · Bug de interfaz encontrado por `pnpm e2e`: hora sin cero a la izquierda rompía
 el alta de turno con un error críptico**
-`new Date(\`${dia}T${hora}:00\`)` revienta en silencio cuando `hora` llega mal formada (el campo
-nativo de hora puede devolver algo sin cero a la izquierda ante ciertas interacciones), y
-`.toISOString()` sobre un `Date` inválido tira un `RangeError: Invalid time value` que no dice
-nada útil a quien está agendando. `instanteDesde(dia, horaDelDia)` en `apps/web/src/api.ts`
-valida antes de convertir y tira un mensaje entendible ("Elegí una fecha y una hora válidas.").
-Usado en `NuevoTurno.tsx` (alta de turno) y `Portal.tsx` (reserva y reprogramación del paciente),
+`new Date(\`${dia}T${hora}:00\`)`revienta en silencio cuando`hora`llega mal formada (el campo
+nativo de hora puede devolver algo sin cero a la izquierda ante ciertas interacciones), y`.toISOString()`sobre un`Date`inválido tira un`RangeError: Invalid time value`que no dice
+nada útil a quien está agendando.`instanteDesde(dia, horaDelDia)`en`apps/web/src/api.ts`valida antes de convertir y tira un mensaje entendible ("Elegí una fecha y una hora válidas.").
+Usado en`NuevoTurno.tsx`(alta de turno) y`Portal.tsx` (reserva y reprogramación del paciente),
 los tres lugares que armaban el instante a mano.
 
 **✅ 2026-11-30 · PLN — cerrado el cupo de usuarios (`seats`), el único que había quedado afuera**
@@ -1527,8 +1526,8 @@ de cada profesional) y se agregó `scheduling.schedule_exception` para el caso p
 3 endpoints nuevos (`POST`/`GET /v1/scheduling/schedule-exceptions`, y `GET
 /v1/scheduling/business-hours?professionalId=` para ver la plantilla propia).
 
-**Con esto, los cinco requisitos *Must* de `RRH` (personal) están completos.** Quedan sus tres
-*Should*/*Could* (fichaje, objetivos, evaluación de desempeño) sin tocar — no se marcó el módulo
+**Con esto, los cinco requisitos _Must_ de `RRH` (personal) están completos.** Quedan sus tres
+_Should_/_Could_ (fichaje, objetivos, evaluación de desempeño) sin tocar — no se marcó el módulo
 como terminado en `cobertura-requisitos.md` por esto, para no sobre-reportar.
 
 → Sin pantalla propia para cargar horario propio o excepciones: por ahora es API only.
@@ -1574,7 +1573,7 @@ codificada en la URL por ser muy larga: se subió a 300 en `apps/api/src/server.
 
 **Bug más viejo, sin relación con archivos, encontrado al correr `pnpm e2e` para verificar lo
 anterior**: `scheduling.agendaForDay` comparaba `starts_at` (una marca de tiempo) contra
-`$2::date`, y Postgres resuelve ese casteo con el huso horario de la *sesión* (UTC), no con el de
+`$2::date`, y Postgres resuelve ese casteo con el huso horario de la _sesión_ (UTC), no con el de
 la sucursal. Desde las 21:00 hora de Buenos Aires en adelante, un turno de "hoy" ya cae en el
 "mañana" en UTC, y la agenda de "hoy" se veía vacía — justo lo que pasó al correr el circuito de
 noche. Corregido comparando con la zona horaria de la sucursal (`app.branch.time_zone`, con
@@ -1650,7 +1649,7 @@ Se refactorizó `uploadDocument` para compartir la validación/subida al almacen
 (`prepareUpload`) con `createDocumentVersion` — versionar pasa por los mismos controles que subir
 por primera vez (tipo de archivo permitido, cupo de almacenamiento del plan).
 
-6 pruebas de aceptación nuevas. Nota de prioridad: DOC-05 es *Could* (no *Must*), y solo se
+6 pruebas de aceptación nuevas. Nota de prioridad: DOC-05 es _Could_ (no _Must_), y solo se
 implementó la mitad de versionado — la otra mitad (anotaciones/marcas sobre una foto) es edición
 de imagen en la interfaz, no de este backend, y queda fuera de alcance.
 
@@ -1694,7 +1693,7 @@ elegible a quien ya se había anonimizado (`status = 'inactive'` no distingue "y
 "inactivo por otra razón"). Se agregó la exclusión correcta contra `retention.action_log`.
 
 **Nota de nombres, no se corrigió acá**: el análisis funcional usa `RET` para "Retención y CRM"
-(segmentos, campañas predefinidas, fidelización, tablero) — un backlog de 9 requisitos *distinto*
+(segmentos, campañas predefinidas, fidelización, tablero) — un backlog de 9 requisitos _distinto_
 del código de `packages/modules/retention/`, que es retención de datos legal. `cobertura-
 requisitos.md` describía el código real bajo la sigla del backlog equivocado; quedó anotado en la
 fila, no renombrado (eso es una decisión de quien ordene el análisis funcional, no de esta
@@ -1718,6 +1717,7 @@ minutos, se borra al usarse — nunca se reutiliza). Rutas: registrar/listar/rev
 sesión) y login sin contraseña por correo (`/v1/auth/passkey/options` + `/verify`, sin sesión).
 
 **Dos bugs reales encontrados y corregidos al escribir las pruebas**:
+
 1. Las rutas nuevas de login por passkey quedaban bloqueadas por el guardián global de sesión de
    `server.ts` (exige `Authorization: Bearer` para todo lo que no esté en el allowlist) — se
    agregaron a `RUTAS_SIN_GUARDIAN`, igual que `/v1/auth/login`.
@@ -1739,7 +1739,7 @@ decía que lo único que faltaba era `passkeys` — pero `IAM-05` (listado de se
 dispositivo, con IP y último uso, revocación individual) tampoco existe, y la fila no lo decía.
 Quedó corregida, pero `IAM-05` sigue sin hacer.
 
-**Fuera de alcance, a propósito**: no hay pantalla para *registrar* un passkey (se hace por API
+**Fuera de alcance, a propósito**: no hay pantalla para _registrar_ un passkey (se hace por API
 directa, igual que TOTP, que tampoco tiene pantalla todavía); se agregó solo el botón de
 **entrar**, que es la mitad de la experiencia que de verdad cambia algo para quien lo usa.
 
@@ -1862,8 +1862,8 @@ RRH-04) depende de mensajería, sin definir — queda fuera, documentado.
 
 3 pruebas de aceptación nuevas.
 
-→ De las cinco historias RRH, los cinco *Must* quedan completos de verdad. Lo que sigue
-(`RRH-05` fichaje, `RRH-06` objetivos, `RRH-07` evaluación) es *Should*/*Could*, sin dependencia
+→ De las cinco historias RRH, los cinco _Must_ quedan completos de verdad. Lo que sigue
+(`RRH-05` fichaje, `RRH-06` objetivos, `RRH-07` evaluación) es _Should_/_Could_, sin dependencia
 externa.
 
 **✅ 2026-12-02 · HU-044 (RRH-05, Should) — fichaje del personal**
@@ -1948,7 +1948,7 @@ diferencia de un documento no tienen obligación de guarda detrás.
 **Bug encontrado y corregido, no de esta historia pero recién visible con ella**: la política de
 fábrica (negocio cero) y una política propia del negocio para la misma entidad convivían como dos
 filas distintas en `retention.policy` (conflicto por `(tenant_id, entity)`, no por `entity` sola).
-`expiryReport` las recorría a las dos, generando una fila por candidato *por cada política*, y
+`expiryReport` las recorría a las dos, generando una fila por candidato _por cada política_, y
 `sweepRetention` tomaba la primera que encontraba — podía ser la de fábrica (sin vencer todavía)
 tapando la del negocio (sí vencida). Nunca se notó porque `patients` nunca tuvo fila de fábrica.
 Quedó corregido: la consulta ahora toma, por entidad, la política propia del negocio si existe, y
@@ -2014,7 +2014,7 @@ Probado de punta a punta en el navegador (alta de recurso → turno con dos recu
 turnos → cancelación de la serie → anotación en espera → coincidencia encontrada → baja).
 
 **Hueco de backend cerrado de paso, no pedido por ninguna historia previa**: `scheduling.resource`
-(la tabla de salas/camillas/equipos) existía desde el principio y ya se podía *referenciar* al
+(la tabla de salas/camillas/equipos) existía desde el principio y ya se podía _referenciar_ al
 agendar, pero no había ninguna ruta para darlos de alta ni listarlos — el mismo hueco que ya se
 había encontrado y cerrado para profesionales en `HU-025`. Se agregó `POST`/`GET
 /v1/scheduling/resources` con su propio permiso (`scheduling.resource.write`, no asignado a los
@@ -2060,7 +2060,7 @@ describe `CPL-01`..`CPL-04` es una decisión de diseño que no corresponde tomar
 explícito del usuario.** Estas dos habían quedado descartadas en `HU-049` por una lectura
 apresurada ("necesitan arquitectura en tiempo real"); al releer el criterio de aceptación real de
 `AGE-11` ("se actualiza en pocos segundos") quedó claro que alcanza con una pantalla pública que
-se refresca sola por *polling* cada 4 segundos, sin socket ni proveedor nuevo. Se construyeron
+se refresca sola por _polling_ cada 4 segundos, sin socket ni proveedor nuevo. Se construyeron
 las dos: `POST /v1/scheduling/checkins` registra la llegada (con turno, reutilizando la
 transición a "en sala" que ya existía, o espontánea); `scheduling.checkin` es la cola unificada;
 `GET /v1/scheduling/checkins/public` es la única ruta nueva sin sesión del proyecto fuera de
@@ -2075,7 +2075,7 @@ espera, y mostrar ahí la identidad de alguien sería exponer un dato de salud s
 **Bug encontrado y corregido durante la prueba en el navegador, no de esta historia**: al
 registrar la llegada desde el botón "Llegó" de la tabla de turnos, la sección "Sala de espera" no
 se actualizaba sola — cada una tenía su propio disparador de refresco, sin conectar entre sí.
-Corregido agregándole su propio *polling* cada 5 segundos a la sala de espera (además de
+Corregido agregándole su propio _polling_ cada 5 segundos a la sala de espera (además de
 reaccionar a sus propias acciones), consistente con el mismo criterio de "pocos segundos" que ya
 se usó para la pantalla pública.
 
@@ -2083,7 +2083,7 @@ se usó para la pantalla pública.
 espontáneo, llamar, completar, pantalla pública sin nombre) se verificó de punta a punta en el
 navegador, en local.
 
-→ De `AGE`, solo queda `AGE-14` (oferta automática de huecos, *Could*, bloqueada por mensajería
+→ De `AGE`, solo queda `AGE-14` (oferta automática de huecos, _Could_, bloqueada por mensajería
 sin definir). El resto de las veinte historias de `AGE` está completo.
 
 **✅ 2026-12-03 · HU-052 (POR-05/POR-08 Must, POR-06/POR-07 Should) — portal: consentimientos, documentos, fotos, preferencias**
@@ -2136,8 +2136,9 @@ anticipando la seña al reservar, sin usarlos todavía) y `0056-payments-grants.
 una tabla nueva no alcanza sin el `GRANT USAGE` del esquema que la contiene; faltó en la primera
 migración y se corrigió con una segunda, nunca editando la ya aplicada (regla 11 de `AGENTS.md`).
 
-**Pendiente del lado del usuario, no del código** (con lo que avisó: *"no puedo hacer lo de
-twilio ahora"*, de paso, no de esta historia — queda anotado para `HU-054`):
+**Pendiente del lado del usuario, no del código** (con lo que avisó: _"no puedo hacer lo de
+twilio ahora"_, de paso, no de esta historia — queda anotado para `HU-054`):
+
 - Verificar un número de teléfono propio en `console.twilio.com/us1/develop/phone-numbers/verified-caller-ids`
   — sin eso, Twilio no deja comprar un número ni en SMS ni en voz en una cuenta de prueba (error
   21404). El sandbox de WhatsApp no lo necesita: no depende de comprar nada.
@@ -2276,6 +2277,7 @@ rechazado por el proveedor no rompe el despacho de los demás mensajes de la col
 
 **Pendientes del lado del usuario, sin cambios desde `HU-053`** (siguen abiertos, no se resolvieron
 en esta historia):
+
 - Verificar un número de teléfono propio en Twilio para poder comprar un número de SMS
   (`TWILIO_SMS_FROM`) — sin eso, el envío de SMS real sigue sin poder probarse en vivo, aunque el
   código ya está listo.
@@ -2285,3 +2287,59 @@ en esta historia):
 
 → De `COM`, solo falta un adaptador real de correo (otro proveedor, no Twilio) — fuera de alcance
 de esta sesión, sin una cuenta definida todavía.
+
+---
+
+## Bloqueos encontrados al avanzar en modo autónomo (2026-12-05)
+
+Esta sección agrupa lo que se investigó y se decidió **no** construir ahora, con el motivo
+concreto — ver `feedback_modo_autonomo` en la memoria del agente: "si hay bloqueo, anotalo y
+saltealo, avanza sin consultar".
+
+**🔴 `RET` — `audit` no se puede purgar ni con un mecanismo distinto al de `HU-047`**
+`HU-047` ya había dejado anotado que `audit` necesita "un diseño distinto (purga por antigüedad
+a nivel tenant)" en vez del mecanismo por paciente. Al investigarlo para intentar construirlo:
+`audit.log` tiene un trigger `audit_log_immutable` que ejecuta `forbid_mutation()` — la MISMA
+función que usan otras 15 tablas de solo inserción en todo el proyecto (`events.outbox_event`,
+`finance.journal_entry`, `records.record_version`, etc.) — y esa función no tiene ninguna
+excepción: rechaza cualquier `UPDATE`/`DELETE` siempre, sin importar el rol. Purgar filas de
+`audit.log` de verdad exigiría tocar esa función compartida (riesgo alto: afecta la inmutabilidad
+de otras 15 tablas que si tienen que seguir así) o darle a `audit.log` su propio trigger distinto
+— y esa es exactamente la clase de decisión que no corresponde tomar sola: si un registro de
+auditoría puede llegar a borrarse alguna vez, aunque sea por antigüedad, es una pregunta de
+cumplimiento/legal, no de ingeniería. Queda bloqueada, igual que `sales` y `records`, las otras
+dos entidades que `HU-047` ya había dejado afuera por el mismo tipo de motivo.
+
+**🔴 `COB-08`/`09`/`10` — facturación fiscal real (AFIP)**
+Se evaluó construir el adaptador real, con el mismo criterio que ya se usó para Mercado Pago y
+Twilio (real si hay credenciales, simulado si no). La diferencia con esos dos: Mercado Pago y
+Twilio dan credenciales de prueba con solo crear una cuenta gratuita, así que se pudo escribir y
+probar el adaptador real de punta a punta (contra `fetch`, nunca contra la API real, pero
+replicando su contrato exacto) sin pedirle nada al usuario. AFIP no: para tener algo que probar
+— aunque sea en el ambiente de homologación (pruebas) — hace falta un CUIT real dado de alta,
+más un certificado X.509 propio generado desde la aplicación del contribuyente. Sin eso, ni
+siquiera se puede armar el ticket de acceso de WSAA (el primer paso, antes de poder facturar:
+WSAA pide un `LoginTicketRequest` firmado en CMS/PKCS7 con ese certificado). Escribir el
+adaptador real sin poder probarlo contra nada — ni siquiera un simulador fiel, porque el
+protocolo entero depende de la firma criptográfica del certificado real — tiene un riesgo alto
+de quedar con un bug que nadie va a notar hasta el primer intento de facturar de verdad.
+→ Lo destraba: que el usuario (o el negocio) tenga un CUIT con clave fiscal y genere el
+certificado para el servicio de "Facturación Electrónica" en el sitio de AFIP. Con eso en mano,
+es una historia de API real como las demás (`COB-01` ya dejó el patrón de credenciales cifradas
+por negocio listo para reusar).
+
+- El puerto `FiscalPort`/`FakeFiscal` ya existe, hoy dentro del scaffold genérico de
+  `integrations` (`issueFiscal`, `packages/modules/integrations/src/application/integration.ts`)
+  — no se tocó ese módulo a propósito: el usuario pidió dejar `INT` para el final, y mezclar la
+  decisión de "qué hacer con el scaffold genérico" dentro de una historia de `COB` hubiera sido
+  invertir ese orden sin que nadie lo pidiera. Cuando se pueda construir de verdad, el patrón ya
+  usado en `payments`/`comms` (un módulo propio, no el scaffold genérico) es el que corresponde
+  seguir, no extender `integrations`.
+
+**🟢 `HU-065` — bug encontrado y corregido al construir la pantalla de la bandeja (`COM-08`)**
+Al verificar en el navegador contra la base real: la sección "Mensajes de {paciente}" de
+`Comunicacion.tsx` (el historial general, todos los canales mezclados, ya existía desde antes de
+esta historia) no se actualizaba después de responder desde el hilo nuevo de conversación — solo
+se refrescaba cuando se enviaba por la vía vieja de plantillas. Se corrigió: `responder()` ahora
+también refresca `mensajesDelPaciente`, igual que ya hacía `enviar()`. No quedó nada pendiente de
+este hallazgo, se arregló en el mismo commit.

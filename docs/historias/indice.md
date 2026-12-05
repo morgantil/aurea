@@ -4,66 +4,66 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 
 ## Estado
 
-| ID     | Título                                  | Módulo | Prioridad   | Estado   |
-| ------ | --------------------------------------- | ------ | ----------- | -------- |
-| HU-001 | Alta rápida de paciente                 | CLI    | Must        | borrador |
-| HU-002 | Turno con varios recursos               | AGE    | Must        | lista    |
-| HU-003 | Presupuesto con descuento y conversión  | VTA    | Must        | borrador |
-| HU-004 | Cierre de caja con arqueo               | FIN    | Must        | borrador |
-| HU-005 | Consola de AUREA (superadmin), 6 partes | PLT    | Must        | borrador |
-| HU-006 | Agenda del día y alta de turno          | AGE    | Must        | lista    |
-| HU-007 | Pacientes: búsqueda, alta, edición      | CLI    | Must        | lista    |
-| HU-008 | Fichas: borrador, firma, enmienda       | HC     | Must        | lista    |
-| HU-009 | Venta de mostrador y cobro              | VTA    | Must        | lista    |
-| HU-010 | Cobros y cuenta corriente               | FIN    | Must        | lista    |
-| HU-011 | Caja: turno, arqueo y cierre            | FIN    | Must        | lista    |
-| HU-012 | Inventario: stock y consumo             | INV    | Must        | lista    |
-| HU-013 | Comisiones y liquidación                | STAFF  | Must        | lista    |
-| HU-014 | Mensajes: plantillas y supresiones      | COM    | Must        | lista    |
-| HU-015 | Reportes del mes                        | RPT    | Must        | lista    |
-| HU-016 | Plan y consumo del negocio              | BILL   | Must        | lista    |
-| HU-017 | Auditoría y retención                   | AUD    | Must        | lista    |
-| HU-018 | Copiloto                                | COP    | Should      | lista    |
-| HU-019 | Ajustes de sucursal                     | ORG    | Must        | lista    |
-| HU-020 | Ingreso y panel                         | IAM    | Must        | lista    |
-| HU-021 | Portal del paciente                     | PRT    | Must        | lista    |
-| HU-026 | Derivador, honorarios y reversa         | STAFF  | Must/Should | lista    |
-| HU-027 | Horarios, bloqueos y sobrecupo          | AGE    | Must        | lista    |
-| HU-030 | Servicios habilitados por profesional   | RRH    | Must        | lista    |
-| HU-031 | Baja y desvinculación                   | RRH    | Must        | lista    |
-| HU-025 | Legajo del profesional (documento, matrícula, alta) | RRH | Must | lista |
-| HU-032 | Horario propio del profesional          | RRH    | Must        | lista    |
-| HU-035 | Galería de fotos y organización por tipo | DOC   | Must        | lista    |
-| HU-036 | Versionado de archivos                  | DOC    | Could       | lista    |
-| HU-037 | Cierre de cuenta con período de gracia y exportación | PLT | Should | lista |
-| HU-038 | Ejecución programada de retención        | RET    | Should      | lista    |
-| HU-039 | Passkeys: login sin contraseña           | IAM    | Could       | lista    |
-| HU-040 | Sesiones y dispositivos                  | IAM    | Must        | lista    |
-| HU-041 | Series y recurrencias de turnos          | AGE    | Should      | lista    |
-| HU-042 | Lista de espera                          | AGE    | Should      | lista    |
-| HU-043 | Bloqueos y ausencias del personal        | RRH    | Must        | lista    |
-| HU-044 | Fichaje del personal                     | HR     | Should      | lista    |
-| HU-045 | Objetivos comerciales                    | STAFF  | Should      | lista    |
-| HU-046 | Evaluación de desempeño                  | HR     | Could       | lista    |
-| HU-047 | Retención: documentos y mensajes vencen  | RETENTION | Deuda técnica | lista |
-| HU-048 | Comparación antes/después y anotaciones  | DOC    | Should/Could | lista   |
-| HU-049 | Interfaz de agenda avanzada (recursos, series, espera) | AGE | Must/Should | lista |
-| HU-050 | Copiloto: cuatro intenciones más                 | CPL    | Should      | lista   |
-| HU-051 | Check-in y pantalla de llamado                   | AGE    | Must        | lista   |
-| HU-052 | Portal: consentimientos, documentos, fotos, preferencias | POR | Must/Should | lista |
-| HU-053 | Pago de saldo con Mercado Pago            | PAY    | Should      | lista   |
-| HU-054 | Adaptador real de Twilio (WhatsApp y SMS) | COM    | Should      | lista   |
-| HU-055 | Enganches automáticos del trabajador (inventario, despacho, recordatorios) | COM/INV | Should | lista |
-| HU-056 | Webhook de entrega de Twilio (delivered/bounced, supresión)               | COM    | Should | lista |
-| HU-057 | Oferta automática de hueco liberado a la lista de espera (AGE-14)        | AGE    | Could  | lista |
-| HU-058 | Alerta al acercarse al cupo de mensajes (COM-09)                         | BILL   | Must   | lista |
-| HU-059 | Conciliación con Mercado Pago (COB-07)                                   | PAY    | Must   | lista |
-| HU-060 | Reembolsos online (COB-06)                                               | PAY    | Should | lista |
-| HU-061 | Bandeja de conversaciones, API (COM-08)                                  | COM    | Should | lista |
-| HU-062 | Credenciales de pasarela por negocio y sucursal (COB-01)                 | PAY    | Must   | lista |
-| HU-063 | Seña al reservar un turno (COB-03)                                       | PAY    | Should | lista |
-| HU-064 | Adaptador real de correo (SendGrid)                                      | COM    | Should | lista |
-
+| ID     | Título                                                                     | Módulo    | Prioridad     | Estado   |
+| ------ | -------------------------------------------------------------------------- | --------- | ------------- | -------- |
+| HU-001 | Alta rápida de paciente                                                    | CLI       | Must          | borrador |
+| HU-002 | Turno con varios recursos                                                  | AGE       | Must          | lista    |
+| HU-003 | Presupuesto con descuento y conversión                                     | VTA       | Must          | borrador |
+| HU-004 | Cierre de caja con arqueo                                                  | FIN       | Must          | borrador |
+| HU-005 | Consola de AUREA (superadmin), 6 partes                                    | PLT       | Must          | borrador |
+| HU-006 | Agenda del día y alta de turno                                             | AGE       | Must          | lista    |
+| HU-007 | Pacientes: búsqueda, alta, edición                                         | CLI       | Must          | lista    |
+| HU-008 | Fichas: borrador, firma, enmienda                                          | HC        | Must          | lista    |
+| HU-009 | Venta de mostrador y cobro                                                 | VTA       | Must          | lista    |
+| HU-010 | Cobros y cuenta corriente                                                  | FIN       | Must          | lista    |
+| HU-011 | Caja: turno, arqueo y cierre                                               | FIN       | Must          | lista    |
+| HU-012 | Inventario: stock y consumo                                                | INV       | Must          | lista    |
+| HU-013 | Comisiones y liquidación                                                   | STAFF     | Must          | lista    |
+| HU-014 | Mensajes: plantillas y supresiones                                         | COM       | Must          | lista    |
+| HU-015 | Reportes del mes                                                           | RPT       | Must          | lista    |
+| HU-016 | Plan y consumo del negocio                                                 | BILL      | Must          | lista    |
+| HU-017 | Auditoría y retención                                                      | AUD       | Must          | lista    |
+| HU-018 | Copiloto                                                                   | COP       | Should        | lista    |
+| HU-019 | Ajustes de sucursal                                                        | ORG       | Must          | lista    |
+| HU-020 | Ingreso y panel                                                            | IAM       | Must          | lista    |
+| HU-021 | Portal del paciente                                                        | PRT       | Must          | lista    |
+| HU-026 | Derivador, honorarios y reversa                                            | STAFF     | Must/Should   | lista    |
+| HU-027 | Horarios, bloqueos y sobrecupo                                             | AGE       | Must          | lista    |
+| HU-030 | Servicios habilitados por profesional                                      | RRH       | Must          | lista    |
+| HU-031 | Baja y desvinculación                                                      | RRH       | Must          | lista    |
+| HU-025 | Legajo del profesional (documento, matrícula, alta)                        | RRH       | Must          | lista    |
+| HU-032 | Horario propio del profesional                                             | RRH       | Must          | lista    |
+| HU-035 | Galería de fotos y organización por tipo                                   | DOC       | Must          | lista    |
+| HU-036 | Versionado de archivos                                                     | DOC       | Could         | lista    |
+| HU-037 | Cierre de cuenta con período de gracia y exportación                       | PLT       | Should        | lista    |
+| HU-038 | Ejecución programada de retención                                          | RET       | Should        | lista    |
+| HU-039 | Passkeys: login sin contraseña                                             | IAM       | Could         | lista    |
+| HU-040 | Sesiones y dispositivos                                                    | IAM       | Must          | lista    |
+| HU-041 | Series y recurrencias de turnos                                            | AGE       | Should        | lista    |
+| HU-042 | Lista de espera                                                            | AGE       | Should        | lista    |
+| HU-043 | Bloqueos y ausencias del personal                                          | RRH       | Must          | lista    |
+| HU-044 | Fichaje del personal                                                       | HR        | Should        | lista    |
+| HU-045 | Objetivos comerciales                                                      | STAFF     | Should        | lista    |
+| HU-046 | Evaluación de desempeño                                                    | HR        | Could         | lista    |
+| HU-047 | Retención: documentos y mensajes vencen                                    | RETENTION | Deuda técnica | lista    |
+| HU-048 | Comparación antes/después y anotaciones                                    | DOC       | Should/Could  | lista    |
+| HU-049 | Interfaz de agenda avanzada (recursos, series, espera)                     | AGE       | Must/Should   | lista    |
+| HU-050 | Copiloto: cuatro intenciones más                                           | CPL       | Should        | lista    |
+| HU-051 | Check-in y pantalla de llamado                                             | AGE       | Must          | lista    |
+| HU-052 | Portal: consentimientos, documentos, fotos, preferencias                   | POR       | Must/Should   | lista    |
+| HU-053 | Pago de saldo con Mercado Pago                                             | PAY       | Should        | lista    |
+| HU-054 | Adaptador real de Twilio (WhatsApp y SMS)                                  | COM       | Should        | lista    |
+| HU-055 | Enganches automáticos del trabajador (inventario, despacho, recordatorios) | COM/INV   | Should        | lista    |
+| HU-056 | Webhook de entrega de Twilio (delivered/bounced, supresión)                | COM       | Should        | lista    |
+| HU-057 | Oferta automática de hueco liberado a la lista de espera (AGE-14)          | AGE       | Could         | lista    |
+| HU-058 | Alerta al acercarse al cupo de mensajes (COM-09)                           | BILL      | Must          | lista    |
+| HU-059 | Conciliación con Mercado Pago (COB-07)                                     | PAY       | Must          | lista    |
+| HU-060 | Reembolsos online (COB-06)                                                 | PAY       | Should        | lista    |
+| HU-061 | Bandeja de conversaciones, API (COM-08)                                    | COM       | Should        | lista    |
+| HU-062 | Credenciales de pasarela por negocio y sucursal (COB-01)                   | PAY       | Must          | lista    |
+| HU-063 | Seña al reservar un turno (COB-03)                                         | PAY       | Should        | lista    |
+| HU-064 | Adaptador real de correo (SendGrid)                                        | COM       | Should        | lista    |
+| HU-065 | Pantalla de la bandeja de conversaciones (COM-08)                          | WEB       | Should        | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

@@ -75,6 +75,31 @@ export function mensajesDelPaciente(sesion: Sesion, patientId: string) {
   return pedir<{ messages: Mensaje[] }>(sesion, `/v1/comms/patients/${patientId}/messages`);
 }
 
+export interface MensajeDeHilo {
+  id: string;
+  direction: "inbound" | "outbound";
+  body: string;
+  address: string | null;
+  status: string | null;
+  createdAt: string;
+}
+
+/** Bandeja de conversaciones (COM-08, HU-061/HU-065): entrantes y salientes de un canal, en orden. */
+export function hiloDeConversacion(sesion: Sesion, patientId: string, channel: string) {
+  return pedir<{ thread: MensajeDeHilo[] }>(
+    sesion,
+    `/v1/comms/conversations/${patientId}/${channel}`,
+  );
+}
+
+export function responderEnHilo(sesion: Sesion, patientId: string, channel: string, body: string) {
+  return pedir<{ messageId: string; status: string; reason?: string }>(
+    sesion,
+    `/v1/comms/conversations/${patientId}/${channel}/reply`,
+    { method: "POST", body: JSON.stringify({ body }) },
+  );
+}
+
 export function textoEstado(status: string): string {
   const mapa: Record<string, string> = {
     queued: "En cola",
