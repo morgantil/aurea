@@ -624,6 +624,42 @@ servicio, la puntual le gana a la general, desactivar la puntual vuelve a la gen
 → De `COB`, solo queda la factura fiscal (`COB-08`/`09`/`10`), bloqueada por un CUIT y
 certificado real de AFIP que todavía no existen.
 
+**Modo de trabajo desde el 2026-12-05 (pedido explícito del usuario)**: "a partir de ahora no me
+consultes más... si hay bloqueo anotalo y saltealo, avanza sin consultarme con otra cosa, si
+surgen bugs arreglalos. No te quedes esperando mi ok." A partir de esta entrada, las historias
+que siguen se encaran sin pedir confirmación de alcance ni de arranque — un bloqueo real
+(credencial que solo el usuario puede dar, decisión de negocio que no está en los documentos
+fuente) se anota acá y se sigue con la próxima, no se espera respuesta.
+
+**✅ 2026-12-05 · Adaptador real de correo (SendGrid) — completa lo que faltaba de `COM`**
+Hasta esta entrada, `comms.getMessagePort()` era un solo adaptador para **todos** los canales:
+con Twilio configurado (`HU-054`), un envío por `email` fallaba siempre, porque `TwilioAdapter`
+tira un error a propósito para ese canal (nunca fue su proveedor). No era un caso raro: era
+imposible mandar un correo real desde el día que se configuró Twilio.
+
+Se agregó `SendGridAdapter` (mismo patrón que `TwilioAdapter`/`MercadoPagoAdapter`: simulado sin
+credenciales, real con `SENDGRID_API_KEY`/`SENDGRID_FROM_EMAIL`) y `CompositeAdapter`, que ahora
+enruta cada canal a su propio proveedor en vez de elegir uno solo para todos. `whatsapp`/`sms`
+siguen yendo a Twilio exactamente igual que antes; `email` ahora tiene su propio camino,
+independiente.
+
+**Proveedor elegido sin consultar (a pedido explícito del usuario, ver la entrada de arriba)**:
+SendGrid, por ser de Twilio — mismo tipo de cuenta/API key que el resto de `comms`, sin agregar
+un proveedor nuevo a evaluar.
+
+**Pendiente del lado del usuario, no del código**: verificar el dominio o el remitente en la
+consola de SendGrid antes de poder mandar de verdad — mismo tipo de paso que ya hacía falta para
+el número de SMS en Twilio.
+
+13 pruebas de aceptación nuevas: `sendgrid-adapter.test.ts` (4, con `fetch` reemplazado) y
+`port.test.ts` reescrito (7, ahora prueba el enrutador por canal en vez de un único adaptador —
+cada combinación de credenciales presentes/ausentes se prueba por separado, mismo criterio que
+ya usaba para Twilio solo). `pnpm verify` completo en verde salvo lo ya conocido
+(`check:boundaries` por versión de Node): 828 de 831.
+
+→ De `COM`, solo queda el número de SMS propio (pendiente del usuario, verificar su teléfono en
+Twilio) y la pantalla de la bandeja de conversaciones (`COM-08`, `HU-061`).
+
 **2026-12-04 · El webhook de entrega trata cualquier "undelivered"/"failed" como rebote duro**
 Simplificación consciente de `HU-056` (ver sus supuestos): no distingue el `ErrorCode` real de
 Twilio, que tiene decenas y está documentado como sujeto a cambio. Una dirección puede quedar

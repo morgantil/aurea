@@ -1,10 +1,13 @@
 /**
  * Puerto de envío.
  *
- * El dominio no sabe si detrás hay SMTP, Twilio o WhatsApp. En desarrollo se usa `MemoryAdapter`,
- * que registra los envíos; en producción, si están las credenciales de Twilio, el adaptador real
- * (`TwilioAdapter`, WhatsApp y SMS — el correo real sigue sin adaptador propio, ver `HU-054`).
+ * El dominio no sabe qué hay detrás de cada canal. Cada canal elige su propio adaptador real de
+ * forma independiente — `whatsapp`/`sms` con Twilio (`HU-054`), `email` con SendGrid (`HU-064`) —
+ * y cae a `MemoryAdapter` si no tiene credenciales. Antes de `HU-064` había un solo adaptador
+ * para todos los canales: con Twilio configurado, un envío por `email` fallaba siempre (Twilio no
+ * es su proveedor). `CompositeAdapter` enruta por canal para que nunca vuelva a pasar.
  */
+import { SendGridAdapter } from "./sendgrid-adapter.ts";
 import { TwilioAdapter } from "./twilio-adapter.ts";
 
 export interface MessagePort {
@@ -34,15 +37,46 @@ export class MemoryAdapter implements MessagePort {
   }
 }
 
+type Channel = "email" | "sms" | "whatsapp" | "internal";
+
+/** Enruta cada canal a su propio adaptador — ver el porqué en el comentario de arriba. */
+export class CompositeAdapter implements MessagePort {
+  constructor(
+    private readonly porCanal: Partial<Record<Channel, MessagePort>>,
+    private readonly porDefecto: MessagePort,
+  ) {}
+
+  async send(message: {
+    channel: Channel;
+    to: string;
+    subject?: string;
+    body: string;
+  }): Promise<{ providerId: string }> {
+    const puerto = this.porCanal[message.channel] ?? this.porDefecto;
+    return puerto.send(message);
+  }
+}
+
 let instancia: MessagePort | undefined;
 
 export function getMessagePort(): MessagePort {
   if (!instancia) {
     const { TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET } = process.env;
-    instancia =
+    const telefonia =
       TWILIO_ACCOUNT_SID && TWILIO_API_KEY_SID && TWILIO_API_KEY_SECRET
         ? new TwilioAdapter(TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET)
         : new MemoryAdapter();
+
+    const { SENDGRID_API_KEY, SENDGRID_FROM_EMAIL } = process.env;
+    const correo =
+      SENDGRID_API_KEY && SENDGRID_FROM_EMAIL
+        ? new SendGridAdapter(SENDGRID_API_KEY, SENDGRID_FROM_EMAIL)
+        : new MemoryAdapter();
+
+    instancia = new CompositeAdapter(
+      { whatsapp: telefonia, sms: telefonia, email: correo },
+      new MemoryAdapter(),
+    );
   }
   return instancia;
 }
