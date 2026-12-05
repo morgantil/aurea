@@ -18,7 +18,9 @@ vi.mock("@aurea/module-inventory", () => ({ consumeForAppointment }));
 vi.mock("@aurea/module-comms", () => ({ cancelAppointmentReminders, enqueueMessage }));
 vi.mock("@aurea/module-scheduling", () => ({ getAppointmentSlot, waitlistMatches }));
 
-const { handleAppointmentStatusChanged } = await import("./handlers.ts");
+const { handleAppointmentStatusChanged, handleAppointmentRescheduled } = await import(
+  "./handlers.ts"
+);
 
 const TENANT_ID = "90a70000-1111-4111-8111-000000000001";
 const APPOINTMENT_ID = "90a70000-2222-4222-8222-000000000002";
@@ -184,5 +186,39 @@ describe("manejador de scheduling.appointment.status_changed", () => {
     expect(accrueForAppointment).not.toHaveBeenCalled();
     expect(consumeForAppointment).not.toHaveBeenCalled();
     expect(cancelAppointmentReminders).not.toHaveBeenCalled();
+  });
+});
+
+describe("manejador de scheduling.appointment.rescheduled", () => {
+  const TURNO_VIEJO_ID = "90a70000-7777-4777-8777-000000000007";
+  const TURNO_NUEVO_ID = "90a70000-8888-4888-8888-000000000008";
+
+  it("cancela los recordatorios en cola del turno viejo, no del nuevo", async () => {
+    await handleAppointmentRescheduled(
+      { from: TURNO_VIEJO_ID, to: TURNO_NUEVO_ID, reason: null },
+      "evt-9",
+      TENANT_ID,
+    );
+
+    expect(cancelAppointmentReminders).toHaveBeenCalledWith(
+      { tenantId: TENANT_ID },
+      TURNO_VIEJO_ID,
+    );
+    expect(cancelAppointmentReminders).not.toHaveBeenCalledWith(
+      { tenantId: TENANT_ID },
+      TURNO_NUEVO_ID,
+    );
+  });
+
+  it("no toca nada más (ni comisión, ni stock, ni oferta a la lista de espera)", async () => {
+    await handleAppointmentRescheduled(
+      { from: TURNO_VIEJO_ID, to: TURNO_NUEVO_ID, reason: null },
+      "evt-10",
+      TENANT_ID,
+    );
+
+    expect(accrueForAppointment).not.toHaveBeenCalled();
+    expect(consumeForAppointment).not.toHaveBeenCalled();
+    expect(enqueueMessage).not.toHaveBeenCalled();
   });
 });

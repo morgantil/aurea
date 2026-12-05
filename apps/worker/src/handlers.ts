@@ -102,3 +102,30 @@ export async function handleAppointmentStatusChanged(
     );
   }
 }
+
+/**
+ * Un turno se reprograma: el viejo queda `rescheduled` y uno nuevo ocupa su lugar
+ * (`scheduling.rescheduleAppointment`). Los recordatorios que todavía estuvieran en cola para el
+ * turno viejo apuntarían a un horario que el paciente ya no tiene — se cancelan con el mismo
+ * mecanismo que ya usa la cancelación (`HU-055`). No se agenda un recordatorio nuevo para el
+ * turno reprogramado: sigue siendo una llamada manual, igual que para cualquier turno nuevo.
+ */
+export async function handleAppointmentRescheduled(
+  payload: unknown,
+  eventId: string,
+  tenantId: string,
+): Promise<void> {
+  const { from: appointmentIdViejo } = payload as { from: string; to: string };
+  const context = { tenantId: tenantId as TenantId };
+
+  const recordatorios = await cancelAppointmentReminders(context, appointmentIdViejo);
+  console.log(
+    JSON.stringify({
+      nivel: "info",
+      evento: "scheduling.appointment.rescheduled",
+      id: eventId,
+      appointmentId: appointmentIdViejo,
+      recordatorios,
+    }),
+  );
+}

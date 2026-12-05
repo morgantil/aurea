@@ -489,6 +489,20 @@ pedía la cancelación — no inventar alcance, regla 2 de `AGENTS.md`.
 → Lo destraba: escuchar también `scheduling.appointment.rescheduled` en el trabajador y cancelar
 los recordatorios del `appointmentId` viejo con la misma `cancelAppointmentReminders` que ya existe.
 
+**✅ 2026-12-04 · Corregido lo de arriba — reprogramar ya cancela el recordatorio viejo**
+`apps/worker/src/handlers.ts` ganó `handleAppointmentRescheduled`, enganchado a
+`scheduling.appointment.rescheduled` en `index.ts`, que llama a `cancelAppointmentReminders` con
+el `from` del evento (el turno viejo) — exactamente lo que la entrada de arriba pedía, sin tocar
+nada más: no agenda un recordatorio nuevo para el turno reprogramado (eso sigue siendo manual,
+como para cualquier turno nuevo) ni ofrece el hueco a la lista de espera (`AGE-14` solo escucha
+`status_changed`; si corresponde extenderlo a reprogramaciones también es una decisión aparte, no
+la pidió esta entrada — anotado para no perderlo).
+
+2 pruebas nuevas en `apps/worker/src/handlers.test.ts` (con los módulos simulados, mismo criterio
+que el resto del trabajador): cancela el recordatorio del turno viejo y no del nuevo, y no toca
+comisión/stock/lista de espera. `pnpm verify` completo en verde salvo lo ya conocido
+(`check:boundaries` por versión de Node): 791 de 794.
+
 **2026-12-04 · Falta la bandeja de conversaciones (`COM-08`)**
 `HU-056` cerró `COM-07` (estado real de entrega). Queda `COM-08`: mensajes entrantes (WhatsApp/SMS
 que contesta el paciente), resolver el paciente por el número de teléfono, un hilo por

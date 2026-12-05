@@ -9,7 +9,7 @@ import { dispatchDue } from "@aurea/module-comms";
 import { finalizeClosures, listActiveTenantIds } from "@aurea/module-platform";
 import { sweepRetention } from "@aurea/module-retention";
 import { on, run, stop } from "./dispatcher.ts";
-import { handleAppointmentStatusChanged } from "./handlers.ts";
+import { handleAppointmentRescheduled, handleAppointmentStatusChanged } from "./handlers.ts";
 import { schedule, startScheduler } from "./scheduled.ts";
 
 /**
@@ -31,6 +31,7 @@ on("iam.user.created", async (_payload, eventId) => {
 });
 
 on("scheduling.appointment.status_changed", handleAppointmentStatusChanged);
+on("scheduling.appointment.rescheduled", handleAppointmentRescheduled);
 
 schedule({
   name: "platform.finalize_closures",
