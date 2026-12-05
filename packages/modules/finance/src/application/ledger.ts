@@ -169,7 +169,10 @@ export async function registerPayment(
         [input.branchId],
       );
       if (!rows[0]) {
-        throw new DomainError("PRECONDITION_FAILED", "no hay una caja abierta en esta sucursal");
+        throw new DomainError(
+          "PRECONDITION_FAILED",
+          "la caja de esta sucursal está cerrada: reabrila si tenés permiso, o abrí una nueva",
+        );
       }
       assertCashOpen(rows[0].status as "open" | "closed");
       cajaId = rows[0].id as string;
@@ -483,6 +486,65 @@ export async function closeCashSession(
     );
 
     return { differenceMinor: diferencia.differenceMinor.toString(), kind: diferencia.kind };
+  });
+}
+
+/**
+ * Reabre una caja cerrada. El cierre anterior no se borra ni se pisa en silencio: queda en la
+ * bitácora de auditoría (la llama quien expone esta función, con los datos que devolvemos acá)
+ * antes de que esta misma función limpie el arqueo de la fila viva para que se pueda cerrar de
+ * nuevo más tarde.
+ */
+export async function reopenCashSession(
+  context: FinanceContext,
+  cashSessionId: string,
+  input: { reason: string },
+): Promise<{
+  branchId: string;
+  previousExpectedMinor: string;
+  previousCountedMinor: string;
+  previousDifferenceMinor: string;
+}> {
+  if (!input.reason?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "la reapertura exige un motivo");
+  }
+
+  return withTenantTx(context, async (tx) => {
+    const sesion = await tx.query(
+      `SELECT status, branch_id, expected_minor, counted_minor, difference_minor
+         FROM finance.cash_session WHERE id = $1 FOR UPDATE`,
+      [cashSessionId],
+    );
+    const fila = sesion.rows[0];
+    if (!fila) throw new DomainError("NOT_FOUND", "la caja no existe", { cashSessionId });
+    if (fila.status !== "closed") {
+      throw new DomainError("CONFLICT", "la caja no está cerrada", { cashSessionId });
+    }
+
+    await tx.query(
+      `UPDATE finance.cash_session
+          SET status = 'open', closed_at = NULL, expected_minor = NULL, counted_minor = NULL,
+              difference_minor = NULL, difference_reason = NULL, updated_by = $2,
+              version = version + 1
+        WHERE id = $1`,
+      [cashSessionId, context.userId ?? null],
+    );
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "finance.cash.reopened",
+        tenantId: context.tenantId,
+        payload: { cashSessionId, reason: input.reason },
+      }),
+    );
+
+    return {
+      branchId: fila.branch_id as string,
+      previousExpectedMinor: String(fila.expected_minor ?? 0),
+      previousCountedMinor: String(fila.counted_minor ?? 0),
+      previousDifferenceMinor: String(fila.difference_minor ?? 0),
+    };
   });
 }
 

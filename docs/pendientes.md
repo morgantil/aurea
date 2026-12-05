@@ -2336,6 +2336,35 @@ por negocio listo para reusar).
   usado en `payments`/`comms` (un módulo propio, no el scaffold genérico) es el que corresponde
   seguir, no extender `integrations`.
 
+**🟡 Deuda de bookkeeping encontrada: `HU-001`, `HU-003`, `HU-004`, `HU-005` quedaron en
+`borrador` desde el origen del proyecto, con el módulo ya marcado ✅ o casi en
+`cobertura-requisitos.md`**
+Al buscar el próximo trabajo sin bloqueos después de `HU-065`, el índice (`docs/historias/indice.md`)
+tenía estas cuatro historias muy viejas sin cerrar nunca, aunque la funcionalidad equivalente (o
+casi toda) se construyó después bajo otros números. Se están revisando una por una, criterio por
+criterio, contra el código real — ver cada historia para el detalle:
+
+- `HU-004` (cierre de caja): **cerrada** (ver su propia sección "Cierre de esta historia"), le
+  faltaba de verdad la reapertura (`finance.cash.reopen` sin implementación) y la auditoría del
+  cierre/reapertura — ambas agregadas.
+- `HU-001` (alta de paciente): casi todo cubierto; el criterio de "documento duplicado no
+  bloquea" quedó desactualizado — el código real lo trata como conflicto (409), decisión
+  posterior más estricta nunca vuelta a escribir en la historia. Pendiente: corregir el texto de
+  esa historia y decidir si la auditoría automática de alta de paciente (hoy no se audita la
+  creación, solo lecturas sensibles en otros módulos) es un gap a cerrar acá o una decisión de
+  alcance más amplia del módulo `audit` completo.
+- `HU-003` (presupuesto y conversión): falta de verdad un tope de descuento con estado "pendiente
+  de autorización" — hoy cualquiera con permiso de presupuesto aplica cualquier descuento sin
+  tope. No está bloqueado (es una decisión de negocio chica, como el monto de la seña en
+  `HU-063`), queda para la próxima historia que se tome.
+- `HU-005` (consola de AUREA / superadmin, 6 partes): la más grande de las cuatro, lejos de
+  cerrarse. `docs/pendientes.md` (entradas del 2026-11-28) ya tenía varios gaps reales sin
+  resolver: alta de superadmin desde la consola, `GET /v1/platform/tenants` sin paginar ni
+  exponer plan/último acceso, alta de centro que no crea el usuario admin si el worker no corre,
+  sin reintento/cancelación de un alta a medias, sin pantalla de planes, y la sesión de soporte
+  devolviendo 500 sin traza. No es un bloqueo — es la épica más grande que queda, candidata a la
+  próxima historia "grande y pesada".
+
 **🟢 `HU-065` — bug encontrado y corregido al construir la pantalla de la bandeja (`COM-08`)**
 Al verificar en el navegador contra la base real: la sección "Mensajes de {paciente}" de
 `Comunicacion.tsx` (el historial general, todos los canales mezclados, ya existía desde antes de

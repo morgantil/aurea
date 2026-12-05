@@ -135,6 +135,97 @@ describe("finanzas", () => {
     expect(response.json().kind).toBe("short");
   });
 
+  it("el cierre queda en la auditoría de la entidad con el detalle del arqueo", async () => {
+    const historial = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/cash_session/${cashSessionId}`,
+      headers,
+    });
+    expect(historial.statusCode, JSON.stringify(historial.json())).toBe(200);
+    const cierre = historial
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "finance.cash.closed");
+    expect(cierre).toBeDefined();
+    expect(cierre.detail).toMatchObject({ differenceMinor: "-5000", countedMinor: "95000" });
+    expect(cierre.actor_user_id).toBeTruthy();
+    expect(cierre.created_at).toBeTruthy();
+  });
+
+  it("una caja cerrada no acepta un cobro nuevo", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers,
+      payload: { patientId, branchId: BRANCH, method: "cash", amount: "10.00" },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(412);
+    expect(response.json().detail).toContain("reabr");
+  });
+
+  it("sin el permiso de reapertura, se rechaza con 403", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/finance/cash/${cashSessionId}/reopen`,
+      headers: sinPermiso.headers,
+      payload: { reason: "igual lo intento" },
+    });
+    expect(response.statusCode).toBe(403);
+  });
+
+  it("la reapertura exige un motivo", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/finance/cash/${cashSessionId}/reopen`,
+      headers,
+      payload: {},
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("reabre la caja con motivo: vuelve a abierta y acepta cobros otra vez", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/finance/cash/${cashSessionId}/reopen`,
+      headers,
+      payload: { reason: "faltaba registrar un cobro tardío" },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+
+    const cobro = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers,
+      payload: { patientId, branchId: BRANCH, method: "cash", amount: "10.00" },
+    });
+    expect(cobro.statusCode, JSON.stringify(cobro.json())).toBe(201);
+  });
+
+  it("la reapertura también queda auditada, y el cierre anterior se conserva", async () => {
+    const historial = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/cash_session/${cashSessionId}`,
+      headers,
+    });
+    const reapertura = historial
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "finance.cash.reopened");
+    expect(reapertura).toBeDefined();
+    expect(reapertura.detail.reason).toBe("faltaba registrar un cobro tardío");
+    expect(reapertura.detail.previousDifferenceMinor).toBe("-5000");
+
+    const cierreViejo = historial
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "finance.cash.closed");
+    expect(cierreViejo, "el cierre anterior sigue en la bitácora, no se borra").toBeDefined();
+  });
+
   it("el libro no tiene asientos desbalanceados", async () => {
     const response = await app.inject({
       method: "GET",

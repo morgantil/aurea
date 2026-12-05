@@ -4,6 +4,7 @@
 
 import { withTenantTx } from "@aurea/db";
 import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { recordAccess } from "@aurea/module-audit";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -15,6 +16,7 @@ import {
   type FinanceContext,
   openCashSession,
   registerPayment,
+  reopenCashSession,
 } from "../application/ledger.ts";
 
 function contexto(request: FastifyRequest): FinanceContext {
@@ -172,12 +174,48 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       await requirePermission("finance.cash.close")(request as AuthedRequest, reply);
       const body = request.body as { counted?: string; reason?: string };
       if (!body?.counted) throw new DomainError("VALIDATION_FAILED", "counted es obligatorio");
-      reply.send(
-        await closeCashSession(contexto(request), id, {
-          countedMinor: parse(body.counted, "ARS").amount,
+      const resultado = await closeCashSession(contexto(request), id, {
+        countedMinor: parse(body.counted, "ARS").amount,
+        ...(body.reason ? { reason: body.reason } : {}),
+      });
+      await recordAccess(contexto(request), {
+        action: "finance.cash.closed",
+        entityType: "cash_session",
+        entityId: id,
+        detail: {
+          countedMinor: parse(body.counted, "ARS").amount.toString(),
+          differenceMinor: resultado.differenceMinor,
+          kind: resultado.kind,
           ...(body.reason ? { reason: body.reason } : {}),
-        }),
-      );
+        },
+      });
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Reapertura: el permiso es sensible (`finance.cash.reopen`) porque reabre lo que ya se cerró. */
+  app.post("/v1/finance/cash/:id/reopen", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      await marcarSucursalDeLaCaja(request, id);
+      await requirePermission("finance.cash.reopen")(request as AuthedRequest, reply);
+      const body = request.body as { reason?: string };
+      if (!body?.reason) throw new DomainError("VALIDATION_FAILED", "reason es obligatorio");
+      const resultado = await reopenCashSession(contexto(request), id, { reason: body.reason });
+      await recordAccess(contexto(request), {
+        action: "finance.cash.reopened",
+        entityType: "cash_session",
+        entityId: id,
+        detail: {
+          reason: body.reason,
+          previousExpectedMinor: resultado.previousExpectedMinor,
+          previousCountedMinor: resultado.previousCountedMinor,
+          previousDifferenceMinor: resultado.previousDifferenceMinor,
+        },
+      });
+      reply.send({ cashSessionId: id, status: "open" });
     } catch (error) {
       fallo(reply, error);
     }

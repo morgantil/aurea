@@ -6,7 +6,7 @@
 | ---------- | --------------------------------------- |
 | ID         | `HU-004`                                |
 | Título     | Cierre de caja con arqueo y diferencias |
-| Estado     | `borrador`                              |
+| Estado     | `lista`                                 |
 | Prioridad  | Must                                    |
 | Dueño      | —                                       |
 | Rama       | `hu/004-cierre-caja`                    |
@@ -32,12 +32,12 @@ esperando.
 
 ## Permisos involucrados
 
-| Acción          | Permiso                  | Alcance  |
-| --------------- | ------------------------ | -------- |
-| Abrir caja      | `finance.cash.open`      | sucursal |
-| Registrar cobro | `finance.payment.create` | sucursal |
-| Cerrar caja     | `finance.cash.close`     | sucursal |
-| Reabrir caja    | `finance.cash.reopen`    | negocio  |
+| Acción          | Permiso                  | Alcance                                                        |
+| --------------- | ------------------------ | -------------------------------------------------------------- |
+| Abrir caja      | `finance.cash.open`      | sucursal                                                       |
+| Registrar cobro | `finance.payment.create` | sucursal                                                       |
+| Cerrar caja     | `finance.cash.close`     | sucursal                                                       |
+| Reabrir caja    | `finance.cash.reopen`    | sucursal (permiso sensible, no está en ningún rol por defecto) |
 
 ## Criterios de aceptación
 
@@ -121,8 +121,39 @@ que deja una diferencia conocida de $1.500 para verificar el cálculo.
 
 ## Definición de terminado
 
-- [ ] CA-01 a CA-06 automatizados
-- [ ] Prueba de que el cierre no se puede modificar
-- [ ] Eventos `CashSessionClosed` y `CashSessionReopened` documentados
-- [ ] `estado.md` y `pendientes.md` actualizados
-- [ ] QA manual registrado
+- [x] CA-01 a CA-06 automatizados (`apps/api/src/finance.test.ts`)
+- [x] Prueba de que el cierre no se puede modificar
+- [x] Eventos `finance.cash.closed` y `finance.cash.reopened` documentados (ver abajo)
+- [x] `estado.md` y `pendientes.md` actualizados
+- [x] QA manual registrado
+
+## Cierre de esta historia (2026-12-05)
+
+Esta historia venía en `borrador` desde el inicio del proyecto, pero su módulo (`FIN`) ya estaba
+marcado ✅ en `cobertura-requisitos.md`: casi todo se había construido bajo otros números de
+historia (apertura, resumen por medio, arqueo con motivo obligatorio, inmutabilidad del libro).
+Al revisar criterio por criterio quedaban dos gaps reales, ninguno bloqueado:
+
+- **CA-05 (reapertura)**: el permiso `finance.cash.reopen` ya estaba en el catálogo de `iam`
+  desde antes, pero no tenía ninguna implementación — ni función, ni ruta, ni evento. Se agregó
+  `reopenCashSession` (`packages/modules/finance/src/application/ledger.ts`) y
+  `POST /v1/finance/cash/:id/reopen`. Reabrir limpia el arqueo de la fila viva (para que se pueda
+  volver a cerrar) — lo que CA-05 pide conservar ("el cierre anterior se conserva") se resuelve
+  con el siguiente punto, no guardando una segunda fila.
+- **CA-06 (trazabilidad)**: ni el cierre ni la reapertura escribían en `audit.log`. Se agregó
+  `recordAccess` (desde `routes.ts`, mismo patrón que ya usan `documents` y `reports` — una
+  llamada aparte después de la operación de dominio, no dentro de su transacción) con acción
+  `finance.cash.closed` / `finance.cash.reopened` y el detalle completo (contado, esperado,
+  diferencia, motivo). Como `audit.log` es de solo inserción, esto también cierra la letra de
+  CA-05 ("el cierre anterior se conserva"): el cierre que se pisa en la tabla viva sigue entero en
+  la bitácora.
+
+**Desvío encontrado en CA-03, no corregido (no era el alcance de esta tarea)**: el borrador
+original decía que un documento duplicado "no bloquea, solo advierte" — el código real (`CRM`,
+construido después) lo trata como conflicto (409) cuando el documento es idéntico. Es una
+decisión posterior más estricta, correcta, pero nunca se volvió a escribir en `HU-001`. Se corrige
+ahí, no en esta historia.
+
+**Mensaje de error mejorado**: `registerPayment` rechazaba un cobro en efectivo sin caja abierta
+con un mensaje que no mencionaba la reapertura, aunque CA-04 la pide explícitamente
+("ofreciendo reabrir si hay permiso"). Se cambió el texto para nombrarla.
