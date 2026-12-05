@@ -3,7 +3,7 @@
 > Único tablero. Se actualiza en cada commit que avance trabajo.
 > Si algo no está acá, no está pasando.
 
-**Última actualización**: 2026-12-04
+**Última actualización**: 2026-12-05
 
 ## Dónde estamos
 
@@ -14,11 +14,11 @@
 | Entorno local          | ✅ `pnpm infra:up` levanta Postgres 17, MinIO y Mailpit      |
 | Último hito            | **fase 3 cerrada** — fichas, archivos y comunicación         |
 | Pasos del plan         | **31 de 49** (63 %)                                          |
-| Pruebas                | **791 de 794** en verde (verificado contra base real el 2026-12-04; los 3 fallos son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
-| Tablas con aislamiento | **102** verificadas por `check-rls` (verificado 2026-12-04)   |
-| Permiso fino           | **97** endpoints de escritura (de 106) + **43** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-04 — corregido el punto ciego de `collections-routes.ts`, ver `pendientes.md`) |
+| Pruebas                | **799 de 802** en verde (verificado contra base real el 2026-12-05; los 3 fallos son `check:boundaries`, bloqueado por la versión de Node, no por el producto) |
+| Tablas con aislamiento | **103** verificadas por `check-rls` (verificado 2026-12-05)   |
+| Permiso fino           | **98** endpoints de escritura (de 108) + **43** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-05) |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30) |
-| Commits                | 195 tras esta corrección (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
+| Commits                | 196 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
 
 ## Qué está listo
 
@@ -57,7 +57,7 @@
 | Cobros (fase 2)                 | ✅ imputación FIFO, recibos numerados y antigüedad de deuda                     |
 | Fichas clínicas (fase 3)        | ✅ plantillas, firma inmutable, enmienda versionada y acceso auditado           |
 | Archivos (fase 3)               | ✅ tipos cerrados, enlaces firmados con vencimiento **que ahora sí se sirven** (`HU-034`, 2026-11-30), borrado auditado, galería de fotos por tipo/profesional/tratamiento y versionado (`HU-035`/`HU-036`, 2026-12-02), retención programada (`HU-047`, 2026-12-03) — con pantalla propia: grilla de galería, comparación antes/después y anotaciones que versionan sin tocar la original (`DOC-04`/`DOC-05`/`HU-048`, 2026-12-03) — cierra las ocho historias de `DOC` |
-| Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora, adaptador real de Twilio para WhatsApp (sandbox) y SMS (`HU-054`, 2026-12-04), despacho que corre solo cada minuto y recordatorios que se cancelan con su turno (`HU-055`, 2026-12-04), `COM-07` completo: el webhook de estado de Twilio marca "delivered"/"bounced" de verdad y un rebote duro suprime la dirección para siempre (`HU-056`, 2026-12-04), y ahora `COM-09` completo: el cupo de mensajes del plan ya bloqueaba el envío (desde antes, `billing.assertCanAdd`) y ahora también avisa al llegar al 80 % (`HU-058`, 2026-12-04) — el correo real sigue sin adaptador propio (otro proveedor), el SMS en vivo sigue bloqueado hasta que exista un número propio, y la bandeja de conversaciones (`COM-08`) queda para otra historia, ver `pendientes.md` |
+| Comunicación (fase 3)           | ✅ cola con reintentos, supresión por consentimiento y bitácora, adaptador real de Twilio para WhatsApp (sandbox) y SMS (`HU-054`, 2026-12-04), despacho que corre solo cada minuto y recordatorios que se cancelan con su turno (`HU-055`, 2026-12-04), `COM-07` completo: el webhook de estado de Twilio marca "delivered"/"bounced" de verdad y un rebote duro suprime la dirección para siempre (`HU-056`, 2026-12-04), `COM-09` completo: el cupo de mensajes del plan ya bloqueaba el envío (desde antes, `billing.assertCanAdd`) y ahora también avisa al llegar al 80 % (`HU-058`, 2026-12-04), y ahora `COM-08` por API: un mensaje entrante de WhatsApp/SMS se resuelve por teléfono entre todos los negocios (misma cuenta compartida de Twilio que ya resuelve así el webhook de estado), queda en el hilo del paciente/canal correcto y se le puede responder desde el sistema con el mismo consentimiento y cupo de siempre (`HU-061`, 2026-12-05 — sin pantalla propia) — el correo real sigue sin adaptador propio (otro proveedor), el SMS en vivo sigue bloqueado hasta que exista un número propio, y la pantalla de la bandeja queda para otra historia, ver `pendientes.md` |
 | Reportes (fase 4)               | ✅ los 6 reportes esenciales de `02-alcance-v1.md`: tablero/ingresos, turnos, servicios, saldos (en Cobros), control de caja, primeras consultas y rentabilidad por sesión |
 | Planes y suscripciones (fase 4) | ✅ catálogo, límites por uso **bloqueados de verdad al exceder** (pacientes, sucursales, mensajes, archivos), cambio prorrateado y factura inmutable |
 | Comisiones y personal (fase 4)  | ✅ devengo automático, derivador, honorario por categoría, reversa, liquidación quincenal, pago con asiento contable, reporte y pantalla propia — verificado contra base real (`HU-013`, `HU-026`) |
@@ -74,7 +74,7 @@
 
 | Quién  | Qué | Desde |
 | ------ | --- | ----- |
-| Claude | `HU-053` a `HU-060` ya pusheadas a `origin/main` (2026-12-04, a pedido explícito del usuario). El hallazgo de seguridad de `collections-routes.ts` (4 rutas de `finance` sin `requirePermission`) ya se corrigió, a pedido del usuario, junto con el punto ciego de `check-authz.mjs` que lo dejaba invisible, y también se cerró la deuda de "reprogramar no cancela el recordatorio viejo" — ver `pendientes.md` | 2026-12-04 |
+| Claude | `HU-053` a `HU-060` ya pusheadas a `origin/main`. El hallazgo de seguridad de `collections-routes.ts` (4 rutas de `finance` sin `requirePermission`) ya se corrigió junto con el punto ciego de `check-authz.mjs`, y también se cerró la deuda de "reprogramar no cancela el recordatorio viejo" (todo 2026-12-04, a pedido explícito del usuario). `HU-061` (bandeja de conversaciones por API, `COM-08`) lista, probada y documentada en el mismo commit — ver `pendientes.md` | 2026-12-05 |
 
 ## Auditoría PO+QA (2026-11-29)
 

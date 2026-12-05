@@ -18,8 +18,9 @@
  *    usuario con rol.
  *  - `/v1/payments/webhooks/mercadopago`: mismo motivo — lo llama Mercado Pago, no un usuario con
  *    rol (POR-04, HU-053).
- *  - `/v1/comms/webhooks/twilio/status`: mismo motivo — lo llama Twilio, con firma propia
- *    verificada en la ruta (`verifyTwilioSignature`), no un usuario con rol (HU-056).
+ *  - `/v1/comms/webhooks/twilio/status` y `/v1/comms/webhooks/twilio/inbound`: mismo motivo — los
+ *    llama Twilio, con firma propia verificada en la ruta (`verifyTwilioSignature`), no un
+ *    usuario con rol (HU-056, HU-061).
  *
  * Escanea **todos** los archivos que terminan en `routes.ts` dentro de `src/interface/` de cada
  * módulo, no solo `routes.ts` a secas. Hasta el 2026-12-04 solo miraba ese único nombre: `finance`
@@ -99,7 +100,11 @@ function mutacionExenta(modulo, metodo, url) {
   if (modulo === "payments" && metodo === "post" && url === "/v1/payments/webhooks/mercadopago") {
     return true;
   }
-  if (modulo === "comms" && metodo === "post" && url === "/v1/comms/webhooks/twilio/status") {
+  if (
+    modulo === "comms" &&
+    metodo === "post" &&
+    (url === "/v1/comms/webhooks/twilio/status" || url === "/v1/comms/webhooks/twilio/inbound")
+  ) {
     return true;
   }
   return false;

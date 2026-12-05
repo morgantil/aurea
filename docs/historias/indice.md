@@ -59,6 +59,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-058 | Alerta al acercarse al cupo de mensajes (COM-09)                         | BILL   | Must   | lista |
 | HU-059 | Conciliación con Mercado Pago (COB-07)                                   | PAY    | Must   | lista |
 | HU-060 | Reembolsos online (COB-06)                                               | PAY    | Should | lista |
+| HU-061 | Bandeja de conversaciones, API (COM-08)                                  | COM    | Should | lista |
 
 
 ## Épicas identificadas (sin desglosar todavía)

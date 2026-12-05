@@ -2,6 +2,7 @@
  * Módulo de comunicación: plantillas, cola de mensajes y bitácora de entrega.
  */
 
+export { conversationThread, handleTwilioInboundMessage } from "./src/application/inbox.ts";
 export {
   type CommsContext,
   cancelAppointmentReminders,

@@ -5,6 +5,7 @@
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { conversationThread, handleTwilioInboundMessage } from "../application/inbox.ts";
 import {
   type CommsContext,
   createTemplate,
@@ -74,6 +75,56 @@ export async function commsRoutes(app: FastifyInstance): Promise<void> {
       console.error("error procesando el estado de un mensaje de Twilio", error);
     }
     reply.code(204).send();
+  });
+
+  // Mensaje entrante (COM-08, HU-061): mismo esquema de autenticación que el de estado — sin
+  // sesión, firma de Twilio verificada en la ruta.
+  app.post("/v1/comms/webhooks/twilio/inbound", async (request, reply) => {
+    const authToken = process.env.TWILIO_AUTH_TOKEN;
+    const firma = request.headers["x-twilio-signature"];
+    const parametros = (request.body ?? {}) as Record<string, string>;
+    const url = `${process.env.API_PUBLIC_URL ?? ""}/v1/comms/webhooks/twilio/inbound`;
+
+    if (
+      !authToken ||
+      typeof firma !== "string" ||
+      !verifyTwilioSignature(authToken, url, parametros, firma)
+    ) {
+      reply.code(403).send();
+      return;
+    }
+
+    try {
+      await handleTwilioInboundMessage(parametros);
+    } catch (error) {
+      console.error("error procesando un mensaje entrante de Twilio", error);
+    }
+    reply.code(204).send();
+  });
+
+  app.get("/v1/comms/conversations/:patientId/:channel", async (request, reply) => {
+    try {
+      const { patientId, channel } = request.params as { patientId: string; channel: Channel };
+      reply.send({ thread: await conversationThread(contexto(request), { patientId, channel }) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/comms/conversations/:patientId/:channel/reply", async (request, reply) => {
+    try {
+      await requirePermission("comms.message.send")(request as AuthedRequest, reply);
+      const { patientId, channel } = request.params as { patientId: string; channel: Channel };
+      const body = request.body as { body?: string };
+      if (!body?.body?.trim()) {
+        throw new DomainError("VALIDATION_FAILED", "body es obligatorio");
+      }
+      reply
+        .code(201)
+        .send(await enqueueMessage(contexto(request), { patientId, channel, body: body.body }));
+    } catch (error) {
+      fallo(reply, error);
+    }
   });
 
   app.get("/v1/comms/templates", async (request, reply) => {

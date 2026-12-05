@@ -513,6 +513,45 @@ Twilio la URL de "A Message Comes In" (hoy solo se configuró el `StatusCallback
 hace falta tocar la consola) y probablemente una pantalla (mismo patrón que `AGE`/`DOC`: API
 primero, pantalla después).
 
+**✅ 2026-12-05 · HU-061 (COM-08, Should) — bandeja de conversaciones, la mitad de API**
+La mitad de backend de lo de arriba: `POST /v1/comms/webhooks/twilio/inbound` (firma verificada,
+mismo esquema que el de estado) resuelve el paciente por teléfono buscando en todos los negocios
+—misma causa que `COB-07`: una sola cuenta de Twilio compartida— e inserta en la nueva
+`comms.inbound_message` (idempotente por `MessageSid`, `UNIQUE (tenant_id, provider_message_id)`
++ `ON CONFLICT DO NOTHING`). `GET /v1/comms/conversations/:patientId/:channel` devuelve el hilo
+(`UNION ALL` entre `comms.inbound_message` y `comms.message`, en orden). `POST
+.../reply` responde desde el sistema: `enqueueMessage` ahora acepta `body` en vez de
+`templateCode` para un envío puntual sin plantilla, pasando por el mismo consentimiento,
+supresión y cupo del plan (`COM-09`) que cualquier otro mensaje — no se inventó un camino de
+envío aparte para las respuestas.
+
+**Cuarta vez que aparece el mismo olvido de `GRANT`**: `aurea_platform` nunca tenía acceso al
+esquema `crm` (lo necesita para resolver el paciente por teléfono entre negocios, igual patrón
+que `portal` 0023, `payments` 0056, `comms` 0059 — y ahora esto, `comms` 0061 otra vez, pero
+sobre el esquema `crm`). Van cuatro módulos distintos con el mismo hueco en su migración
+original. Sigue siendo deuda del ejecutor de migraciones (debería validar, al crear un esquema,
+si algún módulo ya hace `withPlatformTx` contra esquemas ajenos y recordar el `GRANT`), no algo
+que se vaya a seguir parchando módulo por módulo cada vez que aparece.
+
+**Bug encontrado en el camino, no de producto**: la ambigüedad documentada en los supuestos de
+`HU-061` (dos pacientes de negocios distintos con el mismo teléfono: la búsqueda cruzada toma el
+primero que encuentra, sin poder distinguirlos) se manifestó solo escribiendo las pruebas: un
+número de teléfono fijo usado en una prueba de aceptación chocaba con pacientes de corridas
+anteriores de la misma prueba (la base de desarrollo no se resetea entre corridas). Se corrigió
+generando el teléfono de prueba a partir de `Date.now()` — no es un bug de `HU-061`, es el mismo
+límite ya conocido, pero vale la nota para quien escriba la próxima prueba que dependa de un
+teléfono.
+
+11 pruebas de aceptación nuevas (`apps/api/src/comms.test.ts`): entrante de paciente conocido
+queda en el hilo, número desconocido no genera error, el mismo `MessageSid` repetido no duplica,
+firma inválida se rechaza, el hilo mezcla entrante/saliente en orden, responder encola sin
+plantilla, responder sin cuerpo se rechaza, y responder a quien pidió no ser contactado queda
+suprimido. `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` por versión
+de Node): 799 de 802.
+
+→ De `COM`, falta el adaptador de correo real y la pantalla de la bandeja (API primero, pantalla
+después, mismo patrón que el resto del proyecto).
+
 **2026-12-04 · El webhook de entrega trata cualquier "undelivered"/"failed" como rebote duro**
 Simplificación consciente de `HU-056` (ver sus supuestos): no distingue el `ErrorCode` real de
 Twilio, que tiene decenas y está documentado como sujeto a cambio. Una dirección puede quedar

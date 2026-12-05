@@ -58,7 +58,8 @@ function tieneAutenticacionPropia(url: string): boolean {
   // conciliación con Mercado Pago (COB-07, HU-059): es de operador de plataforma, no de un
   // negocio — la credencial es un token de operador (`requireOperator`), no una sesión de tenant
   if (url === "/v1/payments/reconcile") return true;
-  // webhook de Twilio (HU-056): sin sesión, lo llama Twilio — la firma la verifica la ruta misma
+  // webhooks de Twilio (HU-056, HU-061): sin sesión, lo llama Twilio — la firma la verifica la
+  // ruta misma
   if (url.startsWith("/v1/comms/webhooks/")) return true;
   // enlace firmado de archivos (DOC-06): la firma es la credencial, no una sesión — se abre en
   // una pestaña nueva, sin cabeceras de sesión

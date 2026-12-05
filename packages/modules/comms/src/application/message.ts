@@ -66,16 +66,20 @@ export async function listTemplates(context: CommsContext) {
 /**
  * Encola un mensaje.
  *
- * Nunca envía en el momento: resuelve la plantilla, verifica consentimiento y horario, y deja el
- * mensaje en cola. Si no corresponde enviarlo, lo guarda como **suprimido con motivo**, que es
- * información valiosa: prueba que el sistema decidió no molestar.
+ * Nunca envía en el momento: resuelve la plantilla (o usa el `body` directo, para una respuesta
+ * puntual de un hilo que no tiene por qué tener una plantilla preaprobada detrás — `COM-08`,
+ * `HU-061`), verifica consentimiento y horario, y deja el mensaje en cola. Si no corresponde
+ * enviarlo, lo guarda como **suprimido con motivo**, que es información valiosa: prueba que el
+ * sistema decidió no molestar.
  */
 export async function enqueueMessage(
   context: CommsContext,
   input: {
     patientId: string;
     channel: Channel;
-    templateCode: string;
+    templateCode?: string;
+    body?: string;
+    subject?: string;
     vars?: Record<string, string>;
     kind?: MessageKind;
     to?: string;
@@ -83,22 +87,35 @@ export async function enqueueMessage(
     appointmentId?: string;
   },
 ): Promise<{ messageId: string; status: string; reason?: string | undefined }> {
+  if (!input.templateCode && !input.body?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "hace falta templateCode o body");
+  }
   await assertCanAdd(context, "messages_month");
   return withTenantTx(context, async (tx) => {
-    const plantilla = await tx.query(
-      "SELECT id, channel, kind, subject, body FROM comms.template WHERE code = $1 AND channel = $2 AND active LIMIT 1",
-      [input.templateCode, input.channel],
-    );
-    const fila = plantilla.rows[0];
-    if (!fila) {
-      throw new DomainError("NOT_FOUND", "no existe la plantilla", {
-        code: input.templateCode,
-        channel: input.channel,
-      });
-    }
+    let kindElegido: MessageKind;
+    let render: { subject?: string; body: string };
+    let templateCodeGuardado: string | null;
 
-    const kindElegido = (input.kind ?? fila.kind) as MessageKind;
-    const render = renderTemplate({ subject: fila.subject, body: fila.body }, input.vars ?? {});
+    if (input.templateCode) {
+      const plantilla = await tx.query(
+        "SELECT id, channel, kind, subject, body FROM comms.template WHERE code = $1 AND channel = $2 AND active LIMIT 1",
+        [input.templateCode, input.channel],
+      );
+      const fila = plantilla.rows[0];
+      if (!fila) {
+        throw new DomainError("NOT_FOUND", "no existe la plantilla", {
+          code: input.templateCode,
+          channel: input.channel,
+        });
+      }
+      kindElegido = (input.kind ?? fila.kind) as MessageKind;
+      render = renderTemplate({ subject: fila.subject, body: fila.body }, input.vars ?? {});
+      templateCodeGuardado = input.templateCode;
+    } else {
+      kindElegido = input.kind ?? "transactional";
+      render = { body: input.body as string, ...(input.subject ? { subject: input.subject } : {}) };
+      templateCodeGuardado = null;
+    }
 
     const paciente = await tx.query("SELECT status, email, phone FROM crm.patient WHERE id = $1", [
       input.patientId,
@@ -155,7 +172,7 @@ export async function enqueueMessage(
           input.channel,
           kindElegido,
           input.patientId,
-          input.templateCode,
+          templateCodeGuardado,
           destino ?? "",
           render.subject ?? null,
           render.body,
@@ -194,7 +211,7 @@ export async function enqueueMessage(
         input.channel,
         kindElegido,
         input.patientId,
-        input.templateCode,
+        templateCodeGuardado,
         destino,
         render.subject ?? null,
         render.body,

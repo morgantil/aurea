@@ -24,11 +24,12 @@ const TWILIO_AUTH_TOKEN_PRUEBA = "token-de-prueba-twilio";
 const ORIGINAL_TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN;
 const ORIGINAL_API_PUBLIC_URL = process.env.API_PUBLIC_URL;
 const WEBHOOK_URL = "http://api.localhost:4000/v1/comms/webhooks/twilio/status";
+const INBOUND_WEBHOOK_URL = "http://api.localhost:4000/v1/comms/webhooks/twilio/inbound";
 
-function firmarWebhookTwilio(params: Record<string, string>): string {
+function firmarWebhookTwilio(params: Record<string, string>, url: string = WEBHOOK_URL): string {
   const base = Object.keys(params)
     .sort()
-    .reduce((acumulado, clave) => `${acumulado}${clave}${params[clave]}`, WEBHOOK_URL);
+    .reduce((acumulado, clave) => `${acumulado}${clave}${params[clave]}`, url);
   return createHmac("sha1", TWILIO_AUTH_TOKEN_PRUEBA).update(base, "utf8").digest("base64");
 }
 
@@ -584,5 +585,208 @@ describe("comunicación", () => {
       .messages.find((m: { template_code: string }) => m.template_code === "recordatorio-turno");
     expect(estadoFalla.status).toBe("failed");
     expect(estadoFalla.last_error).toContain("no existe");
+  });
+});
+
+describe("bandeja de conversaciones (COM-08, HU-061)", () => {
+  // único por corrida: la base de prueba no se resetea entre corridas, y la resolución por
+  // teléfono busca en todos los negocios — un número fijo chocaría con el de una corrida previa.
+  const BANDEJA_PHONE = `114${Date.now().toString().slice(-7)}`;
+  const BANDEJA_FROM = `whatsapp:+549${BANDEJA_PHONE}`;
+  let bandejaPatientId = "";
+
+  beforeAll(async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Bandeja Prueba",
+        document: `B${Date.now().toString().slice(-8)}`,
+        phone: BANDEJA_PHONE,
+      },
+    });
+    bandejaPatientId = paciente.json().patientId;
+  });
+
+  it("un mensaje entrante de un paciente conocido queda en su hilo", async () => {
+    const payload = {
+      MessageSid: `SMentrante-${Date.now()}`,
+      From: BANDEJA_FROM,
+      To: "whatsapp:+14155238886",
+      Body: "Hola, quería confirmar mi turno",
+    };
+    const webhook = await app.inject({
+      method: "POST",
+      url: "/v1/comms/webhooks/twilio/inbound",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": firmarWebhookTwilio(payload, INBOUND_WEBHOOK_URL),
+      },
+      payload: new URLSearchParams(payload).toString(),
+    });
+    expect(webhook.statusCode).toBe(204);
+
+    const hilo = await app.inject({
+      method: "GET",
+      url: `/v1/comms/conversations/${bandejaPatientId}/whatsapp`,
+      headers,
+    });
+    expect(hilo.statusCode, JSON.stringify(hilo.json())).toBe(200);
+    const entrante = hilo
+      .json()
+      .thread.find((m: { body: string }) => m.body === "Hola, quería confirmar mi turno");
+    expect(entrante).toMatchObject({ direction: "inbound", address: payload.From });
+  });
+
+  it("un número desconocido no genera ningún error", async () => {
+    const payload = {
+      MessageSid: `SMdesconocido-${Date.now()}`,
+      From: "whatsapp:+549110000000",
+      To: "whatsapp:+14155238886",
+      Body: "¿Quién es?",
+    };
+    const webhook = await app.inject({
+      method: "POST",
+      url: "/v1/comms/webhooks/twilio/inbound",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": firmarWebhookTwilio(payload, INBOUND_WEBHOOK_URL),
+      },
+      payload: new URLSearchParams(payload).toString(),
+    });
+    expect(webhook.statusCode).toBe(204);
+  });
+
+  it("el mismo MessageSid repetido no duplica el mensaje en el hilo", async () => {
+    const payload = {
+      MessageSid: `SMrepetido-${Date.now()}`,
+      From: BANDEJA_FROM,
+      To: "whatsapp:+14155238886",
+      Body: "¿Siguen abiertos?",
+    };
+    for (let i = 0; i < 2; i += 1) {
+      const webhook = await app.inject({
+        method: "POST",
+        url: "/v1/comms/webhooks/twilio/inbound",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          "x-twilio-signature": firmarWebhookTwilio(payload, INBOUND_WEBHOOK_URL),
+        },
+        payload: new URLSearchParams(payload).toString(),
+      });
+      expect(webhook.statusCode).toBe(204);
+    }
+
+    const hilo = await app.inject({
+      method: "GET",
+      url: `/v1/comms/conversations/${bandejaPatientId}/whatsapp`,
+      headers,
+    });
+    const repetidos = hilo
+      .json()
+      .thread.filter((m: { body: string }) => m.body === "¿Siguen abiertos?");
+    expect(repetidos).toHaveLength(1);
+  });
+
+  it("un aviso entrante con firma inválida se rechaza", async () => {
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/comms/webhooks/twilio/inbound",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": "firma-inventada",
+      },
+      payload: new URLSearchParams({
+        MessageSid: "SMx",
+        From: BANDEJA_FROM,
+        Body: "x",
+      }).toString(),
+    });
+    expect(respuesta.statusCode).toBe(403);
+  });
+
+  it("el hilo mezcla lo entrante y lo saliente en orden cronológico", async () => {
+    const saliente = await app.inject({
+      method: "POST",
+      url: `/v1/comms/conversations/${bandejaPatientId}/whatsapp/reply`,
+      headers,
+      payload: { body: "Te esperamos el martes" },
+    });
+    expect(saliente.statusCode, JSON.stringify(saliente.json())).toBe(201);
+
+    const payload = {
+      MessageSid: `SMorden-${Date.now()}`,
+      From: BANDEJA_FROM,
+      Body: "Gracias, ahí voy",
+    };
+    await app.inject({
+      method: "POST",
+      url: "/v1/comms/webhooks/twilio/inbound",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "x-twilio-signature": firmarWebhookTwilio(payload, INBOUND_WEBHOOK_URL),
+      },
+      payload: new URLSearchParams(payload).toString(),
+    });
+
+    const hilo = await app.inject({
+      method: "GET",
+      url: `/v1/comms/conversations/${bandejaPatientId}/whatsapp`,
+      headers,
+    });
+    const direcciones = hilo.json().thread.map((m: { direction: string }) => m.direction);
+    expect(direcciones).toContain("outbound");
+    expect(direcciones).toContain("inbound");
+    expect(direcciones.indexOf("outbound")).toBeLessThan(direcciones.lastIndexOf("inbound"));
+  });
+
+  it("responder desde el hilo encola el mensaje sin plantilla", async () => {
+    const respuesta = await app.inject({
+      method: "POST",
+      url: `/v1/comms/conversations/${bandejaPatientId}/whatsapp/reply`,
+      headers,
+      payload: { body: "Sí, confirmado para el martes a las 10" },
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(201);
+    expect(respuesta.json().status).toBe("queued");
+  });
+
+  it("responder sin cuerpo se rechaza", async () => {
+    const respuesta = await app.inject({
+      method: "POST",
+      url: `/v1/comms/conversations/${bandejaPatientId}/whatsapp/reply`,
+      headers,
+      payload: {},
+    });
+    expect(respuesta.statusCode).toBe(400);
+  });
+
+  it("responder a quien pidió no ser contactado queda suprimido", async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Bandeja Sin Contacto",
+        document: `N${Date.now().toString().slice(-8)}`,
+        phone: "1140002222",
+      },
+    });
+    const sinContactoId = paciente.json().patientId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${sinContactoId}/status`,
+      headers,
+      payload: { status: "do_not_contact", reason: "lo pidió por WhatsApp" },
+    });
+
+    const respuesta = await app.inject({
+      method: "POST",
+      url: `/v1/comms/conversations/${sinContactoId}/whatsapp/reply`,
+      headers,
+      payload: { body: "Te confirmamos el turno" },
+    });
+    expect(respuesta.json().status).toBe("suppressed");
   });
 });
