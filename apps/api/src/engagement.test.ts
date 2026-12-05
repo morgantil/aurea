@@ -627,3 +627,192 @@ describe("seguimientos y alertas (RET-03/RET-04)", () => {
     expect(escritura.statusCode).toBe(403);
   });
 });
+
+describe("campañas (RET-05)", () => {
+  let segmentoCampanaId = "";
+  let templateCode = "";
+  let patientConConsentimiento = "";
+  let patientSinConsentimiento = "";
+  let campaignId = "";
+
+  beforeAll(async () => {
+    templateCode = `campania-prueba-${Date.now()}`;
+    await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: {
+        code: templateCode,
+        channel: "whatsapp",
+        kind: "marketing",
+        body: "Hola {{nombre}}, esto es una campaña de prueba.",
+      },
+    });
+
+    const tag = await app.inject({
+      method: "POST",
+      url: "/v1/crm/tags",
+      headers,
+      payload: { name: "CampanaTest", color: "#111111" },
+    });
+    const tagId = tag.json().tagId;
+
+    const ok = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Paciente Con Consentimiento",
+        document: `CC${Date.now().toString().slice(-7)}`,
+        phone: "+5491100000001",
+      },
+    });
+    patientConConsentimiento = ok.json().patientId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientConConsentimiento}/tags`,
+      headers,
+      payload: { tagId },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientConConsentimiento}/consents`,
+      headers,
+      payload: { kind: "marketing", granted: true, source: "test" },
+    });
+
+    const sin = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Paciente Sin Consentimiento",
+        document: `CS${Date.now().toString().slice(-7)}`,
+        phone: "+5491100000002",
+      },
+    });
+    patientSinConsentimiento = sin.json().patientId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientSinConsentimiento}/tags`,
+      headers,
+      payload: { tagId },
+    });
+
+    const segmento = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/segments",
+      headers,
+      payload: {
+        name: "Campaña de prueba",
+        criteria: [{ field: "tag", op: "=", value: "CampanaTest" }],
+      },
+    });
+    segmentoCampanaId = segmento.json().segmentId;
+  });
+
+  it("crea la campaña en borrador, validando segmento y plantilla", async () => {
+    const sinSegmento = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/campaigns",
+      headers,
+      payload: {
+        name: "x",
+        segmentId: "00000000-0000-0000-0000-000000000000",
+        channel: "whatsapp",
+        templateCode,
+      },
+    });
+    expect(sinSegmento.statusCode).toBe(404);
+
+    const sinPlantilla = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/campaigns",
+      headers,
+      payload: {
+        name: "x",
+        segmentId: segmentoCampanaId,
+        channel: "whatsapp",
+        templateCode: "no-existe-esta-plantilla",
+      },
+    });
+    expect(sinPlantilla.statusCode).toBe(404);
+
+    const creada = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/campaigns",
+      headers,
+      payload: {
+        name: "Campaña de prueba",
+        segmentId: segmentoCampanaId,
+        channel: "whatsapp",
+        templateCode,
+      },
+    });
+    expect(creada.statusCode, JSON.stringify(creada.json())).toBe(201);
+    campaignId = creada.json().campaignId;
+
+    const lista = await app.inject({ method: "GET", url: "/v1/engagement/campaigns", headers });
+    expect(lista.json().campaigns.map((c: { id: string }) => c.id)).toContain(campaignId);
+  });
+
+  it("al enviarla, respeta consentimientos: uno se encola, el otro queda suprimido", async () => {
+    const enviada = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/campaigns/${campaignId}/send`,
+      headers,
+    });
+    expect(enviada.statusCode, JSON.stringify(enviada.json())).toBe(200);
+    expect(enviada.json()).toEqual({ campaignId, recipients: 2, failed: 0 });
+
+    const metricas = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/campaigns/${campaignId}/metrics`,
+      headers,
+    });
+    expect(metricas.statusCode, JSON.stringify(metricas.json())).toBe(200);
+    const cuerpo = metricas.json();
+    expect(cuerpo.recipients).toBe(2);
+    expect(cuerpo.byStatus.suppressed).toBe(1);
+    expect((cuerpo.byStatus.queued ?? 0) + (cuerpo.byStatus.sent ?? 0)).toBe(1);
+  });
+
+  it("no se puede enviar dos veces", async () => {
+    const otraVez = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/campaigns/${campaignId}/send`,
+      headers,
+    });
+    expect(otraVez.statusCode).toBe(409);
+  });
+
+  it("sin el permiso, campañas se rechazan con 403", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+
+    const lectura = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/campaigns",
+      headers: sinPermiso.headers,
+    });
+    expect(lectura.statusCode).toBe(403);
+
+    const escritura = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/campaigns",
+      headers: sinPermiso.headers,
+      payload: {
+        name: "x",
+        segmentId: segmentoCampanaId,
+        channel: "whatsapp",
+        templateCode,
+      },
+    });
+    expect(escritura.statusCode).toBe(403);
+  });
+});

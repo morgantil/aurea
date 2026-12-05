@@ -317,6 +317,29 @@ export async function segmentMembers(
 }
 
 /**
+ * Todos los clientes que caen en el segmento ahora mismo, sin paginar — a diferencia de
+ * `segmentMembers` (pensada para una pantalla), esta es para quien necesita la lista completa
+ * una sola vez, como una campaña al lanzarse (`RET-05`).
+ */
+export async function segmentPatientIds(
+  context: EngagementContext,
+  id: string,
+): Promise<{ patientId: string; fullName: string }[]> {
+  return withTenantTx(context, async (tx) => {
+    const fila = await segmentRow(tx, id);
+    const { where, params } = buildWhere(fila.criteria as SegmentCriterion[]);
+    const { rows } = await tx.query(
+      `SELECT p.id, p.full_name FROM crm.patient p WHERE ${where} ORDER BY p.full_name`,
+      params,
+    );
+    return rows.map((r: Record<string, unknown>) => ({
+      patientId: r.id as string,
+      fullName: r.full_name as string,
+    }));
+  });
+}
+
+/**
  * Siembra los seis segmentos predefinidos (RET-02) si todavía no existen. Idempotente por
  * `code`: una segunda corrida no duplica nada.
  */

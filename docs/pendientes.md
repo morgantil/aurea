@@ -2531,3 +2531,27 @@ Con esto, `RET` tiene cuatro de sus nueve requisitos reales construidos (`RET-01
 Siguen, sin ningún bloqueo: `RET-05` (campañas), `RET-06` (puntos de fidelización), `RET-07`
 (membresías), `RET-08` (encuestas de satisfacción), `RET-09` (tablero de retención). Ver
 `docs/historias/HU-070-seguimientos-y-alertas.md`.
+
+---
+
+**2026-12-05 · `HU-071` — campañas, `RET-05`, cero bloqueos**
+
+Tercera parte de la épica `RET`. Una campaña es segmento + plantilla + programación
+(`engagement.campaign`), pero **no reinventa el envío**: al lanzarla, se fija la lista de
+destinatarios contra el segmento tal como está en ese momento y cada uno pasa por
+`enqueueMessage` de `comms` —la misma puerta que usa un recordatorio de turno o una respuesta de
+la bandeja—, así que hereda gratis el consentimiento, la supresión y el horario, sin repetir esa
+lógica. `engagement.campaign_recipient` une cada destinatario con el `comms.message` real que
+generó, así que las métricas (`GET .../metrics`) son siempre una consulta contra esos mensajes
+—nunca un contador separado que se pueda desincronizar— más las respuestas (clientes con al
+menos un mensaje entrante después del lanzamiento).
+
+**Supuestos elegidos (regla 2 de `AGENTS.md`)**: la "programación" es la hora de entrega de cada
+mensaje (ya resuelta por el despachador existente de `comms`), no una tarea aparte que dispare el
+armado de la lista; la lista de destinatarios se fija al lanzar, no sigue creciendo después; un
+destinatario que falla al encolar no frena a los demás, la campaña igual termina en `sent`.
+
+Con esto, `RET` tiene cinco de sus nueve requisitos reales construidos (`RET-01` a `RET-05`).
+Siguen, sin ningún bloqueo: `RET-06` (puntos de fidelización), `RET-07` (membresías), `RET-08`
+(encuestas de satisfacción), `RET-09` (tablero de retención). Ver
+`docs/historias/HU-071-campanas.md`.

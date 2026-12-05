@@ -1,9 +1,18 @@
 /**
  * Módulo de retención y CRM (RET): segmentos, seguimientos, campañas, fidelización.
- * Por ahora: segmentos dinámicos y predefinidos (RET-01/RET-02, HU-069) y seguimientos con sus
- * alertas (RET-03/RET-04, HU-070).
+ * Por ahora: segmentos dinámicos y predefinidos (RET-01/RET-02, HU-069), seguimientos con sus
+ * alertas (RET-03/RET-04, HU-070) y campañas (RET-05, HU-071).
  */
 
+export {
+  type CampaignMetrics,
+  type CampaignSummary,
+  type CreateCampaignInput,
+  campaignMetrics,
+  createCampaign,
+  listCampaigns,
+  sendCampaign,
+} from "./src/application/campaign.ts";
 export {
   closeFollowUp,
   createFollowUp,
@@ -21,8 +30,18 @@ export {
   type SegmentSummary,
   seedPredefinedSegments,
   segmentMembers,
+  segmentPatientIds,
   updateSegment,
 } from "./src/application/segment.ts";
+export {
+  assertChannel,
+  assertName,
+  assertSendable,
+  CAMPAIGN_CHANNELS,
+  CAMPAIGN_STATUSES,
+  type CampaignChannel,
+  type CampaignStatus,
+} from "./src/domain/campaign.ts";
 export {
   ALERT_KINDS,
   type Alert,
@@ -44,5 +63,6 @@ export {
   type SegmentOp,
   type SegmentoPredefinido,
 } from "./src/domain/segment.ts";
+export { campaignRoutes } from "./src/interface/campaign-routes.ts";
 export { followUpRoutes } from "./src/interface/follow-up-routes.ts";
 export { engagementRoutes } from "./src/interface/routes.ts";

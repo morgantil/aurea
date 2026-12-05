@@ -69,6 +69,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-068 | Prorrateo al cambiar de plan desde la consola (HU-005.3)                   | PLT       | Should        | lista    |
 | HU-069 | Retención, CRM y fidelización — segmentos (RET-01/02)                      | RET       | Must/Should   | lista    |
 | HU-070 | Seguimientos y sus alertas (RET-03/04)                                     | RET       | Must/Should   | lista    |
+| HU-071 | Campañas (RET-05)                                                          | RET       | Should        | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

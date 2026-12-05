@@ -386,6 +386,8 @@ export const PERMISSIONS: Record<
     description: "Registrar y cerrar seguimientos de clientes",
     scope: "cartera",
   },
+  "engagement.campaign.read": { description: "Ver campañas y sus métricas", scope: "cartera" },
+  "engagement.campaign.write": { description: "Crear y enviar campañas", scope: "cartera" },
 
   "audit.event.write": {
     description: "Registrar un evento de auditoría manual",
