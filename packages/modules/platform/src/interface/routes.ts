@@ -17,11 +17,12 @@ import {
 } from "../application/invoices.ts";
 import { enabledModules, setFlag, toggleModule } from "../application/modules.ts";
 import { authenticateOperator, type Operador } from "../application/operator-auth.ts";
-import { asignarPlan, cambiarEstadoPlan, listarPlanes } from "../application/plans.ts";
-import { provisionTenantComplete } from "../application/provision-complete.ts";
+import { asignarPlan, cambiarEstadoPlan, crearPlan, listarPlanes } from "../application/plans.ts";
+import { cancelarAlta, provisionTenantComplete } from "../application/provision-complete.ts";
 import { changeTenantStatus, resolveTenantByHost } from "../application/resolve-tenant.ts";
 import { resumenNegocio } from "../application/summary.ts";
 import { abrirSoporte, cerrarSoporte } from "../application/support.ts";
+import { listarCentros, type OrdenCentros } from "../application/tenant-listing.ts";
 import type { TenantStatus } from "../domain/tenant.ts";
 
 /**
@@ -79,6 +80,17 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  /** Cancela un alta que quedó en «Falló»: libera el subdominio para reintentar desde cero. */
+  app.delete("/v1/platform/tenants/:id", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      const { id } = request.params as { id: string };
+      reply.send(await cancelarAlta(id));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
   /** Abre una sesión de soporte sobre un centro; el servidor resuelve el administrador. */
   app.post("/v1/platform/tenants/:id/support-sessions", async (request, reply) => {
     try {
@@ -120,6 +132,34 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requireOperator(request);
       reply.send(await listarPlanes());
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Crea un plan nuevo en el catálogo (HU-005.5). */
+  app.post("/v1/platform/plans", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      const body = request.body as {
+        code?: string;
+        name?: string;
+        priceMinor?: string;
+        currency?: string;
+        limits?: { metric: string; value: number | null }[];
+      };
+      if (!body?.code || !body?.name || body.priceMinor === undefined) {
+        throw new DomainError("VALIDATION_FAILED", "code, name y priceMinor son obligatorios");
+      }
+      reply.code(201).send(
+        await crearPlan({
+          code: body.code,
+          name: body.name,
+          priceMinor: BigInt(body.priceMinor),
+          ...(body.currency ? { currency: body.currency } : {}),
+          ...(body.limits ? { limits: body.limits } : {}),
+        }),
+      );
     } catch (error) {
       fail(reply, error);
     }
@@ -201,18 +241,18 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/platform/tenants", async (request, reply) => {
     try {
-      const operador = await requireOperator(request);
-      const rows = await withPlatformTx(async (tx) => {
-        const { rows: tenants } = await tx.query(
-          `SELECT t.id, t.name, t.status, r.host, t.created_at
-             FROM platform.tenant t
-             LEFT JOIN platform.tenant_route r ON r.tenant_id = t.id
-            ORDER BY t.created_at DESC
-            LIMIT 100`,
-        );
-        return tenants;
+      await requireOperator(request);
+      const query = request.query as { limit?: string; offset?: string; sort?: string };
+      const ordenesValidos: OrdenCentros[] = ["created_at", "mrr", "last_access"];
+      const sort = ordenesValidos.includes(query.sort as OrdenCentros)
+        ? (query.sort as OrdenCentros)
+        : "created_at";
+      const resultado = await listarCentros({
+        ...(query.limit ? { limit: Number(query.limit) } : {}),
+        ...(query.offset ? { offset: Number(query.offset) } : {}),
+        sort,
       });
-      reply.send({ tenants: rows });
+      reply.send(resultado);
     } catch (error) {
       fail(reply, error);
     }

@@ -18,7 +18,7 @@
 | Tablas con aislamiento | **105** verificadas por `check-rls` (verificado 2026-12-05)                                                                                                                                                                |
 | Permiso fino           | **102** endpoints de escritura (de 112) + **45** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-05)                                                                                                |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30)                                                                                                                             |
-| Commits                | 203 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
+| Commits                | 204 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
 
 ## Qué está listo
 
@@ -72,9 +72,9 @@
 
 ## En curso
 
-| Quién  | Qué                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Desde      |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| Claude | `HU-053` a `HU-065` ya pusheadas a `origin/main`, y ahora `HU-004`, `HU-001` y `HU-003` también, cerradas después de años en `borrador` aunque sus módulos ya estaban ✅. **Modo de trabajo desde el 2026-12-05 (pedido explícito del usuario, "apurado con terminarlo")**: avanzar historia por historia sin pedir confirmación en cada una; ante un bloqueo real (credenciales que solo el usuario puede dar, una decisión de negocio que no está en los documentos fuente), anotarlo en `pendientes.md` y seguir con la próxima sin esperar respuesta; si aparece un bug, corregirlo en el momento. Falta todavía `HU-005` (consola de superadmin, la más grande, con gaps reales ya documentados desde el 2026-11-28) en ese mismo estado — ver `pendientes.md`. De `COB` solo queda la factura fiscal (AFIP) — ver `pendientes.md`. Siguiente: `HU-005`, dejando `CPL` e `INT` para el final (pedido explícito del usuario) | 2026-12-05 |
+| Quién  | Qué                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Desde      |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| Claude | `HU-053` a `HU-065` ya pusheadas a `origin/main`, y `HU-004`, `HU-001` y `HU-003` también, cerradas después de años en `borrador`. `HU-005` (consola de superadmin) avanzó mucho — dos bugs reales corregidos (administrador sin permisos, alta fallida que nunca quedaba `failed`), listado con plan/último acceso/paginado, alta con plan, crear plan, cancelar un alta fallida — pero sigue sin cerrarse: faltan piezas genuinas (consumo del mes, centros en riesgo, prorrateo, impersonación real en soporte), ver `docs/historias/HU-005-panel-del-operador.md` y `pendientes.md`. **Modo de trabajo desde el 2026-12-05 (pedido explícito del usuario, "apurado con terminarlo")**: avanzar sin pedir confirmación; ante un bloqueo real, anotarlo en `pendientes.md` y seguir; si aparece un bug, corregirlo en el momento. De `COB` solo queda la factura fiscal (AFIP). Siguiente: seguir backlog, dejando `CPL` e `INT` para el final (pedido explícito del usuario) | 2026-12-05 |
 
 ## Auditoría PO+QA (2026-11-29)
 
@@ -133,10 +133,21 @@ aparecen, se sepa que fueron una elección y no un olvido.
 
 ## Consola de AUREA (superadmin)
 
-Vive en `/admin`, separada de la aplicación del cliente, con su propio token. Hoy permite ingresar,
-ver los centros con su dirección, estado y fecha de alta, crear un centro completo (negocio, sucursal y administrador con clave temporal) y abrir su detalle para suspenderlo o reactivarlo con motivo.
+Vive en `/admin`, separada de la aplicación del cliente, con su propio token. Permite ingresar,
+ver los centros con su dirección, **plan, último acceso y estado, paginado y ordenable** por
+alta/facturación/último acceso; crear un centro completo (negocio, sucursal y administrador con
+clave temporal, **ahora con plan desde el mismo formulario**) y abrir su detalle para suspenderlo
+o reactivarlo con motivo, asignarle plan, o abrir/cerrar una sesión de soporte. Un alta que falló
+se puede **cancelar** (libera el subdominio). El catálogo de planes se puede **crear**, además de
+activar/desactivar un plan existente (bloqueado si tiene centros, con el motivo).
 
 El token es por superadmin y se guarda como `sha256`; el secreto global de desarrollo se retiró.
+
+Corregido el 2026-12-05 (`HU-005`, en curso, no cerrada — ver `pendientes.md`): el administrador
+de un centro dado de alta por la consola podía entrar pero no tenía ningún permiso
+(`bootstrapAdmin`/`seedDefaultRoles` nunca corrían fuera de la ruta `/v1/iam/users`); y un alta
+fallida nunca llegaba a quedar en `failed` de verdad porque el `CHECK` de esa columna nunca
+incluyó ese valor — quedaba trabada en `provisioning` para siempre.
 
 ## Interfaz
 

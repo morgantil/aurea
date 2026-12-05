@@ -2355,13 +2355,11 @@ criterio, contra el código real — ver cada historia para el detalle:
   `sales.discount.override` y el estado `pending_authorization`. El código ya tenía
   `discountPercent()` escrito con un comentario que anticipaba esto, pero nunca se usaba en
   ningún lado — quedó como código muerto hasta ahora.
-- `HU-005` (consola de AUREA / superadmin, 6 partes): la más grande de las cuatro, lejos de
-  cerrarse. `docs/pendientes.md` (entradas del 2026-11-28) ya tenía varios gaps reales sin
-  resolver: alta de superadmin desde la consola, `GET /v1/platform/tenants` sin paginar ni
-  exponer plan/último acceso, alta de centro que no crea el usuario admin si el worker no corre,
-  sin reintento/cancelación de un alta a medias, sin pantalla de planes, y la sesión de soporte
-  devolviendo 500 sin traza. No es un bloqueo — es la épica más grande que queda, candidata a la
-  próxima historia "grande y pesada".
+- `HU-005` (consola de AUREA / superadmin, 6 partes): la más grande de las cuatro. Se avanzó
+  bastante (ver sección nueva más abajo, "Avance sobre las entradas del 2026-11-28") pero
+  **sigue sin cerrarse**: quedan piezas genuinas (consumo del mes en el listado, centros en
+  riesgo en el resumen, prorrateo al cambiar de plan, impersonación real en soporte). Ver
+  "Progreso" en `docs/historias/HU-005-panel-del-operador.md`.
 
 **🟢 `HU-065` — bug encontrado y corregido al construir la pantalla de la bandeja (`COM-08`)**
 Al verificar en el navegador contra la base real: la sección "Mensajes de {paciente}" de
@@ -2370,3 +2368,50 @@ esta historia) no se actualizaba después de responder desde el hilo nuevo de co
 se refrescaba cuando se enviaba por la vía vieja de plantillas. Se corrigió: `responder()` ahora
 también refresca `mensajesDelPaciente`, igual que ya hacía `enviar()`. No quedó nada pendiente de
 este hallazgo, se arregló en el mismo commit.
+
+---
+
+**2026-12-05 · Avance sobre las entradas del 2026-11-28 (consola de AUREA, `HU-005`)**
+Sin reescribir esas entradas (regla 8 de `AGENTS.md`: no se reordena ni se reescribe lo que
+escribió otra sesión) — este bloque dice, para cada una, en qué quedó al día de hoy:
+
+- _"El alta de un centro no crea al administrador del centro"_ y _"El alta queda en «Creando»
+  sin worker"_ — la causa que describían (dependía de un worker consumiendo un evento) ya no
+  existe: `provisionTenantComplete` hace todo sincrónico desde hace rato. Pero al revisarlo hoy
+  se encontró un bug **distinto, real y activo**: ese alta síncrona nunca llamaba a
+  `bootstrapAdmin`/`seedDefaultRoles`, así que el administrador creado por la consola podía
+  entrar pero no tenía ningún permiso (403 en todo). **Corregido.** Ver "Progreso" en la
+  historia.
+- _"La consola no permite reintentar ni cancelar un alta"_ — **corregido, solo la mitad**: se
+  agregó cancelar (borra lo parcial, libera el subdominio). Deliberadamente no hay "reintentar en
+  el lugar" — ver la justificación en la historia. Y de paso se encontró que un alta fallida
+  nunca llegaba a quedar en `failed` de verdad (el `CHECK` de la columna nunca permitió ese
+  valor) — **corregido** con una migración.
+- _"GET /v1/platform/tenants no devuelve plan ni último acceso"_ — **corregido**, con paginado.
+- _"El alta de un centro no permite elegir plan"_ — **corregido**: el formulario ahora pide plan.
+- _"No hay pantalla de planes"_ — **corregido a medias**: ahora se puede crear un plan (antes
+  solo activar/desactivar uno existente). Sigue sin verse el prorrateo de HU-005.3.
+- _"La sesión de soporte devuelve 500 y el registro no dice por qué"_ — probado hoy de punta a
+  punta (nunca había tenido una prueba automatizada): **no reproduce, ya no da 500**. Alguien ya
+  había agregado los `GRANT` que faltaban (`0029`/`0030`) y el log de `error.message`/`error.stack`
+  antes de esta sesión, sin cerrar la nota. Se agregó la prueba que faltaba.
+- _"Las pruebas de plataforma dejan negocios creados en la base"_ — confirmado que ya no pasa:
+  `platform.test.ts` tiene `afterAll` que limpia. La nota quedó desactualizada, no el código.
+- _"La facturación del resumen es estimada, no cobrada"_ — no es un bug: "facturación mensual
+  recurrente" (MRR) es por definición el precio de lista de lo activo, no lo efectivamente
+  cobrado — son dos métricas distintas a propósito, y la pantalla ya lo etiqueta así
+  ("precio de lista de los centros activos"). No se tocó.
+- _"Falta el alta de superadmin desde la consola"_ y _"El token del superadmin no vence y no se
+  rota solo"_ — confirmado que sigue así. No estaba en el criterio de aceptación escrito de
+  `HU-005.0`, así que no se tocó esta vez.
+- Sin tocar (fuera del alcance de esta sesión en consola, son de otras áreas):
+  _"Los negocios de prueba purgados dejan datos huérfanos"_, _"instalar.mjs no instala"_,
+  _"pnpm datos:frescos..."_ (×3), _"El horario de atención..."_, _"El aviso de 'profesional
+  creado'..."_ — todas de infraestructura de pruebas o de otra historia (`HU-024`), no de la
+  consola.
+
+**Hallazgo nuevo, no en las notas del 2026-11-28**: cada corrida de la prueba de planes deja un
+plan nuevo en el catálogo para siempre (no hay "borrar un plan", a propósito — solo desactivar).
+Mismo problema que ya se había encontrado y resuelto para negocios de prueba, pero para planes
+nunca se resolvió. No se implementó un borrado (sería inventar un requisito que `HU-005.5` no
+pide); se deja anotado para quien lo note en la consola real.

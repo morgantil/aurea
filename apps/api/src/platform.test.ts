@@ -299,3 +299,374 @@ describe("cierre de cuenta con período de gracia y exportación (PLT-11, HU-037
     expect(response.statusCode).toBe(412);
   });
 });
+
+describe("el administrador creado desde la consola puede usar el sistema (HU-005.1)", () => {
+  let tenantIdPropio = "";
+
+  afterAll(async () => {
+    if (!tenantIdPropio) return;
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdPropio]);
+    }).catch(() => undefined);
+  });
+
+  it("puede entrar y de verdad operar, no solo loguearse", async () => {
+    const sub = `admin-usable-${Date.now().toString(36)}`;
+    const adminEmail = `admin-${sub}@aurea.local`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: { name: "Admin Usable", subdomain: sub, adminEmail, adminName: "Admin Usable" },
+    });
+    expect(alta.statusCode, JSON.stringify(alta.json())).toBe(201);
+    tenantIdPropio = alta.json().tenantId;
+    const temporaryPassword = alta.json().admin.temporaryPassword;
+
+    const login = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      headers: { "x-tenant-id": tenantIdPropio },
+      payload: { email: adminEmail, password: temporaryPassword },
+    });
+    expect(login.statusCode, JSON.stringify(login.json())).toBe(200);
+    const { userId, token } = login.json();
+
+    // antes de este arreglo, esto daba 403: bootstrapAdmin nunca corría para el alta por consola
+    const crear = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: {
+        "x-tenant-id": tenantIdPropio,
+        "x-user-id": userId,
+        authorization: `Bearer ${token}`,
+      },
+      payload: { fullName: "Paciente de prueba" },
+    });
+    expect(crear.statusCode, JSON.stringify(crear.json())).toBe(201);
+
+    // seedDefaultRoles también corrió: el rol "recepción" quedó listo para repartir
+    const { withTenantTx } = await import("@aurea/db");
+    const roles = await withTenantTx({ tenantId: tenantIdPropio as never }, async (tx) =>
+      tx.query("SELECT key FROM iam.role WHERE key = 'recepcion'"),
+    );
+    expect(roles.rowCount).toBe(1);
+  });
+});
+
+describe("listado de centros con plan y último acceso (HU-005.1)", () => {
+  let tenantIdPropio = "";
+
+  afterAll(async () => {
+    if (!tenantIdPropio) return;
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdPropio]);
+    }).catch(() => undefined);
+  });
+
+  it("devuelve plan, último acceso y el total, paginado", async () => {
+    const sub = `listado-${Date.now().toString(36)}`;
+    const adminEmail = `admin-${sub}@aurea.local`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: { name: "Listado Centro", subdomain: sub, adminEmail, adminName: "Admin Listado" },
+    });
+    tenantIdPropio = alta.json().tenantId;
+    const temporaryPassword = alta.json().admin.temporaryPassword;
+
+    // un plan propio, no "el primero del catálogo": otras corridas dejan planes desactivados
+    // que igual aparecen ahí (crear un plan es para siempre, no hay por qué borrarlo).
+    const planNuevo = await app.inject({
+      method: "POST",
+      url: "/v1/platform/plans",
+      headers: auth,
+      payload: {
+        code: `plan-listado-${Date.now().toString(36)}`,
+        name: "Plan del listado",
+        priceMinor: "999",
+      },
+    });
+    const planId = planNuevo.json().id;
+    const planAsignado = await app.inject({
+      method: "POST",
+      url: `/v1/platform/tenants/${tenantIdPropio}/plan`,
+      headers: auth,
+      payload: { planId },
+    });
+    expect(planAsignado.statusCode, JSON.stringify(planAsignado.json())).toBe(200);
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      headers: { "x-tenant-id": tenantIdPropio },
+      payload: { email: adminEmail, password: temporaryPassword },
+    });
+
+    const lista = await app.inject({
+      method: "GET",
+      url: "/v1/platform/tenants?limit=5&offset=0&sort=last_access",
+      headers: auth,
+    });
+    expect(lista.statusCode, JSON.stringify(lista.json())).toBe(200);
+    expect(typeof lista.json().total).toBe("number");
+    expect(lista.json().tenants.length).toBeLessThanOrEqual(5);
+    const fila = lista.json().tenants.find((t: { id: string }) => t.id === tenantIdPropio);
+    expect(fila, "el tenant recién creado aparece en la primera página").toBeDefined();
+    expect(fila.plan_name).toBe("Plan del listado");
+    expect(fila.last_access_at).toBeTruthy();
+  });
+});
+
+describe("catálogo de planes (HU-005.5)", () => {
+  it("crea un plan con límites, y aparece en el listado con sus módulos", async () => {
+    const code = `plan-prueba-${Date.now().toString(36)}`;
+    const crear = await app.inject({
+      method: "POST",
+      url: "/v1/platform/plans",
+      headers: auth,
+      payload: {
+        code,
+        name: "Plan de prueba",
+        priceMinor: "15000",
+        limits: [{ metric: "seats", value: 3 }],
+      },
+    });
+    expect(crear.statusCode, JSON.stringify(crear.json())).toBe(201);
+
+    const lista = await app.inject({ method: "GET", url: "/v1/platform/plans", headers: auth });
+    const plan = lista.json().planes.find((p: { code: string }) => p.code === code);
+    expect(plan).toBeDefined();
+    expect(plan.active).toBe(true);
+    expect(plan.centros).toBe(0);
+    expect(plan.limites).toEqual([{ metric: "seats", value: 3 }]);
+    expect(Array.isArray(plan.modules)).toBe(true);
+  });
+
+  it("rechaza un código repetido y una métrica desconocida", async () => {
+    const code = `plan-repetido-${Date.now().toString(36)}`;
+    await app.inject({
+      method: "POST",
+      url: "/v1/platform/plans",
+      headers: auth,
+      payload: { code, name: "Uno", priceMinor: "1000" },
+    });
+    const repetido = await app.inject({
+      method: "POST",
+      url: "/v1/platform/plans",
+      headers: auth,
+      payload: { code, name: "Dos", priceMinor: "2000" },
+    });
+    expect(repetido.statusCode).toBe(409);
+
+    const metricaMala = await app.inject({
+      method: "POST",
+      url: "/v1/platform/plans",
+      headers: auth,
+      payload: {
+        code: `otro-${Date.now().toString(36)}`,
+        name: "Otro",
+        priceMinor: "1000",
+        limits: [{ metric: "no-existe", value: 1 }],
+      },
+    });
+    expect(metricaMala.statusCode).toBe(400);
+  });
+
+  it("un plan sin centros se puede desactivar; uno en uso, no", async () => {
+    const sub = `plan-en-uso-${Date.now().toString(36)}`;
+    const code = `plan-uso-${Date.now().toString(36)}`;
+    const crear = await app.inject({
+      method: "POST",
+      url: "/v1/platform/plans",
+      headers: auth,
+      payload: { code, name: "Plan en uso", priceMinor: "500" },
+    });
+    const planId = crear.json().id;
+
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: {
+        name: "Usa El Plan",
+        subdomain: sub,
+        adminEmail: `admin-${sub}@aurea.local`,
+        adminName: "Admin",
+        planId,
+      },
+    });
+    const tenantIdPropio = alta.json().tenantId;
+
+    const bloqueada = await app.inject({
+      method: "POST",
+      url: `/v1/platform/plans/${planId}/status`,
+      headers: auth,
+      payload: { active: false },
+    });
+    expect(bloqueada.statusCode).toBe(412);
+    expect(bloqueada.json().detail).toContain("centro");
+
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdPropio]);
+    }).catch(() => undefined);
+
+    const permitida = await app.inject({
+      method: "POST",
+      url: `/v1/platform/plans/${planId}/status`,
+      headers: auth,
+      payload: { active: false },
+    });
+    expect(permitida.statusCode, JSON.stringify(permitida.json())).toBe(200);
+  });
+});
+
+describe("sesión de soporte (HU-005.4)", () => {
+  let tenantIdPropio = "";
+
+  afterAll(async () => {
+    if (!tenantIdPropio) return;
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdPropio]);
+    }).catch(() => undefined);
+  });
+
+  it("abre, queda auditada, y se puede cerrar antes de vencer", async () => {
+    const sub = `soporte-${Date.now().toString(36)}`;
+    const adminEmail = `admin-${sub}@aurea.local`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: { name: "Con Soporte", subdomain: sub, adminEmail, adminName: "Admin Soporte" },
+    });
+    tenantIdPropio = alta.json().tenantId;
+
+    const abrir = await app.inject({
+      method: "POST",
+      url: `/v1/platform/tenants/${tenantIdPropio}/support-sessions`,
+      headers: auth,
+      payload: { reason: "no puede cargar un turno", minutes: 30 },
+    });
+    expect(abrir.statusCode, JSON.stringify(abrir.json())).toBe(201);
+    expect(abrir.json().userEmail).toBe(adminEmail);
+    const { sessionId } = abrir.json();
+
+    const cerrar = await app.inject({
+      method: "DELETE",
+      url: `/v1/platform/tenants/${tenantIdPropio}/support-sessions/${sessionId}`,
+      headers: auth,
+    });
+    expect(cerrar.statusCode, JSON.stringify(cerrar.json())).toBe(200);
+  });
+
+  it("sin ningún usuario activo en el negocio, se rechaza con un mensaje claro", async () => {
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants/00000000-0000-4000-8000-000000000000/support-sessions",
+      headers: auth,
+      payload: { reason: "no existe este negocio" },
+    });
+    expect(respuesta.statusCode).toBe(404);
+  });
+});
+
+describe("cancelar un alta que falló (HU-005.1)", () => {
+  it("borra lo parcial y libera el subdominio para reintentar", async () => {
+    const sub = `cancelar-${Date.now().toString(36)}`;
+    const { withPlatformTx: tx } = await import("@aurea/db");
+
+    // fuerza un alta fallida insertando directo un tenant 'failed' con la dirección que se va a
+    // querer reusar — simular el camino real (una falla interna de provisionTenantComplete) por
+    // HTTP no es práctico, pero el estado resultante es exactamente el mismo.
+    const tenantIdFallido = await tx(async (q) => {
+      const { rows } = await q.query(
+        `INSERT INTO platform.tenant (id, name, status) VALUES (gen_random_uuid(), 'A medias', 'failed') RETURNING id`,
+      );
+      await q.query(
+        `INSERT INTO platform.tenant_route (id, tenant_id, host, kind) VALUES (gen_random_uuid(), $1, $2, 'subdomain')`,
+        [rows[0].id, `${sub}.aurea.app`],
+      );
+      return rows[0].id as string;
+    });
+
+    const cancelar = await app.inject({
+      method: "DELETE",
+      url: `/v1/platform/tenants/${tenantIdFallido}`,
+      headers: auth,
+    });
+    expect(cancelar.statusCode, JSON.stringify(cancelar.json())).toBe(200);
+
+    const yaNoExiste = await tx(async (q) =>
+      q.query("SELECT 1 FROM platform.tenant WHERE id = $1", [tenantIdFallido]),
+    );
+    expect(yaNoExiste.rowCount).toBe(0);
+
+    // el subdominio queda libre: un alta nueva con la misma dirección funciona
+    const reintentar = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: {
+        name: "Reintentado",
+        subdomain: sub,
+        adminEmail: `admin-${sub}@aurea.local`,
+        adminName: "Admin Reintentado",
+      },
+    });
+    expect(reintentar.statusCode, JSON.stringify(reintentar.json())).toBe(201);
+
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [
+        reintentar.json().tenantId,
+      ]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [
+        reintentar.json().tenantId,
+      ]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [reintentar.json().tenantId]);
+    }).catch(() => undefined);
+  });
+
+  it("no se puede cancelar un negocio que no falló", async () => {
+    const sub = `no-cancelable-${Date.now().toString(36)}`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: {
+        name: "No Cancelable",
+        subdomain: sub,
+        adminEmail: `admin-${sub}@aurea.local`,
+        adminName: "Admin",
+      },
+    });
+    const tenantIdPropio = alta.json().tenantId;
+
+    const cancelar = await app.inject({
+      method: "DELETE",
+      url: `/v1/platform/tenants/${tenantIdPropio}`,
+      headers: auth,
+    });
+    expect(cancelar.statusCode).toBe(412);
+
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdPropio]);
+    }).catch(() => undefined);
+  });
+});

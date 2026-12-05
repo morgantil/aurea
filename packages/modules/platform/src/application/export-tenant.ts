@@ -5,26 +5,9 @@
  * negocio con `tenant_id` entra sola, sin tener que mantener una lista a mano que se desactualiza
  * con cada módulo nuevo.
  */
-import { type Tx, withPlatformTx, withTenantTx } from "@aurea/db";
+import { withPlatformTx, withTenantTx } from "@aurea/db";
 import { DomainError, type TenantId } from "@aurea/kernel";
-
-const ESQUEMAS_EXCLUIDOS = new Set(["public", "platform", "information_schema"]);
-
-async function tablasDeNegocio(tx: Tx): Promise<Array<{ schema: string; table: string }>> {
-  const { rows } = await tx.query(`
-    SELECT n.nspname AS schema, c.relname AS table
-      FROM pg_class c
-      JOIN pg_namespace n ON n.oid = c.relnamespace
-     WHERE c.relkind = 'r'
-       AND n.nspname NOT LIKE 'pg_%'
-       AND EXISTS (
-         SELECT 1 FROM pg_attribute a
-          WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND a.attnum > 0 AND NOT a.attisdropped
-       )
-     ORDER BY 1, 2
-  `);
-  return rows.filter((row) => !ESQUEMAS_EXCLUIDOS.has(row.schema));
-}
+import { tablasDeNegocio } from "./tenant-tables.ts";
 
 export interface TenantExport {
   tenantId: string;

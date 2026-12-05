@@ -5,6 +5,7 @@
 export {
   assignRole,
   authorizeForUser,
+  bootstrapAdmin,
   type CreateUserInput,
   confirmTotp,
   countUsers,
@@ -26,6 +27,7 @@ export {
   revokeSessionById,
   SESSION_TTL_MS,
   type SessionListItem,
+  seedDefaultRoles,
   sessionUser,
   verifyPassword,
 } from "./src/application/iam.ts";

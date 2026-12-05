@@ -12,7 +12,13 @@ export interface Centro {
   status: string;
   host: string | null;
   created_at: string | null;
+  plan_id?: string | null;
+  plan_name?: string | null;
+  plan_price_minor?: string | null;
+  last_access_at?: string | null;
 }
+
+export type OrdenCentros = "created_at" | "mrr" | "last_access";
 
 export interface DetalleCentro {
   id: string;
@@ -79,9 +85,25 @@ function aLista<T>(datos: unknown, campo: string): T[] {
   return Array.isArray(valor) ? (valor as T[]) : [];
 }
 
-export async function centros(token: string): Promise<Centro[]> {
-  const datos = await pedir<unknown>(token, "/v1/platform/tenants");
-  return aLista<Centro>(datos, "tenants");
+export async function centros(
+  token: string,
+  opciones: { limit?: number; offset?: number; sort?: OrdenCentros } = {},
+): Promise<{ tenants: Centro[]; total: number }> {
+  const parametros = new URLSearchParams();
+  if (opciones.limit) parametros.set("limit", String(opciones.limit));
+  if (opciones.offset) parametros.set("offset", String(opciones.offset));
+  if (opciones.sort) parametros.set("sort", opciones.sort);
+  const cadena = parametros.toString();
+  const datos = await pedir<unknown>(token, `/v1/platform/tenants${cadena ? `?${cadena}` : ""}`);
+  const objeto = datos as { total?: number } | null;
+  return { tenants: aLista<Centro>(datos, "tenants"), total: objeto?.total ?? 0 };
+}
+
+/** Cancela un alta que quedó en «Falló»: libera el subdominio. */
+export function cancelarAlta(token: string, tenantId: string): Promise<{ tenantId: string }> {
+  return pedir<{ tenantId: string }>(token, `/v1/platform/tenants/${tenantId}`, {
+    method: "DELETE",
+  });
 }
 
 export interface AltaCentroResponse {
@@ -131,10 +153,26 @@ export interface PlanPlataforma {
   active: boolean;
   centros: number;
   limites: { metric: string; value: number }[];
+  modules: string[];
 }
 
 export function planes(token: string): Promise<{ planes: PlanPlataforma[] }> {
   return pedir<{ planes: PlanPlataforma[] }>(token, "/v1/platform/plans");
+}
+
+export function crearPlan(
+  token: string,
+  input: {
+    code: string;
+    name: string;
+    priceMinor: string;
+    limits?: { metric: string; value: number | null }[];
+  },
+): Promise<{ id: string }> {
+  return pedir<{ id: string }>(token, "/v1/platform/plans", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export function asignarPlan(token: string, tenantId: string, planId: string) {

@@ -77,6 +77,11 @@ Método: se toma el código del módulo, se busca su carpeta en `packages/module
 >
 > Nota (2026-12-05): `COM` pasó a ✅ (`COM-08`/`HU-061`+`HU-065` con pantalla, adaptador de correo
 > real `HU-064`). Mismo criterio: el resumen de abajo no se recalculó entero.
+>
+> Nota (2026-12-05): `PLT` sigue ✅, sin cambio de estado — pero la consola de superadmin
+> (`HU-005`, todavía épica abierta) tuvo dos bugs reales corregidos (administrador de un centro
+> nuevo sin permisos; alta fallida que nunca quedaba `failed`) y avanzó en listado/planes/alta.
+> Ver `docs/historias/HU-005-panel-del-operador.md` y `pendientes.md`.
 
 ## Cómo completarlo requisito por requisito
 

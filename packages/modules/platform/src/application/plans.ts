@@ -6,7 +6,16 @@
  * mensual siempre da cero porque ningún centro tiene plan.
  */
 import { withPlatformTx } from "@aurea/db";
-import { DomainError, type TenantId } from "@aurea/kernel";
+import { DomainError, type TenantId, uuidv7 } from "@aurea/kernel";
+
+const METRICAS_VALIDAS = new Set([
+  "seats",
+  "branches",
+  "patients",
+  "storage_mb",
+  "messages_month",
+  "documents",
+]);
 
 export interface PlanPlataforma {
   id: string;
@@ -17,6 +26,7 @@ export interface PlanPlataforma {
   active: boolean;
   centros: number;
   limites: { metric: string; value: number }[];
+  modules: string[];
 }
 
 export async function listarPlanes(): Promise<{ planes: PlanPlataforma[] }> {
@@ -31,6 +41,9 @@ export async function listarPlanes(): Promise<{ planes: PlanPlataforma[] }> {
     const { rows: limites } = await tx.query(
       `SELECT plan_code, metric, limit_value FROM platform.plan_limit ORDER BY metric`,
     );
+    const { rows: modulos } = await tx.query(
+      `SELECT plan_id, module_key FROM platform.plan_module ORDER BY module_key`,
+    );
 
     return {
       planes: rows.map((fila) => ({
@@ -41,11 +54,70 @@ export async function listarPlanes(): Promise<{ planes: PlanPlataforma[] }> {
         currency: fila.currency,
         active: fila.active,
         centros: Number(fila.centros ?? 0),
+        modules: modulos
+          .filter((modulo) => modulo.plan_id === fila.id)
+          .map((modulo) => modulo.module_key as string),
         limites: limites
           .filter((limite) => limite.plan_code === fila.code)
           .map((limite) => ({ metric: limite.metric, value: Number(limite.limit_value ?? 0) })),
       })),
     };
+  });
+}
+
+/**
+ * Crea un plan nuevo en el catálogo (HU-005.5).
+ *
+ * El código es único y estable: lo usan `platform.plan_limit` y `billing.subscription` para
+ * referenciar el plan sin depender de su `id`. El precio y los límites se fijan al crear; cambiar
+ * uno más tarde es otra operación, no esta.
+ */
+export async function crearPlan(input: {
+  code: string;
+  name: string;
+  priceMinor: bigint;
+  currency?: string;
+  limits?: { metric: string; value: number | null }[];
+}): Promise<{ id: string }> {
+  if (!/^[a-z0-9_-]{2,40}$/.test(input.code)) {
+    throw new DomainError(
+      "VALIDATION_FAILED",
+      "el código debe ser minúsculas, números, guiones o guion bajo (2 a 40 caracteres)",
+    );
+  }
+  if (!input.name.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "el plan necesita un nombre");
+  }
+  if (input.priceMinor < 0n) {
+    throw new DomainError("VALIDATION_FAILED", "el precio no puede ser negativo");
+  }
+  for (const limite of input.limits ?? []) {
+    if (!METRICAS_VALIDAS.has(limite.metric)) {
+      throw new DomainError("VALIDATION_FAILED", `métrica de límite desconocida: ${limite.metric}`);
+    }
+  }
+
+  return withPlatformTx(async (tx) => {
+    const existente = await tx.query("SELECT 1 FROM platform.plan WHERE code = $1", [input.code]);
+    if ((existente.rowCount ?? 0) > 0) {
+      throw new DomainError("CONFLICT", "ya existe un plan con ese código", { code: input.code });
+    }
+
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO platform.plan (id, code, name, price_minor, currency, active)
+       VALUES ($1, $2, $3, $4, $5, true)`,
+      [id, input.code, input.name.trim(), input.priceMinor, input.currency ?? "ARS"],
+    );
+    for (const limite of input.limits ?? []) {
+      await tx.query(
+        `INSERT INTO platform.plan_limit (plan_code, metric, limit_value)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (plan_code, metric) DO UPDATE SET limit_value = EXCLUDED.limit_value`,
+        [input.code, limite.metric, limite.value],
+      );
+    }
+    return { id };
   });
 }
 

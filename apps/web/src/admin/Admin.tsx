@@ -5,13 +5,16 @@ import {
   type Centro,
   cambiarEstadoFactura,
   cambiarEstadoPlan,
+  cancelarAlta,
   centros,
+  crearPlan,
   ErrorAdmin,
   emitirFacturas,
   type FacturaSaaS,
   facturasDelSaas,
   guardarToken,
   leerToken,
+  type OrdenCentros,
   olvidarToken,
   type PlanPlataforma,
   planes,
@@ -30,6 +33,10 @@ import { DetalleCentro } from "./DetalleCentro.tsx";
 export function Admin() {
   const [token, setToken] = useState<string | null>(() => leerToken());
   const [lista, setLista] = useState<Centro[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pagina, setPagina] = useState(0);
+  const [orden, setOrden] = useState<OrdenCentros>("created_at");
+  const TAMANIO_PAGINA = 20;
   const [resumen, setResumen] = useState<ResumenNegocio | null>(null);
   const [catalogo, setCatalogo] = useState<PlanPlataforma[]>([]);
   const [facturas, setFacturas] = useState<FacturaSaaS[]>([]);
@@ -38,38 +45,56 @@ export function Admin() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [altaAbierta, setAltaAbierta] = useState(false);
+  const [planAbierto, setPlanAbierto] = useState(false);
   const [elegido, setElegido] = useState<Centro | null>(null);
 
-  const cargar = useCallback(async (clave: string) => {
-    setCargando(true);
-    setError(null);
-    try {
-      const [datos, numeros, planesDatos] = await Promise.all([
-        centros(clave),
-        resumenNegocio(clave),
-        planes(clave),
-      ]);
-      setLista(datos);
-      setResumen(numeros);
-      setCatalogo(planesDatos.planes);
-      const facturasDatos = await facturasDelSaas(clave).catch(() => ({ facturas: [] }));
-      setFacturas(facturasDatos.facturas);
-    } catch (fallo) {
-      if (fallo instanceof ErrorAdmin && fallo.status === 401) {
-        olvidarToken();
-        setToken(null);
-        setError("Ese token no sirve. Volvé a ingresar.");
-      } else {
-        setError(fallo instanceof Error ? fallo.message : "No pudimos leer los centros.");
+  const cargar = useCallback(
+    async (clave: string) => {
+      setCargando(true);
+      setError(null);
+      try {
+        const [datos, numeros, planesDatos] = await Promise.all([
+          centros(clave, { limit: TAMANIO_PAGINA, offset: pagina * TAMANIO_PAGINA, sort: orden }),
+          resumenNegocio(clave),
+          planes(clave),
+        ]);
+        setLista(datos.tenants);
+        setTotal(datos.total);
+        setResumen(numeros);
+        setCatalogo(planesDatos.planes);
+        const facturasDatos = await facturasDelSaas(clave).catch(() => ({ facturas: [] }));
+        setFacturas(facturasDatos.facturas);
+      } catch (fallo) {
+        if (fallo instanceof ErrorAdmin && fallo.status === 401) {
+          olvidarToken();
+          setToken(null);
+          setError("Ese token no sirve. Volvé a ingresar.");
+        } else {
+          setError(fallo instanceof Error ? fallo.message : "No pudimos leer los centros.");
+        }
+      } finally {
+        setCargando(false);
       }
-    } finally {
-      setCargando(false);
-    }
-  }, []);
+    },
+    [pagina, orden],
+  );
 
   useEffect(() => {
     if (token) void cargar(token);
   }, [token, cargar]);
+
+  async function cancelar(centro: Centro) {
+    if (!token) return;
+    setError(null);
+    setAviso(null);
+    try {
+      await cancelarAlta(token, centro.id);
+      setAviso(`Alta de «${centro.name}» cancelada. El subdominio queda libre.`);
+      await cargar(token);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos cancelar el alta.");
+    }
+  }
 
   async function emitir() {
     if (!token) return;
@@ -205,43 +230,106 @@ export function Admin() {
         ) : null}
 
         {lista.length > 0 ? (
-          <section className="tabla-envoltura" aria-labelledby="tabla-centros">
-            <table>
-              <caption id="tabla-centros">Centros con acceso al sistema</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Centro</th>
-                  <th scope="col">Dirección</th>
-                  <th scope="col">Alta</th>
-                  <th scope="col">Estado</th>
-                  <th scope="col">Ver</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lista.map((centro) => (
-                  <tr key={centro.id}>
-                    <th scope="row">{centro.name}</th>
-                    <td data-etiqueta="Dirección">{centro.host ?? "sin dirección"}</td>
-                    <td data-etiqueta="Alta">
-                      {centro.created_at
-                        ? new Date(centro.created_at).toLocaleDateString("es-AR")
-                        : "sin dato"}
-                    </td>
-                    <td data-etiqueta="Estado">{textoEstado(centro.status)}</td>
-                    <td data-etiqueta="Ver">
-                      <button
-                        type="button"
-                        className="chico secundario"
-                        onClick={() => setElegido(centro)}
-                      >
-                        Abrir
-                      </button>
-                    </td>
+          <>
+            <div className="campo campo-inline">
+              <label htmlFor="orden-centros">Ordenar por</label>
+              <select
+                id="orden-centros"
+                value={orden}
+                onChange={(evento) => {
+                  setOrden(evento.target.value as OrdenCentros);
+                  setPagina(0);
+                }}
+              >
+                <option value="created_at">Alta más reciente</option>
+                <option value="mrr">Facturación</option>
+                <option value="last_access">Último acceso</option>
+              </select>
+            </div>
+            <section className="tabla-envoltura" aria-labelledby="tabla-centros">
+              <table>
+                <caption id="tabla-centros">Centros con acceso al sistema</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Centro</th>
+                    <th scope="col">Dirección</th>
+                    <th scope="col">Plan</th>
+                    <th scope="col">Último acceso</th>
+                    <th scope="col">Alta</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col">Acción</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+                </thead>
+                <tbody>
+                  {lista.map((centro) => (
+                    <tr key={centro.id}>
+                      <th scope="row">{centro.name}</th>
+                      <td data-etiqueta="Dirección">{centro.host ?? "sin dirección"}</td>
+                      <td data-etiqueta="Plan">{centro.plan_name ?? "sin plan"}</td>
+                      <td data-etiqueta="Último acceso">
+                        {centro.last_access_at
+                          ? new Date(centro.last_access_at).toLocaleString("es-AR", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })
+                          : "nunca"}
+                      </td>
+                      <td data-etiqueta="Alta">
+                        {centro.created_at
+                          ? new Date(centro.created_at).toLocaleDateString("es-AR")
+                          : "sin dato"}
+                      </td>
+                      <td data-etiqueta="Estado">{textoEstado(centro.status)}</td>
+                      <td data-etiqueta="Acción">
+                        <div className="acciones">
+                          <button
+                            type="button"
+                            className="chico secundario"
+                            onClick={() => setElegido(centro)}
+                          >
+                            Abrir
+                          </button>
+                          {centro.status === "failed" ? (
+                            <button
+                              type="button"
+                              className="chico secundario"
+                              onClick={() => void cancelar(centro)}
+                              title="Borra lo que llegó a crearse y libera el subdominio"
+                            >
+                              Cancelar
+                            </button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+            {total > TAMANIO_PAGINA ? (
+              <div className="acciones">
+                <button
+                  type="button"
+                  className="secundario chico"
+                  onClick={() => setPagina((p) => Math.max(p - 1, 0))}
+                  disabled={pagina === 0}
+                >
+                  Anterior
+                </button>
+                <p className="ayuda">
+                  Página {pagina + 1} de {Math.ceil(total / TAMANIO_PAGINA)} · {total} centros
+                </p>
+                <button
+                  type="button"
+                  className="secundario chico"
+                  onClick={() => setPagina((p) => p + 1)}
+                  disabled={(pagina + 1) * TAMANIO_PAGINA >= total}
+                >
+                  Siguiente
+                </button>
+              </div>
+            ) : null}
+          </>
         ) : null}
 
         {elegido ? (
@@ -342,6 +430,7 @@ export function Admin() {
                   <th scope="col">Precio</th>
                   <th scope="col">Centros</th>
                   <th scope="col">Límites</th>
+                  <th scope="col">Módulos</th>
                   <th scope="col">Estado</th>
                   <th scope="col">Acción</th>
                 </tr>
@@ -353,6 +442,9 @@ export function Admin() {
                     <td data-etiqueta="Precio">{pesos(plan.priceMinor)}</td>
                     <td data-etiqueta="Centros">{plan.centros}</td>
                     <td data-etiqueta="Límites">{plan.limites.length}</td>
+                    <td data-etiqueta="Módulos">
+                      {plan.modules.length > 0 ? plan.modules.join(", ") : "sin restricción"}
+                    </td>
                     <td data-etiqueta="Estado">{plan.active ? "Activo" : "Desactivado"}</td>
                     <td data-etiqueta="Acción">
                       <button
@@ -377,6 +469,23 @@ export function Admin() {
           <p className="ayuda">
             Un plan en uso no se puede desactivar: primero hay que mover esos centros a otro plan.
           </p>
+
+          {planAbierto ? (
+            <FormaPlan
+              token={token}
+              onCreado={(mensaje) => {
+                setAviso(mensaje);
+                setPlanAbierto(false);
+                void cargar(token);
+              }}
+              onCancelar={() => setPlanAbierto(false)}
+              onError={setError}
+            />
+          ) : (
+            <button type="button" className="secundario" onClick={() => setPlanAbierto(true)}>
+              Nuevo plan
+            </button>
+          )}
         </section>
 
         <section className="tarjeta" aria-labelledby="alta-centro">
@@ -386,6 +495,7 @@ export function Admin() {
           {altaAbierta ? (
             <FormaAlta
               token={token}
+              catalogo={catalogo}
               onCreado={(mensaje) => {
                 setAviso(mensaje);
                 setAltaAbierta(false);
@@ -453,11 +563,13 @@ function Ingreso({ onIngresar }: { onIngresar: (token: string) => void }) {
 
 function FormaAlta({
   token,
+  catalogo,
   onCreado,
   onCancelar,
   onError,
 }: {
   token: string;
+  catalogo: PlanPlataforma[];
   onCreado: (mensaje: string) => void;
   onCancelar: () => void;
   onError: (mensaje: string | null) => void;
@@ -466,6 +578,7 @@ function FormaAlta({
   const [subdominio, setSubdominio] = useState("");
   const [correo, setCorreo] = useState("");
   const [nombreAdmin, setNombreAdmin] = useState("");
+  const [planId, setPlanId] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
   async function enviar(evento: React.FormEvent<HTMLFormElement>) {
@@ -478,6 +591,7 @@ function FormaAlta({
         subdomain: subdominio.trim(),
         adminEmail: correo.trim(),
         adminName: nombreAdmin.trim(),
+        ...(planId ? { planId } : {}),
       });
       onCreado(
         `Centro creado y activo. Entregá estas credenciales una sola vez: ${datos.admin.email} / ${datos.admin.temporaryPassword}`,
@@ -542,6 +656,26 @@ function FormaAlta({
           required
         />
       </div>
+      <div className="campo">
+        <label htmlFor="centro-plan">Plan</label>
+        <select
+          id="centro-plan"
+          value={planId}
+          onChange={(evento) => setPlanId(evento.target.value)}
+        >
+          <option value="">Sin plan (se asigna después)</option>
+          {catalogo
+            .filter((plan) => plan.active)
+            .map((plan) => (
+              <option key={plan.id} value={plan.id}>
+                {plan.name} · {pesos(plan.priceMinor)}
+              </option>
+            ))}
+        </select>
+        <p className="ayuda">
+          Sin plan, la facturación mensual no cuenta a este centro hasta que se le asigne uno.
+        </p>
+      </div>
       <div className="accesos">
         <button
           type="submit"
@@ -554,6 +688,108 @@ function FormaAlta({
           }
         >
           {ocupado ? "Creando…" : "Crear centro"}
+        </button>
+        <button type="button" className="secundario" onClick={onCancelar}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function FormaPlan({
+  token,
+  onCreado,
+  onCancelar,
+  onError,
+}: {
+  token: string;
+  onCreado: (mensaje: string) => void;
+  onCancelar: () => void;
+  onError: (mensaje: string | null) => void;
+}) {
+  const [code, setCode] = useState("");
+  const [nombre, setNombre] = useState("");
+  const [precio, setPrecio] = useState("");
+  const [seats, setSeats] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+
+  async function enviar(evento: React.FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    setOcupado(true);
+    onError(null);
+    try {
+      await crearPlan(token, {
+        code: code.trim(),
+        name: nombre.trim(),
+        priceMinor: String(Math.round(Number(precio) * 100)),
+        ...(seats.trim() ? { limits: [{ metric: "seats", value: Number(seats) }] } : {}),
+      });
+      onCreado(`Plan «${nombre.trim()}» creado.`);
+    } catch (fallo) {
+      onError(fallo instanceof Error ? fallo.message : "No pudimos crear el plan.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <form onSubmit={enviar}>
+      <div className="campo">
+        <label htmlFor="plan-code">Código</label>
+        <input
+          id="plan-code"
+          value={code}
+          onChange={(evento) => setCode(evento.target.value.toLowerCase())}
+          placeholder="profesional-plus"
+          pattern="[a-z0-9_-]{2,40}"
+          aria-describedby="plan-code-ayuda"
+          required
+        />
+        <p id="plan-code-ayuda" className="ayuda">
+          Minúsculas, números, guiones o guion bajo. No se puede cambiar después.
+        </p>
+      </div>
+      <div className="campo">
+        <label htmlFor="plan-nombre">Nombre</label>
+        <input
+          id="plan-nombre"
+          value={nombre}
+          onChange={(evento) => setNombre(evento.target.value)}
+          placeholder="Profesional Plus"
+          required
+        />
+      </div>
+      <div className="campo">
+        <label htmlFor="plan-precio">Precio mensual</label>
+        <input
+          id="plan-precio"
+          type="number"
+          min="0"
+          step="0.01"
+          value={precio}
+          onChange={(evento) => setPrecio(evento.target.value)}
+          placeholder="15000"
+          required
+        />
+      </div>
+      <div className="campo">
+        <label htmlFor="plan-seats">Límite de usuarios (opcional)</label>
+        <input
+          id="plan-seats"
+          type="number"
+          min="0"
+          value={seats}
+          onChange={(evento) => setSeats(evento.target.value)}
+          placeholder="sin límite si se deja vacío"
+        />
+      </div>
+      <div className="accesos">
+        <button
+          type="submit"
+          disabled={ocupado || !code.trim() || !nombre.trim() || !precio.trim()}
+        >
+          {ocupado ? "Creando…" : "Crear plan"}
         </button>
         <button type="button" className="secundario" onClick={onCancelar}>
           Cancelar

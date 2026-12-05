@@ -136,3 +136,74 @@ Escenario: no se puede desactivar un plan en uso
 
 Las cinco pantallas funcionando contra la API, con el ingreso propio y sin exponer datos clínicos.
 Cada una con su prueba de extremo a extremo en el circuito del superadmin.
+
+## Progreso (2026-12-05)
+
+Sigue en `borrador`: es una épica con piezas genuinamente pendientes (ver "Falta todavía" abajo),
+no una historia chica que se cierra de una. Lo que sigue es lo que avanzó en modo autónomo esa
+fecha, sin consultar, incluidos dos bugs serios que nadie había encontrado porque no había
+pruebas automatizadas de nada de esto (`platform.test.ts` no tenía un solo test de alta de
+superadmin-y-permisos, de listado con plan, de catálogo de planes, ni de sesión de soporte).
+
+**Bugs reales encontrados y corregidos** (no features nuevas, comportamiento roto):
+
+1. **El administrador de un centro creado desde la consola podía entrar pero no hacer nada.**
+   `provisionTenantComplete` llamaba a `createUser` directo, sin pasar por la ruta
+   `POST /v1/iam/users` — y es esa ruta, no `createUser`, la que llama a `bootstrapAdmin` y
+   `seedDefaultRoles` para el primer usuario de un negocio. Resultado: todo centro dado de alta
+   por la consola tenía un "administrador" con cero permisos (403 en cualquier cosa). Se corrigió
+   exportando `bootstrapAdmin`/`seedDefaultRoles` desde `@aurea/module-iam` y llamándolos después
+   de `createUser` en `provision-complete.ts`. Verificado con un test que loguea al administrador
+   recién creado y de verdad da de alta un paciente.
+2. **Un alta fallida nunca llegaba a `failed`: quedaba en `provisioning` para siempre.** El
+   `CHECK` de `platform.tenant.status` nunca incluyó `'failed'` (ni en `0002` ni en la ampliación
+   de `0044-cierre-con-gracia.sql`) — el `UPDATE ... SET status = 'failed'` del bloque `catch`
+   fallaba en silencio, atrapado por un `.catch(() => undefined)` pensado para errores de
+   infraestructura, no de datos. Esto es la causa real y actual del síntoma que ya estaba
+   anotado en `pendientes.md` ("el alta queda en «Creando» para siempre") — la causa original
+   (dependía de un worker) ya se había resuelto en otro momento sin que se actualizara esa nota.
+   Se corrigió con una migración (`0046-tenant-failed-status.sql`) que agrega `'failed'` al
+   `CHECK`.
+
+**Construido, con prueba y verificado en el navegador:**
+
+- `GET /v1/platform/tenants` ahora devuelve plan, último acceso (`iam.session.last_seen_at`,
+  requirió un nuevo `GRANT SELECT` para `aurea_platform`) y pagina (`limit`/`offset`/`total`,
+  antes `LIMIT 100` fijo sin forma de ver más). Se puede ordenar por alta, facturación o último
+  acceso.
+- El alta de un centro ahora pide plan desde el formulario (la API ya lo aceptaba; el formulario
+  nunca lo mostraba — por eso la facturación mensual daba siempre $0, como ya decía
+  `pendientes.md`).
+- `POST /v1/platform/plans`: crear un plan nuevo con límites (antes solo se podía activar/
+  desactivar uno existente). El catálogo ahora también expone sus módulos (`modules: string[]`).
+- `DELETE /v1/platform/tenants/:id`: cancela un alta que quedó en `failed` — borra lo que llegó a
+  crearse (entidad legal, sucursal, administrador) por catálogo de tablas (mismo mecanismo que la
+  exportación de `HU-037`, factorizado a `tenant-tables.ts`) y libera el subdominio.
+  **Deliberadamente no hay "reintentar en el lugar"**: un alta fallida nunca se trata como "casi
+  lista" — cancelar y volver a dar de alta con el mismo subdominio es más simple y más seguro que
+  adivinar qué paso quedó a medias. Las tablas de solo inserción (`audit.log`,
+  `audit.support_session`, etc.) no se pueden borrar ni se intenta de verdad: se verifica que
+  estén vacías (lo están siempre, porque un alta fallida nunca llegó a escribir ahí) y se sigue.
+
+**Falta todavía (genuino, no bloqueado por nada externo salvo donde se indica):**
+
+- `HU-005.1`: "consumo del mes" no aparece en el listado de centros (solo plan y último acceso).
+- `HU-005.2`: `resumenNegocio` no calcula "centros en riesgo" (sin ingreso en 14 días o con
+  factura vencida) — el tipo `ResumenNegocio` ni tiene ese campo.
+- `HU-005.3`: cambiar de plan no muestra el prorrateo antes de confirmar (asigna directo).
+- `HU-005.4`: la sesión de soporte **registra** quién, por qué y hasta cuándo, pero no hay ningún
+  mecanismo real de impersonación — `abrirSoporte` no emite ningún token para "entrar como el
+  cliente". Hoy es una bitácora de intención, no la función que describe el escenario "entrar
+  como el cliente" literalmente.
+- `HU-005.0`: alta de otro superadmin solo por `tools/db/operator-add.mjs` (sin consola), y el
+  token de operador no vence ni rota — ya estaba anotado, confirmado que sigue así.
+- `HU-005.1`: subdominio repetido rechaza con 409 pero no sugiere uno libre, como pide el
+  escenario.
+
+**Deuda de higiene de datos encontrada, no corregida (no es código de producto):** cada corrida
+de este archivo de pruebas crea planes nuevos (`crearPlan`) que quedan para siempre en el
+catálogo — a diferencia de los negocios de prueba (que `afterAll` sí borra), no hay limpieza
+porque no existe (ni debería inventarse acá) un "borrar un plan". En una base de desarrollo que
+corre esta suite muchas veces, el catálogo de planes de la consola se llena de "Plan de prueba",
+"Uno", etc. Mismo patrón que ya se había encontrado y resuelto para negocios de prueba — ver
+`pendientes.md`.
