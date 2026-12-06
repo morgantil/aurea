@@ -456,3 +456,103 @@ describe("webhooks salientes (INT-02, HU-077)", () => {
     expect(escritura.statusCode).toBe(403);
   });
 });
+
+describe("importación de clientes (INT-04, HU-078)", () => {
+  async function contarClientes(): Promise<number> {
+    const { withTenantTx } = await import("@aurea/db");
+    return withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query("SELECT count(*)::int AS n FROM crm.patient");
+      return rows[0].n as number;
+    });
+  }
+
+  it("previsualiza sin escribir nada, marcando con su error la fila inválida", async () => {
+    const antes = await contarClientes();
+    const csv = [
+      "fullName,document,email",
+      "Importada Uno,imp-1,importada1@ejemplo.com",
+      "SoloUnNombre,imp-2,",
+      "Importada Tres,imp-3,",
+    ].join("\n");
+
+    const preview = await app.inject({
+      method: "POST",
+      url: "/v1/integrations/imports/patients/preview",
+      headers,
+      payload: { csv },
+    });
+    expect(preview.statusCode, JSON.stringify(preview.json())).toBe(200);
+    expect(preview.json()).toMatchObject({ totalRows: 3, validRows: 2, invalidRows: 1 });
+    expect(await contarClientes()).toBe(antes);
+  });
+
+  it("una fila inválida rechaza la importación entera: cero clientes creados", async () => {
+    const antes = await contarClientes();
+    const csv = ["fullName,document", "Importada Cuatro,imp-4", "SoloUnNombre,imp-5"].join("\n");
+
+    const aplicar = await app.inject({
+      method: "POST",
+      url: "/v1/integrations/imports/patients/apply",
+      headers,
+      payload: { csv },
+    });
+    expect(aplicar.statusCode).toBe(400);
+    expect(await contarClientes()).toBe(antes);
+  });
+
+  it("con todas las filas válidas, crea todos los clientes en una sola llamada", async () => {
+    const antes = await contarClientes();
+    const csv = [
+      "fullName,document,birthDate",
+      "Importada Seis,imp-6,1990-01-01",
+      "Importada Siete,imp-7,",
+    ].join("\n");
+
+    const aplicar = await app.inject({
+      method: "POST",
+      url: "/v1/integrations/imports/patients/apply",
+      headers,
+      payload: { csv },
+    });
+    expect(aplicar.statusCode, JSON.stringify(aplicar.json())).toBe(200);
+    expect(aplicar.json().imported).toBe(2);
+    expect(aplicar.json().patientIds).toHaveLength(2);
+    expect(await contarClientes()).toBe(antes + 2);
+  });
+
+  it("rechaza un archivo vacío", async () => {
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/integrations/imports/patients/preview",
+      headers,
+      payload: { csv: "" },
+    });
+    expect(respuesta.statusCode).toBe(400);
+  });
+
+  it("sin el permiso, no se puede previsualizar ni aplicar", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+
+    const preview = await app.inject({
+      method: "POST",
+      url: "/v1/integrations/imports/patients/preview",
+      headers: sinPermiso.headers,
+      payload: { csv: "fullName\nAna García" },
+    });
+    expect(preview.statusCode).toBe(403);
+
+    const aplicar = await app.inject({
+      method: "POST",
+      url: "/v1/integrations/imports/patients/apply",
+      headers: sinPermiso.headers,
+      payload: { csv: "fullName\nAna García" },
+    });
+    expect(aplicar.statusCode).toBe(403);
+  });
+});

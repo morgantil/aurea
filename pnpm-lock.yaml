@@ -593,6 +593,12 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-billing':
+        specifier: workspace:*
+        version: link:../billing
+      '@aurea/module-crm':
+        specifier: workspace:*
+        version: link:../crm
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam

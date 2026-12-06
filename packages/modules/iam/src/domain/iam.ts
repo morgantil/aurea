@@ -382,6 +382,11 @@ export const PERMISSIONS: Record<
     scope: "tenant",
     sensitive: true,
   },
+  "integrations.import.write": {
+    description: "Previsualizar y aplicar una importación de clientes desde archivo",
+    scope: "tenant",
+    sensitive: true,
+  },
 
   "engagement.segment.read": { description: "Ver segmentos de clientes", scope: "cartera" },
   "engagement.segment.write": {

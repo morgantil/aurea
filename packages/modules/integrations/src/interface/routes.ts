@@ -5,6 +5,7 @@
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { applyPatientImport, previewPatientImport } from "../application/import.ts";
 import {
   chargeSale,
   connect,
@@ -189,14 +190,12 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
       if (!body?.url || !body?.eventTypes) {
         throw new DomainError("VALIDATION_FAILED", "url y eventTypes son obligatorios");
       }
-      reply
-        .code(201)
-        .send(
-          await createWebhookSubscription(contexto(request), {
-            url: body.url,
-            eventTypes: body.eventTypes,
-          }),
-        );
+      reply.code(201).send(
+        await createWebhookSubscription(contexto(request), {
+          url: body.url,
+          eventTypes: body.eventTypes,
+        }),
+      );
     } catch (error) {
       fallo(reply, error);
     }
@@ -225,6 +224,32 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
           query.limit ? Number(query.limit) : 50,
         ),
       });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/integrations/imports/patients/preview", async (request, reply) => {
+    try {
+      await requirePermission("integrations.import.write")(request as AuthedRequest, reply);
+      const body = request.body as { csv?: string };
+      if (!body?.csv) {
+        throw new DomainError("VALIDATION_FAILED", "csv es obligatorio");
+      }
+      reply.send(previewPatientImport(body.csv));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/integrations/imports/patients/apply", async (request, reply) => {
+    try {
+      await requirePermission("integrations.import.write")(request as AuthedRequest, reply);
+      const body = request.body as { csv?: string };
+      if (!body?.csv) {
+        throw new DomainError("VALIDATION_FAILED", "csv es obligatorio");
+      }
+      reply.send(await applyPatientImport(contexto(request), body.csv));
     } catch (error) {
       fallo(reply, error);
     }

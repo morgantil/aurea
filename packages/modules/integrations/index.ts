@@ -1,8 +1,13 @@
 /**
  * Módulo de integraciones: calendario, pagos, mensajería y facturación fiscal detrás de puertos,
- * y webhooks salientes (INT-02, HU-077).
+ * webhooks salientes (INT-02, HU-077) e importación de clientes (INT-04, HU-078).
  */
 
+export {
+  type ApplyImportResult,
+  applyPatientImport,
+  previewPatientImport,
+} from "./src/application/import.ts";
 export {
   chargeSale,
   connect,
@@ -39,6 +44,12 @@ export {
   type WebhookDeliverySummary,
   type WebhookSubscriptionSummary,
 } from "./src/application/webhook.ts";
+export {
+  buildImportPreview,
+  type ImportPreview,
+  type ImportRowPreview,
+  parseCsv,
+} from "./src/domain/import.ts";
 export {
   assertConnectable,
   assertSignature,

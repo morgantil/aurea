@@ -2732,3 +2732,32 @@ estar caído por cualquier causa transitoria.
 
 Sigue, sin bloqueo: `INT-04` (importación de datos) y `HU-005.4` (impersonación real en soporte).
 Ver `docs/historias/HU-077-webhooks-salientes.md`.
+
+---
+
+**2026-12-05 · `HU-078` — importación de clientes, cierra `INT-04`**
+
+Tercera y última de las tres piezas sueltas retomadas tras el cierre de `RET`. Se eligió
+clientes (`crm.patient`) como la entidad a importar — ver supuestos — con cabecera de columnas
+por nombre (`fullName`, `document`, `email`, `phone`, `birthDate`), parseando un CSV mínimo
+propio (comillas, comas dentro de un campo, comilla escapada) sin traer una librería para eso.
+
+**La garantía central del requisito ("una importación con errores no deja datos parciales") se
+logra validando todo antes de escribir una sola fila.** `buildImportPreview` es pura (sin base)
+y usa exactamente `assertPatientInput` de `crm` — la misma regla que el alta manual, no una
+paralela. `applyPatientImport` corre esa validación sobre el archivo completo primero; si una
+sola fila falla, rechaza la importación entera (400) sin tocar la base. Si todas pasan, revisa
+una sola vez el límite de clientes del plan para todo el lote (`assertCanAdd(..., "patients",
+cantidad)`) e inserta todas las filas dentro de una única transacción.
+
+**Supuestos elegidos (regla 2 de `AGENTS.md`)**: clientes es la entidad elegida (la que de
+verdad bloquea operar sin ella, entre las candidatas razonables); la importación solo crea, no
+actualiza ni concilia duplicados — mismo criterio que ya tiene el alta manual, que tampoco
+bloquea por duplicados; una fila importada no dispara los eventos de una alta manual (es una
+migración masiva, no un alta nueva una por una); sin historial de importaciones, porque el
+criterio de aceptación no lo pide.
+
+**Con esta historia, las tres piezas sueltas quedan resueltas** (`HU-076` consumo del mes,
+`HU-077` webhooks salientes, `HU-078` importación). Sigue, sin bloqueo, la única historia
+conocida que falta: `HU-005.4` (impersonación real en soporte). Ver
+`docs/historias/HU-078-importacion-de-clientes.md`.
