@@ -4,6 +4,7 @@
  */
 
 import { isDomainError, type TenantId } from "@aurea/kernel";
+import { recordAccess } from "@aurea/module-audit";
 import { cancelAppointmentReminders, enqueueMessage, getMessagePort } from "@aurea/module-comms";
 import { sendSatisfactionSurvey } from "@aurea/module-engagement";
 import { consumeForAppointment } from "@aurea/module-inventory";
@@ -188,4 +189,67 @@ export async function handleAppointmentRescheduled(
       recordatorios,
     }),
   );
+}
+
+/**
+ * Auditoría de eventos de IAM (IAM-14, AUD-01, HU-085): `iam` no puede depender de `audit`
+ * (dependencia circular, `audit` ya depende de `iam` para `requirePermission`), así que estos
+ * tres eventos que `iam` ya publicaba desde antes se consumen acá, igual que ya se hace con
+ * `iam.user.invited`/`iam.password_reset.requested` por el mismo motivo con `comms`.
+ */
+export async function handleUserLoggedIn(
+  payload: unknown,
+  eventId: string,
+  tenantId: string,
+): Promise<void> {
+  const { userId, mfa } = payload as { userId: string; mfa: boolean };
+  await recordAccess(
+    { tenantId: tenantId as TenantId },
+    { action: "iam.user.logged_in", entityType: "iam.user", entityId: userId, detail: { mfa } },
+  );
+  console.log(JSON.stringify({ nivel: "info", evento: "iam.user.logged_in", id: eventId }));
+}
+
+export async function handleLoginFailed(
+  payload: unknown,
+  eventId: string,
+  tenantId: string,
+): Promise<void> {
+  const { userId, attempts, lockedUntil } = payload as {
+    userId: string;
+    attempts: number;
+    lockedUntil: string | null;
+  };
+  await recordAccess(
+    { tenantId: tenantId as TenantId },
+    {
+      action: "iam.login.failed",
+      entityType: "iam.user",
+      entityId: userId,
+      detail: { attempts, lockedUntil },
+    },
+  );
+  console.log(JSON.stringify({ nivel: "info", evento: "iam.login.failed", id: eventId }));
+}
+
+export async function handleRoleAssigned(
+  payload: unknown,
+  eventId: string,
+  tenantId: string,
+): Promise<void> {
+  const { userId, roleId, branchId } = payload as {
+    userId: string;
+    roleId: string;
+    branchId: string | null;
+  };
+  await recordAccess(
+    { tenantId: tenantId as TenantId },
+    {
+      action: "iam.role.assigned",
+      entityType: "iam.user",
+      entityId: userId,
+      detail: { roleId, branchId },
+    },
+  );
+  console.log(JSON.stringify({ nivel: "info", evento: "iam.role.assigned", id: eventId }));
 }

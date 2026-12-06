@@ -7,6 +7,7 @@
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { record } from "@aurea/module-audit";
 import { assertCanAdd } from "@aurea/module-billing";
 import {
   assertPatientContactUpdate,
@@ -214,6 +215,12 @@ export async function setConsent(
   source = "system",
 ) {
   return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT granted FROM crm.consent WHERE tenant_id = $1 AND patient_id = $2 AND kind = $3",
+      [context.tenantId, patientId, kind],
+    );
+    const anterior: boolean | null = rows[0] ? rows[0].granted : null;
+
     await tx.query(
       `INSERT INTO crm.consent (tenant_id, patient_id, kind, granted, source, created_by)
        VALUES ($1, $2, $3, $4, $5, $6)
@@ -230,6 +237,12 @@ export async function setConsent(
         payload: { patientId, kind, granted },
       }),
     );
+    await record(tx, context, {
+      action: "crm.consent.changed",
+      entityType: "crm.patient",
+      entityId: patientId,
+      detail: { kind, before: anterior, after: granted, source },
+    });
     return { patientId, kind, granted };
   });
 }

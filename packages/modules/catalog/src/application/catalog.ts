@@ -4,6 +4,7 @@
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { record } from "@aurea/module-audit";
 import {
   assertPackageInput,
   assertServiceInput,
@@ -96,12 +97,14 @@ export async function setPrice(
 
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT id, valid_from::text AS valid_from FROM catalog.service_price
+      `SELECT id, valid_from::text AS valid_from, amount_minor, currency
+         FROM catalog.service_price
         WHERE service_id = $1 AND branch_id = $2 AND valid_to IS NULL`,
       [input.serviceId, branchId],
     );
 
     let cerradas = 0;
+    let anterior: { amountMinor: string; currency: string; validFrom: string } | null = null;
     for (const fila of rows) {
       if (fila.valid_from >= desde) {
         throw new DomainError(
@@ -114,6 +117,11 @@ export async function setPrice(
         fila.id,
         closingDateFor(desde),
       ]);
+      anterior = {
+        amountMinor: String(fila.amount_minor),
+        currency: fila.currency,
+        validFrom: fila.valid_from,
+      };
       cerradas += 1;
     }
 
@@ -147,6 +155,21 @@ export async function setPrice(
         },
       }),
     );
+
+    await record(tx, context, {
+      action: "catalog.price.changed",
+      entityType: "catalog.service",
+      entityId: input.serviceId,
+      detail: {
+        branchId,
+        before: anterior,
+        after: {
+          amountMinor: input.amountMinor.toString(),
+          currency: input.currency ?? "ARS",
+          validFrom: desde,
+        },
+      },
+    });
 
     return { priceId, closedPrevious: cerradas };
   });

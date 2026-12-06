@@ -14,6 +14,7 @@ const sendMensaje = vi.fn().mockResolvedValue({ providerId: "prov-1" });
 const getMessagePort = vi.fn().mockReturnValue({ send: sendMensaje });
 const getAppointmentSlot = vi.fn();
 const waitlistMatches = vi.fn().mockResolvedValue([]);
+const recordAccess = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("@aurea/module-staff", () => ({ accrueForAppointment }));
 vi.mock("@aurea/module-inventory", () => ({ consumeForAppointment }));
@@ -23,12 +24,16 @@ vi.mock("@aurea/module-comms", () => ({
   getMessagePort,
 }));
 vi.mock("@aurea/module-scheduling", () => ({ getAppointmentSlot, waitlistMatches }));
+vi.mock("@aurea/module-audit", () => ({ recordAccess }));
 
 const {
   handleAppointmentStatusChanged,
   handleAppointmentRescheduled,
   handleUserInvited,
   handlePasswordResetRequested,
+  handleUserLoggedIn,
+  handleLoginFailed,
+  handleRoleAssigned,
 } = await import("./handlers.ts");
 
 const TENANT_ID = "90a70000-1111-4111-8111-000000000001";
@@ -266,5 +271,68 @@ describe("invitaciones y recuperación de contraseña (IAM-08/09, HU-081)", () =
     expect(enviado.channel).toBe("email");
     expect(enviado.to).toBe("recupera@demo.test");
     expect(enviado.body).toContain("token-reset-456");
+  });
+});
+
+describe("auditoría de eventos de IAM (IAM-14, AUD-01, HU-085)", () => {
+  const USER_ID = "90a70000-7777-4777-8777-000000000007";
+  const ROLE_ID = "90a70000-8888-4888-8888-000000000008";
+
+  beforeEach(() => {
+    recordAccess.mockClear();
+  });
+
+  it("un login exitoso queda auditado con el usuario y si usó segundo factor", async () => {
+    await handleUserLoggedIn({ userId: USER_ID, mfa: true }, "evt-20", TENANT_ID);
+
+    expect(recordAccess).toHaveBeenCalledTimes(1);
+    const llamada1 = recordAccess.mock.calls.at(0);
+    if (!llamada1) throw new Error("no se llamó a recordAccess");
+    const [contexto, entrada] = llamada1;
+    expect(contexto).toMatchObject({ tenantId: TENANT_ID });
+    expect(entrada).toMatchObject({
+      action: "iam.user.logged_in",
+      entityType: "iam.user",
+      entityId: USER_ID,
+      detail: { mfa: true },
+    });
+  });
+
+  it("un login fallido queda auditado con los intentos acumulados", async () => {
+    await handleLoginFailed(
+      { userId: USER_ID, attempts: 3, lockedUntil: null },
+      "evt-21",
+      TENANT_ID,
+    );
+
+    expect(recordAccess).toHaveBeenCalledTimes(1);
+    const llamada2 = recordAccess.mock.calls.at(0);
+    if (!llamada2) throw new Error("no se llamó a recordAccess");
+    const [, entrada] = llamada2;
+    expect(entrada).toMatchObject({
+      action: "iam.login.failed",
+      entityType: "iam.user",
+      entityId: USER_ID,
+      detail: { attempts: 3, lockedUntil: null },
+    });
+  });
+
+  it("otorgar un rol queda auditado", async () => {
+    await handleRoleAssigned(
+      { userId: USER_ID, roleId: ROLE_ID, branchId: BRANCH_ID },
+      "evt-22",
+      TENANT_ID,
+    );
+
+    expect(recordAccess).toHaveBeenCalledTimes(1);
+    const llamada3 = recordAccess.mock.calls.at(0);
+    if (!llamada3) throw new Error("no se llamó a recordAccess");
+    const [, entrada] = llamada3;
+    expect(entrada).toMatchObject({
+      action: "iam.role.assigned",
+      entityType: "iam.user",
+      entityId: USER_ID,
+      detail: { roleId: ROLE_ID, branchId: BRANCH_ID },
+    });
   });
 });

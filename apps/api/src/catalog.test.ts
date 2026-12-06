@@ -11,10 +11,13 @@ let headers: Record<string, string>;
 const SUCURSAL = "aaaaaaaa-0000-4000-8000-00000000000a";
 
 let serviceId = "";
+let adminUserId = "";
 
 beforeAll(async () => {
   await app.ready();
-  headers = (await crearSesionDePrueba(app, tenantId)).headers;
+  const sesion = await crearSesionDePrueba(app, tenantId);
+  headers = sesion.headers;
+  adminUserId = sesion.userId;
 });
 
 afterAll(async () => {
@@ -150,5 +153,31 @@ describe("catálogo", () => {
       payload: { code: "pack-2", name: "Vacío", price: "0.00", items: [] },
     });
     expect(vacio.statusCode).toBe(400);
+  });
+
+  it("un cambio de precio queda auditado con el anterior y el nuevo (AUD-03, HU-084)", async () => {
+    const cambio = await app.inject({
+      method: "POST",
+      url: `/v1/catalog/services/${serviceId}/prices`,
+      headers,
+      payload: { amount: "999.00", branchId: SUCURSAL, validFrom: "2099-01-01" },
+    });
+    expect(cambio.statusCode, JSON.stringify(cambio.json())).toBe(201);
+
+    const historia = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/catalog.service/${serviceId}`,
+      headers,
+    });
+    expect(historia.statusCode, JSON.stringify(historia.json())).toBe(200);
+    const entrada = historia
+      .json()
+      .history.find(
+        (fila: { action: string; detail: { after?: { amountMinor?: string } } }) =>
+          fila.action === "catalog.price.changed" && fila.detail?.after?.amountMinor === "99900",
+      );
+    expect(entrada, JSON.stringify(historia.json())).toBeTruthy();
+    expect(entrada.actor_user_id).toBe(adminUserId);
+    expect(entrada.detail.before).toBeTruthy();
   });
 });

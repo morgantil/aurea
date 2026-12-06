@@ -15,8 +15,11 @@ import { on, onEveryEvent, run, stop } from "./dispatcher.ts";
 import {
   handleAppointmentRescheduled,
   handleAppointmentStatusChanged,
+  handleLoginFailed,
   handlePasswordResetRequested,
+  handleRoleAssigned,
   handleUserInvited,
+  handleUserLoggedIn,
 } from "./handlers.ts";
 import { schedule, startScheduler } from "./scheduled.ts";
 
@@ -42,6 +45,12 @@ on("iam.user.created", async (_payload, eventId) => {
 // de `iam` — `iam` no puede depender de `comms` (circular, `comms` ya depende de `iam`)
 on("iam.user.invited", handleUserInvited);
 on("iam.password_reset.requested", handlePasswordResetRequested);
+
+// auditoría de eventos de IAM (IAM-14, AUD-01, HU-085): mismo motivo que arriba, `iam` no puede
+// depender de `audit` (dependencia circular).
+on("iam.user.logged_in", handleUserLoggedIn);
+on("iam.login.failed", handleLoginFailed);
+on("iam.role.assigned", handleRoleAssigned);
 
 on("scheduling.appointment.status_changed", handleAppointmentStatusChanged);
 on("scheduling.appointment.rescheduled", handleAppointmentRescheduled);

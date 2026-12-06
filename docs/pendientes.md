@@ -3084,3 +3084,24 @@ honestidad sobre lo que dice la tabla.
 La tabla solo lista `CPL-01` a `CPL-07` como faltantes; `CPL-08` (resistencia a inyección) tampoco
 está construido de forma deliberada (la protección que existe es un efecto colateral de qué
 intents hay, no una política explícita) y no tiene ningún conjunto de pruebas adversariales.
+
+---
+
+## Construcción de lo encontrado en la auditoría (2026-12-06, bloque "acotado")
+
+**✅ 2026-12-06 · `HU-084`/`HU-085` — `AUD-01`, `AUD-03`, `RT-08`, `IAM-14` resueltos**
+`audit.record()` ya existía pero solo se usaba para sesiones de soporte. Ahora `catalog.setPrice`
+y `crm.setConsent` lo llaman dentro de su propia transacción (`HU-084`); `iam.assignRole`,
+`iam.user.logged_in` e `iam.login.failed` se auditan desde `apps/worker` consumiendo los eventos
+que `iam` ya publicaba (`HU-085`), porque `audit` depende de `iam` y no al revés puede ser.
+Se puede reconstruir la historia de un precio, un permiso, un consentimiento y un login/intento
+fallido — exactamente los ejemplos de `RT-08`. Ver `docs/historias/HU-084-*.md` y `HU-085-*.md`.
+
+**2026-12-06 · `pnpm lint` falla contra Markdown en ~20 historias viejas, sin relación con nada de esto**
+Encontrado al correr `pnpm verify` después de `HU-084`/`085`: el formateador de Biome reescribiría
+tablas y énfasis (`*texto*` → `_texto_`, alineación de columnas) en historias como `HU-002`,
+`HU-027`, `HU-029`, `HU-030` y otras. Verificado que **ya fallaba antes de esta sesión** (contra
+el commit previo a la auditoría de cobertura, `79bdd16`): no lo causó ningún trabajo de hoy.
+→ Lo destraba: correr `pnpm biome check --write docs/historias/` en una pasada propia, sin
+mezclarla con ninguna historia de funcionalidad (regla 1 de `AGENTS.md`) — es un cambio
+transversal de formato, no de contenido.

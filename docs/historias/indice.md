@@ -82,6 +82,8 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-081 | Invitaciones y recuperación de contraseña (IAM-08/09)                      | IAM       | Must          | lista    |
 | HU-082 | Credenciales de servicio (IAM-13)                                          | IAM       | Should        | lista    |
 | HU-083 | Aprobaciones para acciones sensibles (IAM-11)                              | IAM       | Should        | lista    |
+| HU-084 | Auditoría de cambios de negocio (AUD-01/03, RT-08)                         | AUD       | Must          | lista    |
+| HU-085 | Auditoría de eventos de IAM (IAM-14, AUD-01)                               | IAM       | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

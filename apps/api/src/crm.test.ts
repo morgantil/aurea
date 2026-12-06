@@ -11,10 +11,13 @@ let headers: Record<string, string>;
 
 let patientId = "";
 let tagId = "";
+let adminUserId = "";
 
 beforeAll(async () => {
   await app.ready();
-  headers = (await crearSesionDePrueba(app, tenantId)).headers;
+  const sesion = await crearSesionDePrueba(app, tenantId);
+  headers = sesion.headers;
+  adminUserId = sesion.userId;
 });
 
 afterAll(async () => {
@@ -183,5 +186,46 @@ describe("clientes", () => {
       headers,
     });
     expect(ficha.json().tags.map((t: { name: string }) => t.name)).toContain("VIP");
+  });
+
+  it("un cambio de consentimiento queda auditado con el anterior y el nuevo (RT-08, HU-084)", async () => {
+    const primero = await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientId}/consents`,
+      headers,
+      payload: { kind: "whatsapp", granted: true, source: "mostrador" },
+    });
+    expect(primero.statusCode).toBe(200);
+
+    const revocado = await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientId}/consents`,
+      headers,
+      payload: { kind: "whatsapp", granted: false, source: "mostrador" },
+    });
+    expect(revocado.statusCode).toBe(200);
+
+    const historia = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/crm.patient/${patientId}`,
+      headers,
+    });
+    expect(historia.statusCode, JSON.stringify(historia.json())).toBe(200);
+    const entradas = historia
+      .json()
+      .history.filter(
+        (fila: { action: string; detail: { kind?: string } }) =>
+          fila.action === "crm.consent.changed" && fila.detail?.kind === "whatsapp",
+      );
+    expect(entradas.length, JSON.stringify(entradas)).toBeGreaterThanOrEqual(2);
+    const primera = entradas.find(
+      (fila: { detail: { after?: boolean } }) => fila.detail.after === true,
+    );
+    const segunda = entradas.find(
+      (fila: { detail: { after?: boolean } }) => fila.detail.after === false,
+    );
+    expect(primera.detail.before).toBeNull();
+    expect(segunda.detail.before).toBe(true);
+    expect(primera.actor_user_id).toBe(adminUserId);
   });
 });

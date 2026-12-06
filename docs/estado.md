@@ -353,8 +353,36 @@ requisito por requisito contra el código, solo contra lo que afirmaba cada hist
 
 Todas las correcciones, fila por fila, están en `cobertura-requisitos.md`. Todo lo que no tenía ya
 una entrada quedó anotado en `pendientes.md` (sección "Auditoría de cobertura real"). No se tocó
-ningún código en esta auditoría — es trabajo de documentación. Queda pendiente, con el usuario,
-decidir el orden en que se construye lo que falta.
+ningún código en esta auditoría — es trabajo de documentación.
+
+**El usuario confirmó el plan y pidió empezar a construir lo encontrado**, en dos grupos: lo
+acotado (sin decisión de producto pendiente) se encara ya, sin pedir confirmación por historia; lo
+que necesita una decisión (`RT-11`, `RT-14`, `CAT`, `PLN`) se avisa antes de tocar código.
+
+## HU-084/HU-085 — auditoría conectada a cambios reales de negocio (AUD-01, AUD-03, RT-08, IAM-14)
+
+Primer bloque del grupo "acotado". `audit.record()` existía desde el principio pero solo se usaba
+para sesiones de soporte — ningún cambio de negocio real quedaba auditado con su valor anterior y
+posterior, que es exactamente lo que pide `RT-08` ("se puede reconstruir la historia de un precio,
+un permiso y un consentimiento").
+
+`HU-084` cablea los dos casos directos: `catalog.setPrice` y `crm.setConsent` llaman `record()`
+dentro de su propia transacción. `HU-085` resuelve el tercero (`iam.assignRole`, "un permiso") y
+`IAM-14` (login/logout) de otra forma, por una razón de arquitectura real: `@aurea/module-audit`
+ya depende de `@aurea/module-iam` (para `requirePermission` en sus propias rutas), así que `iam`
+llamando a `audit` sería una dependencia circular. El proyecto ya había resuelto este mismo
+problema antes (`iam.user.invited` no lo maneja `iam`, lo maneja `apps/worker`, porque `iam`
+tampoco puede depender de `comms`) — `HU-085` sigue el mismo camino: `iam.user.logged_in`,
+`iam.login.failed` e `iam.role.assigned` ya se publicaban al outbox desde hace tiempo; ahora el
+trabajador los consume y llama `recordAccess`.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`, 3 de siempre, por
+versión de Node) — y un hallazgo nuevo, sin relación con este trabajo: `pnpm lint` ya fallaba
+contra `main` *antes* de esta sesión (verificado contra el commit previo a la auditoría de
+cobertura) por formato de Markdown en ~20 historias viejas (`HU-002`, `HU-027`, `HU-029`,
+`HU-030`, entre otras) — tablas y énfasis que el formateador actual reescribiría distinto. No es
+nada de este trabajo ni de la auditoría; quedó anotado en `pendientes.md` para resolverlo aparte,
+sin mezclarlo con historias de funcionalidad.
 
 ## Interfaz
 
