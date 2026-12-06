@@ -2761,3 +2761,39 @@ criterio de aceptación no lo pide.
 `HU-077` webhooks salientes, `HU-078` importación). Sigue, sin bloqueo, la única historia
 conocida que falta: `HU-005.4` (impersonación real en soporte). Ver
 `docs/historias/HU-078-importacion-de-clientes.md`.
+
+---
+
+**2026-12-05 · `HU-079` — impersonación real en soporte, cierra `HU-005.4`**
+
+Última historia conocida de las que quedaron pendientes. `abrirSoporte` dejó de ser solo una
+bitácora de intención: ahora emite un token de sesión real para el administrador del centro, con
+el mismo vencimiento que la sesión de soporte.
+
+**Dos columnas nuevas en `iam.session`, ambas opcionales** (`support_session_id`,
+`expires_at`): una sesión normal (login con contraseña) no las toca, vive sus 12 horas de
+siempre. `sessionUser` —el único lugar por el que pasa **todo** pedido autenticado del
+sistema— ahora también revisa `expires_at`, así "la sesión vence sola" (`HU-005.4`) se cumple en
+ese único lugar, no en un reloj aparte que alguien podría olvidar mantener sincronizado. Cerrar
+la sesión de soporte antes de tiempo (`cerrarSoporte`) revoca el token de inmediato, no espera a
+que venza solo.
+
+**El aviso ("el cliente ve un aviso de que hay una sesión abierta") es una consulta, no un
+empuje.** `activeSupportSession` (de `audit`, ya existía sin usarse desde ningún lado) ahora
+acepta preguntarse solo por `userId`, sin necesitar saber de antemano qué operador abrió la
+sesión — así el propio administrador impersonado puede preguntar "¿tengo una sesión de soporte
+abierta ahora?" con su propia sesión. Se agregó un banner real en la aplicación del negocio
+(`apps/web`) que hace esa consulta cada 30 segundos y se muestra solo mientras hay una sesión
+activa — verificado en el navegador con Playwright: aparece al abrir la sesión de soporte,
+desaparece al cerrarla.
+
+**Supuestos elegidos (regla 2 de `AGENTS.md`)**: el aviso es una consulta porque construir un
+canal de notificación empujada sería una historia de infraestructura mucho más grande que lo que
+pide `HU-005.4`; no hay ruta nueva para "emitir un token para cualquier usuario" —
+`issueSupportSessionToken` solo se llama desde `abrirSoporte`, nunca se expone directo; el
+vencimiento de la sesión de soporte y el del token son el mismo, no dos números para una sola
+garantía.
+
+**Con esta historia, no queda ninguna pieza pendiente conocida de las que el usuario había
+pedido seguir tras el cierre de la épica `RET`.** Ver
+`docs/historias/HU-079-impersonacion-real-en-soporte.md`.

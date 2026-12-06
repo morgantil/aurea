@@ -634,6 +634,139 @@ describe("sesión de soporte (HU-005.4)", () => {
     expect(cerrar.statusCode, JSON.stringify(cerrar.json())).toBe(200);
   });
 
+  it("entrar como el cliente (HU-079): el token funciona de verdad contra la API del negocio", async () => {
+    const sub = `impersona-${Date.now().toString(36)}`;
+    const adminEmail = `admin-${sub}@aurea.local`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: { name: "Impersonado", subdomain: sub, adminEmail, adminName: "Admin Impersonado" },
+    });
+    const tenantIdImpersonado = alta.json().tenantId;
+
+    const abrir = await app.inject({
+      method: "POST",
+      url: `/v1/platform/tenants/${tenantIdImpersonado}/support-sessions`,
+      headers: auth,
+      payload: { reason: "entrando a ayudar con un problema de facturación", minutes: 30 },
+    });
+    expect(abrir.statusCode, JSON.stringify(abrir.json())).toBe(201);
+    const { token, userId, sessionId } = abrir.json();
+    expect(token).toBeTruthy();
+
+    const comoElCliente = await app.inject({
+      method: "GET",
+      url: "/v1/auth/me",
+      headers: { "x-tenant-id": tenantIdImpersonado, authorization: `Bearer ${token}` },
+    });
+    expect(comoElCliente.statusCode, JSON.stringify(comoElCliente.json())).toBe(200);
+    expect(comoElCliente.json().userId).toBe(userId);
+
+    // el aviso (HU-005.4): el propio administrador puede preguntar si hay una sesión abierta,
+    // sin saber de antemano qué operador lo está ayudando — con su propia sesión de negocio
+    // (acá, la misma sesión de soporte: mientras dura, el administrador "es" esa sesión)
+    const aviso = await app.inject({
+      method: "GET",
+      url: `/v1/support/sessions/active?userId=${userId}`,
+      headers: {
+        "x-tenant-id": tenantIdImpersonado,
+        "x-user-id": userId,
+        authorization: `Bearer ${token}`,
+      },
+    });
+    expect(aviso.statusCode, JSON.stringify(aviso.json())).toBe(200);
+    expect(aviso.json().active).toMatchObject({ id: sessionId });
+
+    const cerrar = await app.inject({
+      method: "DELETE",
+      url: `/v1/platform/tenants/${tenantIdImpersonado}/support-sessions/${sessionId}`,
+      headers: auth,
+    });
+    expect(cerrar.statusCode).toBe(200);
+
+    // cerrar corta el token de inmediato, no espera a que venza solo
+    const yaNoFunciona = await app.inject({
+      method: "GET",
+      url: "/v1/auth/me",
+      headers: { "x-tenant-id": tenantIdImpersonado, authorization: `Bearer ${token}` },
+    });
+    expect(yaNoFunciona.statusCode).toBe(401);
+
+    // para preguntar después de cerrada la sesión de soporte hace falta una sesión propia: la
+    // de impersonación ya está revocada
+    const loginPropio = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      headers: { "x-tenant-id": tenantIdImpersonado },
+      payload: { email: adminEmail, password: alta.json().admin.temporaryPassword },
+    });
+    const avisoDespues = await app.inject({
+      method: "GET",
+      url: `/v1/support/sessions/active?userId=${userId}`,
+      headers: {
+        "x-tenant-id": tenantIdImpersonado,
+        "x-user-id": userId,
+        authorization: `Bearer ${loginPropio.json().token}`,
+      },
+    });
+    expect(avisoDespues.json().active).toBeNull();
+
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [
+        tenantIdImpersonado,
+      ]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [
+        tenantIdImpersonado,
+      ]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdImpersonado]);
+    }).catch(() => undefined);
+  });
+
+  it("la sesión vence sola: pasado su tiempo máximo, el token deja de funcionar", async () => {
+    const sub = `vence-${Date.now().toString(36)}`;
+    const adminEmail = `admin-${sub}@aurea.local`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: { name: "Vence Solo", subdomain: sub, adminEmail, adminName: "Admin Vence" },
+    });
+    const tenantIdVence = alta.json().tenantId;
+
+    const abrir = await app.inject({
+      method: "POST",
+      url: `/v1/platform/tenants/${tenantIdVence}/support-sessions`,
+      headers: auth,
+      payload: { reason: "sesión que se va a dejar vencer en la prueba", minutes: 5 },
+    });
+    const { token } = abrir.json();
+
+    // en vez de esperar los 5 minutos reales, se adelanta el reloj del vencimiento
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantIdVence as never }, (tx) =>
+      tx.query(
+        "UPDATE iam.session SET expires_at = now() - interval '1 second' WHERE support_session_id = $1",
+        [abrir.json().sessionId],
+      ),
+    );
+
+    const vencida = await app.inject({
+      method: "GET",
+      url: "/v1/auth/me",
+      headers: { "x-tenant-id": tenantIdVence, authorization: `Bearer ${token}` },
+    });
+    expect(vencida.statusCode).toBe(401);
+
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantIdVence]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [tenantIdVence]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdVence]);
+    }).catch(() => undefined);
+  });
+
   it("sin ningún usuario activo en el negocio, se rechaza con un mensaje claro", async () => {
     const respuesta = await app.inject({
       method: "POST",

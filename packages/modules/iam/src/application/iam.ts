@@ -244,6 +244,42 @@ export async function revokeSession(context: IamContext, token: string): Promise
   });
 }
 
+// ---------------------------------------------------------------- soporte (HU-005.4, HU-079)
+
+/**
+ * Emite un token de sesión real para "entrar como el cliente" — sin contraseña, porque quien
+ * pide esto ya pasó el control de operador de `abrirSoporte`. Nunca se expone como ruta propia:
+ * es, a propósito, inalcanzable salvo a través de ese flujo ya auditado.
+ */
+export async function issueSupportSessionToken(
+  context: IamContext,
+  input: { userId: string; supportSessionId: string; expiresAt: string },
+): Promise<{ token: string }> {
+  const token = newOpaqueToken();
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO iam.session
+         (tenant_id, user_id, token_hash, mfa_satisfied, support_session_id, expires_at, created_by)
+       VALUES ($1, $2, $3, true, $4, $5, $2)`,
+      [context.tenantId, input.userId, hashToken(token), input.supportSessionId, input.expiresAt],
+    );
+  });
+  return { token };
+}
+
+/** Corta de inmediato el token de una sesión de soporte, sin esperar a que venza solo. */
+export async function revokeSupportSessionTokens(
+  context: IamContext,
+  supportSessionId: string,
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      "UPDATE iam.session SET revoked_at = now(), updated_at = now() WHERE support_session_id = $1 AND revoked_at IS NULL",
+      [supportSessionId],
+    );
+  });
+}
+
 // ---------------------------------------------------------------- sesiones y dispositivos (IAM-05)
 
 export interface SessionListItem {
@@ -319,6 +355,10 @@ export async function revokeAllSessions(
  * Mira también el `status` del usuario (bug real, HU-031): antes de esta historia, dar de baja a
  * alguien no cortaba la sesión que ya tenía abierta — seguía pudiendo operar hasta 12 horas, la
  * duración de la sesión, porque esta función nunca miraba si el usuario seguía `'active'`.
+ *
+ * También mira `expires_at` (HU-005.4, HU-079): una sesión normal no la tiene (vive sus 12 horas
+ * de siempre), pero una sesión de soporte sí — así "la sesión vence sola" se cumple en el único
+ * lugar por el que pasa todo pedido autenticado, no en un reloj aparte que alguien podría olvidar.
  */
 export async function sessionUser(
   context: IamContext,
@@ -331,6 +371,7 @@ export async function sessionUser(
         WHERE s.token_hash = $1
           AND s.revoked_at IS NULL
           AND s.last_seen_at > now() - ($2 || ' milliseconds')::interval
+          AND (s.expires_at IS NULL OR s.expires_at > now())
           AND u.status = 'active'`,
       [hashToken(token), SESSION_TTL_MS],
     );

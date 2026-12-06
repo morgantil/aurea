@@ -466,6 +466,23 @@
     background: var(--exito-suave);
   }
 
+  /* aviso de sesión de soporte activa (HU-005.4): visible pero no un error */
+  .aviso-soporte {
+    display: flex;
+    align-items: start;
+    gap: var(--e-2);
+    font-size: var(--t-sm);
+    padding: var(--e-2) var(--e-3);
+    border-radius: var(--radio-sm);
+    color: color-mix(in oklab, var(--aviso) 80%, var(--texto));
+    background: color-mix(in oklab, var(--aviso) 14%, transparent);
+  }
+
+  .aviso-soporte::before {
+    content: "🛈";
+    flex: none;
+  }
+
   .exito::before {
     content: "✓";
     flex: none;

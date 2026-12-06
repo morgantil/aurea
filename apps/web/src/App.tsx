@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Admin } from "./admin/Admin.tsx";
 import { type Branch, sucursales } from "./api.ts";
 import { guardarToken, leerToken } from "./api-portal.ts";
+import { type SesionDeSoporte, sesionDeSoporteActiva } from "./api-soporte.ts";
 import { Marco, type Vista } from "./componentes/Marco.tsx";
 import { Agenda } from "./paginas/Agenda.tsx";
 import { Ajustes } from "./paginas/Ajustes.tsx";
@@ -59,10 +60,33 @@ export function App() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [soporte, setSoporte] = useState<SesionDeSoporte | null>(null);
 
   useEffect(() => {
     setSesion(leerSesion());
   }, []);
+
+  // aviso de sesión de soporte (HU-005.4): una consulta periódica, no un empuje — si no se
+  // tiene permiso para preguntar (no es el administrador), simplemente no se muestra nada
+  useEffect(() => {
+    if (!sesion) return;
+    let cancelado = false;
+    const consultar = () => {
+      sesionDeSoporteActiva(sesion)
+        .then((activa) => {
+          if (!cancelado) setSoporte(activa);
+        })
+        .catch(() => {
+          if (!cancelado) setSoporte(null);
+        });
+    };
+    consultar();
+    const intervalo = setInterval(consultar, 30_000);
+    return () => {
+      cancelado = true;
+      clearInterval(intervalo);
+    };
+  }, [sesion]);
 
   // la vista se refleja en la URL para poder compartir un enlace a una pantalla
   useEffect(() => {
@@ -118,6 +142,16 @@ export function App() {
 
   return (
     <Marco sesion={sesion} vista={vista} onVista={setVista} onSalir={onSalir}>
+      {soporte ? (
+        <p className="aviso-soporte" role="status">
+          Hay una sesión de soporte abierta en esta cuenta, hasta las{" "}
+          {new Date(soporte.expiresAt).toLocaleTimeString("es-AR", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
+          .
+        </p>
+      ) : null}
       {error ? (
         <p className="error" role="alert">
           {error}

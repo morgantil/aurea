@@ -166,18 +166,24 @@ export async function closeSupportSession(
   });
 }
 
-/** ¿Hay una sesión de soporte vigente para este operador y usuario? */
+/**
+ * ¿Hay una sesión de soporte vigente para este usuario? Si se indica `operatorId`, se acota a
+ * ese operador puntual; si no, cualquiera — es la pregunta que el propio administrador
+ * impersonado necesita hacer para ver el aviso de `HU-005.4`, sin saber de antemano quién lo
+ * está ayudando.
+ */
 export async function activeSupportSession(
   context: AuditContext,
-  operatorId: string,
   userId: string,
+  operatorId?: string,
 ): Promise<{ id: string; expiresAt: string } | undefined> {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT id, expires_at FROM audit.support_session
-        WHERE operator_id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()
+        WHERE user_id = $1 AND ($2::uuid IS NULL OR operator_id = $2)
+          AND revoked_at IS NULL AND expires_at > now()
         ORDER BY created_at DESC LIMIT 1`,
-      [operatorId, userId],
+      [userId, operatorId ?? null],
     );
     const row = rows[0];
     return row ? { id: row.id, expiresAt: row.expires_at } : undefined;

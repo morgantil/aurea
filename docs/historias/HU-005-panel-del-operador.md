@@ -201,10 +201,10 @@ superadmin-y-permisos, de listado con plan, de catálogo de planes, ni de sesió
 
 - `HU-005.3`: **resuelto** (`HU-068`, 2026-12-05) — la previsualización y la asignación ya
   prorratean de verdad, sincronizado con la suscripción propia del negocio si existe una.
-- `HU-005.4`: la sesión de soporte **registra** quién, por qué y hasta cuándo, pero no hay ningún
-  mecanismo real de impersonación — `abrirSoporte` no emite ningún token para "entrar como el
-  cliente". Hoy es una bitácora de intención, no la función que describe el escenario "entrar
-  como el cliente" literalmente.
+- `HU-005.4`: **resuelto** (`HU-079`, 2026-12-05) — `abrirSoporte` emite un token de sesión real
+  para el administrador del centro, con el mismo vencimiento que la sesión de soporte; cerrarla
+  antes de tiempo corta el token de inmediato. El aviso es una consulta
+  (`GET /v1/support/sessions/active?userId=`), con un banner real en la aplicación del negocio.
 - `HU-005.0`: alta de otro superadmin solo por `tools/db/operator-add.mjs` (sin consola), y el
   token de operador no vence ni rota — ya estaba anotado, confirmado que sigue así.
 - `HU-005.1`: subdominio repetido rechaza con 409 pero no sugiere uno libre, como pide el

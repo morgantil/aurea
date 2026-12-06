@@ -139,15 +139,20 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  /**
+   * ¿Hay una sesión de soporte activa para este usuario? `operatorId` es opcional: el propio
+   * administrador impersonado la pregunta sin saber de antemano qué operador lo está ayudando —
+   * es el aviso de `HU-005.4` (HU-079), una consulta, no un empuje.
+   */
   app.get("/v1/support/sessions/active", async (request, reply) => {
     try {
       await requirePermission("audit.read")(request as AuthedRequest, reply);
       const context = contextOf(request);
       const query = request.query as { operatorId?: string; userId?: string };
-      if (!query.operatorId || !query.userId) {
-        throw new DomainError("VALIDATION_FAILED", "operatorId y userId son obligatorios");
+      if (!query.userId) {
+        throw new DomainError("VALIDATION_FAILED", "userId es obligatorio");
       }
-      const active = await activeSupportSession(context, query.operatorId, query.userId);
+      const active = await activeSupportSession(context, query.userId, query.operatorId);
       reply.send({ active: active ?? null });
     } catch (error) {
       fail(reply, error);

@@ -7,10 +7,14 @@
  *
  * La sesión queda con motivo y vencimiento, y se registra en la auditoría del negocio: es la
  * diferencia entre «puedo ayudar» y «puedo entrar sin que quede rastro».
+ *
+ * Desde `HU-079` (HU-005.4), además emite un token de sesión real: `abrirSoporte` no es solo una
+ * bitácora de intención, es "entrar como el cliente" de verdad.
  */
 import { withPlatformTx } from "@aurea/db";
 import { DomainError, type TenantId, type UserId } from "@aurea/kernel";
 import { closeSupportSession, openSupportSession } from "@aurea/module-audit";
+import { issueSupportSessionToken, revokeSupportSessionTokens } from "@aurea/module-iam";
 
 export interface SesionSoporte {
   sessionId: string;
@@ -18,6 +22,7 @@ export interface SesionSoporte {
   tenantId: string;
   userId: string;
   userEmail: string;
+  token: string;
 }
 
 /**
@@ -83,16 +88,26 @@ export async function abrirSoporte(input: {
     },
   );
 
+  const { token } = await issueSupportSessionToken(
+    { tenantId: input.tenantId as TenantId },
+    {
+      userId: administrador.id,
+      supportSessionId: sesion.supportSessionId,
+      expiresAt: sesion.expiresAt,
+    },
+  );
+
   return {
     sessionId: sesion.supportSessionId,
     expiresAt: sesion.expiresAt,
     tenantId: input.tenantId,
     userId: administrador.id,
     userEmail: administrador.email,
+    token,
   };
 }
 
-/** Cierra una sesión antes de que venza. */
+/** Cierra una sesión antes de que venza, y corta de inmediato su token (no espera a que venza solo). */
 export async function cerrarSoporte(input: {
   tenantId: string;
   sessionId: string;
@@ -102,5 +117,6 @@ export async function cerrarSoporte(input: {
     { tenantId: input.tenantId as TenantId, userId: input.operatorId as UserId },
     input.sessionId,
   );
+  await revokeSupportSessionTokens({ tenantId: input.tenantId as TenantId }, input.sessionId);
   return { ok: true };
 }
