@@ -8,6 +8,7 @@
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
 import { recordAccess } from "@aurea/module-audit";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
+import { toCsv } from "@aurea/module-reports";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { listConsentDocuments, publishConsentDocument } from "../application/consent-document.ts";
 import {
@@ -81,7 +82,12 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/crm/patients", async (request, reply) => {
     try {
       await requirePermission("crm.patient.read")(request as AuthedRequest, reply);
-      const query = request.query as { q?: string; status?: string; limit?: string };
+      const query = request.query as {
+        q?: string;
+        status?: string;
+        limit?: string;
+        format?: string;
+      };
       const authed = request as AuthedRequest;
       const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       const pacientes = await searchPatients(contexto(request), {
@@ -90,6 +96,23 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
         ...(query.limit ? { limit: Number(query.limit) } : {}),
         ...(restrictToOwner ? { restrictToOwner } : {}),
       });
+
+      // exportación filtrada (CLI-12, HU-088): mismo filtro, mismo listado, otro formato.
+      if (query.format === "csv") {
+        const ctx = contexto(request);
+        await recordAccess(ctx, {
+          action: "crm.patient.export",
+          entityType: "crm.patient.export",
+          entityId: ctx.tenantId,
+          detail: { query: request.query as Record<string, unknown> },
+        });
+        reply
+          .header("content-type", "text/csv; charset=utf-8")
+          .header("content-disposition", 'attachment; filename="clientes.csv"')
+          .send(toCsv(pacientes as unknown as Record<string, unknown>[]));
+        return;
+      }
+
       reply.send({ patients: pacientes });
     } catch (error) {
       fallo(reply, error);

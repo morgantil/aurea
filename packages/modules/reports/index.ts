@@ -15,6 +15,7 @@ export {
   revenueSummary,
   topServices,
 } from "./src/application/reports.ts";
+export { toCsv } from "./src/domain/export.ts";
 export {
   assertPeriod,
   averageTicket,

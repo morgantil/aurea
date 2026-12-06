@@ -13,6 +13,7 @@
     "@aurea/kernel": "workspace:*",
     "@aurea/module-audit": "workspace:*",
     "@aurea/module-billing": "workspace:*",
-    "@aurea/module-iam": "workspace:*"
+    "@aurea/module-iam": "workspace:*",
+    "@aurea/module-reports": "workspace:*"
   }
 }

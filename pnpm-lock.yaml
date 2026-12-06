@@ -510,6 +510,9 @@ importers:
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam
+      '@aurea/module-reports':
+        specifier: workspace:*
+        version: link:../reports
 
   packages/modules/documents:
     dependencies:

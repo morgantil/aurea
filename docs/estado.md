@@ -423,6 +423,16 @@ repetirlo ahí cuando se decida.
 
 `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`).
 
+## HU-088 — exportación filtrada de clientes (CLI-12)
+
+Cuarto bloque, el más rápido: `CLI-12` no tenía ni endpoint. En vez de inventar un formato nuevo,
+`GET /v1/crm/patients?format=csv` reutiliza `reports.toCsv` (que ya resolvía exactamente esto para
+`REP-03`, ahora exportado desde `@aurea/module-reports`) con el mismo patrón: mismo filtro, mismo
+listado que la búsqueda normal, otro formato, con el acceso auditado. Como reutiliza la misma
+`searchPatients` de `HU-087`, el alcance de cartera queda respetado sin ningún código extra.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

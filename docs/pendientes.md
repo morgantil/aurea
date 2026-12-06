@@ -3147,3 +3147,9 @@ pendiente por esto), pero es una brecha de seguridad real si alguna vez se asign
 que "cartera" ya restringía.
 → Lo destraba: repetir el patrón de `HU-087` (ahora que `iamEffectiveScope` existe) en cada
 módulo, cuando se decida encararlo — no es trabajo chico, son cuatro módulos.
+
+**✅ 2026-12-06 · `HU-088` — `CLI-12` resuelto (exportación filtrada de clientes)**
+`GET /v1/crm/patients?format=csv` reutiliza `reports.toCsv` (ahora exportado desde
+`@aurea/module-reports`, antes solo de uso interno) con el mismo patrón que ya existía para
+`REP-03`: mismo filtro, mismo listado, otro formato, con `recordAccess` del filtro usado. Respeta
+el alcance de cartera de `HU-087` porque reutiliza la misma `searchPatients`.

@@ -362,4 +362,40 @@ describe("cartera y responsable comercial (CLI-08, HU-087)", () => {
     });
     expect(intentoAjeno.statusCode).toBe(404);
   });
+
+  it("exporta a CSV el mismo listado que la búsqueda, para el mismo filtro (CLI-12, HU-088)", async () => {
+    const buscar = await app.inject({
+      method: "GET",
+      url: "/v1/crm/patients?q=Cliente%20Propio",
+      headers,
+    });
+    const idsListado = buscar
+      .json()
+      .patients.map((p: { id: string }) => p.id)
+      .sort();
+
+    const exportar = await app.inject({
+      method: "GET",
+      url: "/v1/crm/patients?q=Cliente%20Propio&format=csv",
+      headers,
+    });
+    expect(exportar.statusCode, exportar.body).toBe(200);
+    expect(exportar.headers["content-type"]).toContain("text/csv");
+    expect(exportar.headers["content-disposition"]).toContain("attachment");
+
+    const lineas = exportar.body.trim().split("\r\n");
+    const idsExportados = lineas
+      .slice(1)
+      .map((linea) => linea.split(",")[0])
+      .sort();
+    expect(idsExportados).toEqual(idsListado);
+
+    const historia = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/crm.patient.export/${tenantId}`,
+      headers,
+    });
+    expect(historia.statusCode, JSON.stringify(historia.json())).toBe(200);
+    expect(historia.json().history.length).toBeGreaterThan(0);
+  });
 });
