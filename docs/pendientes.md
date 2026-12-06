@@ -3153,3 +3153,10 @@ módulo, cuando se decida encararlo — no es trabajo chico, son cuatro módulos
 `@aurea/module-reports`, antes solo de uso interno) con el mismo patrón que ya existía para
 `REP-03`: mismo filtro, mismo listado, otro formato, con `recordAccess` del filtro usado. Respeta
 el alcance de cartera de `HU-087` porque reutiliza la misma `searchPatients`.
+
+**✅ 2026-12-06 · `HU-089` — `CLI-17` resuelto (anonimización ante pedido de supresión)**
+`anonymizePatient` pone en `NULL` los campos personales de `crm.patient` (documento en `NULL`,
+no en un valor fijo, para no chocar con `patient_document_unique` si se anonimiza más de un
+cliente) sin tocar ninguna otra tabla — la historia económica queda intacta porque nada más
+referencia esos campos, solo el `id`. La bitácora registra que pasó (`anonymized_at`), nunca los
+valores borrados.

@@ -12,6 +12,7 @@ import { toCsv } from "@aurea/module-reports";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { listConsentDocuments, publishConsentDocument } from "../application/consent-document.ts";
 import {
+  anonymizePatient,
   assignOwner,
   assignOwnerBulk,
   assignTag,
@@ -166,6 +167,19 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
           restrictToOwner,
         ),
       );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Anonimización de datos personales ante pedido de supresión (CLI-17, HU-089). */
+  app.post("/v1/crm/patients/:id/anonymize", async (request, reply) => {
+    try {
+      await requirePermission("crm.patient.write")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
+      const { id } = request.params as { id: string };
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await anonymizePatient(contexto(request), id, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }

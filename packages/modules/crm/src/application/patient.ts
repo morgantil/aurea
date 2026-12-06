@@ -233,6 +233,49 @@ export async function assignOwnerBulk(
   return { updated };
 }
 
+/**
+ * Anonimiza los datos personales de un cliente (CLI-17, HU-089): no borra la fila ni toca
+ * ninguna otra tabla, conservando la historia económica. `document = NULL` (no un valor fijo)
+ * para no chocar con `patient_document_unique` si se anonimiza más de un cliente.
+ *
+ * La bitácora registra que pasó, nunca los valores borrados — guardarlos ahí sería reconstruir
+ * lo que se pidió eliminar.
+ */
+export async function anonymizePatient(
+  context: CrmContext,
+  patientId: string,
+  restrictToOwner?: string,
+): Promise<{ patientId: string; anonymizedAt: string }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query("SELECT owner_user_id FROM crm.patient WHERE id = $1", [
+      patientId,
+    ]);
+    const fila = rows[0];
+    if (!fila || (restrictToOwner && fila.owner_user_id !== restrictToOwner)) {
+      throw new DomainError("NOT_FOUND", "el cliente no existe", { patientId });
+    }
+
+    const { rows: actualizado } = await tx.query(
+      `UPDATE crm.patient
+          SET full_name = 'Cliente anonimizado', document = NULL, tax_id = NULL,
+              birth_date = NULL, gender = NULL, email = NULL, phone = NULL, phone_alt = NULL,
+              address = NULL, city = NULL, occupation = NULL, notes = NULL,
+              anonymized_at = now(), updated_at = now(), updated_by = $2, version = version + 1
+        WHERE id = $1
+        RETURNING anonymized_at`,
+      [patientId, context.userId ?? null],
+    );
+
+    await record(tx, context, {
+      action: "crm.patient.anonymized",
+      entityType: "crm.patient",
+      entityId: patientId,
+      detail: { anonymizedAt: actualizado[0].anonymized_at },
+    });
+    return { patientId, anonymizedAt: actualizado[0].anonymized_at };
+  });
+}
+
 /** Cambia el estado del cliente y deja el motivo en el evento. */
 export async function changePatientStatus(
   context: CrmContext,

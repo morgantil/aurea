@@ -363,6 +363,15 @@ describe("cartera y responsable comercial (CLI-08, HU-087)", () => {
     expect(intentoAjeno.statusCode).toBe(404);
   });
 
+  it("con alcance de cartera, solo puede anonimizar lo que ya es suyo (CLI-17, HU-089)", async () => {
+    const intentoAjeno = await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${ajenoPatientId}/anonymize`,
+      headers: repHeaders,
+    });
+    expect(intentoAjeno.statusCode).toBe(404);
+  });
+
   it("exporta a CSV el mismo listado que la búsqueda, para el mismo filtro (CLI-12, HU-088)", async () => {
     const buscar = await app.inject({
       method: "GET",
@@ -397,5 +406,57 @@ describe("cartera y responsable comercial (CLI-08, HU-087)", () => {
     });
     expect(historia.statusCode, JSON.stringify(historia.json())).toBe(200);
     expect(historia.json().history.length).toBeGreaterThan(0);
+  });
+});
+
+describe("anonimización (CLI-17, HU-089)", () => {
+  it("borra los datos personales pero conserva el id y no guarda el valor anterior en la bitácora", async () => {
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Persona A Anonimizar",
+        documentType: "dni",
+        document: "33333333",
+        email: "anonimizar@demo.test",
+        phone: "+5491100000099",
+        notes: "nota sensible",
+      },
+    });
+    const id = alta.json().patientId;
+
+    const anonimizar = await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${id}/anonymize`,
+      headers,
+    });
+    expect(anonimizar.statusCode, JSON.stringify(anonimizar.json())).toBe(200);
+
+    const ficha = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients/${id}`,
+      headers,
+    });
+    expect(ficha.statusCode).toBe(200);
+    expect(ficha.json().id).toBe(id);
+    expect(ficha.json().document).toBeNull();
+    expect(ficha.json().email).toBeNull();
+    expect(ficha.json().phone).toBeNull();
+    expect(ficha.json().notes).toBeNull();
+    expect(ficha.json().full_name).not.toContain("Persona A Anonimizar");
+
+    const historia = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/crm.patient/${id}`,
+      headers,
+    });
+    const entrada = historia
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "crm.patient.anonymized");
+    expect(entrada, JSON.stringify(historia.json())).toBeTruthy();
+    expect(JSON.stringify(entrada.detail)).not.toContain("anonimizar@demo.test");
+    expect(JSON.stringify(entrada.detail)).not.toContain("33333333");
+    expect(JSON.stringify(entrada.detail)).not.toContain("nota sensible");
   });
 });

@@ -10,6 +10,7 @@ export {
   signConsentDocument,
 } from "./src/application/consent-document.ts";
 export {
+  anonymizePatient,
   assertCanBook,
   assignOwner,
   assignOwnerBulk,

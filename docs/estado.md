@@ -433,6 +433,20 @@ listado que la búsqueda normal, otro formato, con el acceso auditado. Como reut
 
 `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`).
 
+## HU-089 — anonimización de clientes (CLI-17)
+
+Quinto bloque. `changePatientStatus` (baja lógica) ya existía; faltaba la otra mitad del
+requisito: ante un pedido de supresión, anonimizar los datos personales sin tocar la historia
+económica. `anonymizePatient` solo escribe sobre `crm.patient` — nada más referencia esos campos
+personales, así que ventas, pagos y turnos quedan intactos por construcción, no por una
+verificación aparte.
+
+**Decisión de privacidad real, no solo de datos**: la bitácora no guarda los valores que se
+anonimizan — `record()` recibe `{ anonymizedAt }`, nada de nombre, documento ni contacto.
+Guardarlos ahí habría sido reconstruir en la auditoría lo que la propia historia pide borrar.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.
