@@ -7,8 +7,13 @@ import { isDomainError, type TenantId } from "@aurea/kernel";
 import { recordAccess } from "@aurea/module-audit";
 import { cancelAppointmentReminders, enqueueMessage, getMessagePort } from "@aurea/module-comms";
 import { sendSatisfactionSurvey } from "@aurea/module-engagement";
+import { chargePenalty } from "@aurea/module-finance";
 import { consumeForAppointment } from "@aurea/module-inventory";
-import { getAppointmentSlot, waitlistMatches } from "@aurea/module-scheduling";
+import {
+  getAppointmentSlot,
+  resolveCancellationPolicy,
+  waitlistMatches,
+} from "@aurea/module-scheduling";
 import { accrueForAppointment } from "@aurea/module-staff";
 
 /**
@@ -110,6 +115,34 @@ async function offerReleasedSlotToWaitlist(
 }
 
 /**
+ * Penalidad por cancelar fuera del plazo mínimo (AGE-15, HU-091). Sin política activa para el
+ * servicio, nunca penaliza. El aviso real es `startsAt - ahora`: si quedó por debajo del plazo
+ * mínimo configurado, se carga la penalidad a la cuenta del cliente.
+ */
+async function applyCancellationPenalty(
+  context: { tenantId: TenantId },
+  appointmentId: string,
+): Promise<{ charged: boolean; amountMinor?: string } | null> {
+  const turno = await getAppointmentSlot(context, appointmentId);
+  if (!turno) return null;
+
+  const politica = await resolveCancellationPolicy(context, turno.serviceId);
+  if (!politica) return { charged: false };
+
+  const avisoHoras = (new Date(turno.startsAt).getTime() - Date.now()) / 3_600_000;
+  if (avisoHoras >= politica.minimumNoticeHours) return { charged: false };
+
+  await chargePenalty(context, {
+    sourceType: "cancellation_penalty",
+    sourceId: appointmentId,
+    patientId: turno.patientId,
+    amountMinor: politica.penaltyMinor,
+    memo: `Penalidad por cancelación fuera de plazo: ${turno.serviceName}`,
+  });
+  return { charged: true, amountMinor: politica.penaltyMinor.toString() };
+}
+
+/**
  * Un turno cambia de estado: según a qué estado llega, se dispara lo que corresponde.
  * - `attended`: se devenga la comisión del profesional (HU-013), se descuenta el stock del
  *   tratamiento (HU-012) y se genera la encuesta de satisfacción de esa atención, encolando el
@@ -150,6 +183,7 @@ export async function handleAppointmentStatusChanged(
   if (to === "cancelled") {
     const recordatorios = await cancelAppointmentReminders(context, appointmentId);
     const oferta = await offerReleasedSlotToWaitlist(context, appointmentId);
+    const penalidad = await applyCancellationPenalty(context, appointmentId);
     console.log(
       JSON.stringify({
         nivel: "info",
@@ -159,6 +193,7 @@ export async function handleAppointmentStatusChanged(
         to,
         recordatorios,
         oferta,
+        penalidad,
       }),
     );
   }

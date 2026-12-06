@@ -469,6 +469,28 @@ hora del día — confirmado que ya fallaba igual contra `main` antes de este bl
 `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` y la prueba intermitente
 de arriba, no relacionada).
 
+## HU-091 — políticas de cancelación (AGE-15)
+
+Séptimo y último bloque de esta racha. `AGE-15` pedía "plazo mínimo, seña y penalidad" —
+`COB-03` ya resolvía la seña; faltaban las otras dos. `scheduling.cancellation_policy`, mismo
+criterio que `payments.deposit_policy` (general o puntual por servicio, la puntual gana).
+
+La penalidad se aplica desde el trabajador, no desde `scheduling`: el manejador de
+`scheduling.appointment.status_changed` (rama `cancelled`, ya existía desde `HU-055`/`HU-057`)
+ahora también resuelve la política, calcula el aviso real (`startsAt - ahora`) y, si quedó corto,
+llama `finance.chargePenalty` (nueva, mismo asiento que `chargeForSale` pero con su propio
+`sourceType`). `apps/worker` ganó `@aurea/module-finance` como dependencia — es la primera vez
+que el trabajador toca la cuenta corriente directamente.
+
+**Hallazgo al verificar, no causado por este bloque**: tres pruebas más de `reports.test.ts`
+(rentabilidad por sesión con insumos, agenda detallada) fallan de forma intermitente, igual que
+la de `copilot.test.ts` ya anotada — confirmado que fallan igual contra el commit anterior a
+este bloque. Mismo patrón sospechado (sensibilidad a `Date.now()`), anotado en `pendientes.md`,
+no se tocó.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` y las cuatro pruebas
+intermitentes, no relacionadas con nada de esta racha).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

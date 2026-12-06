@@ -229,6 +229,10 @@ export const PERMISSIONS: Record<
     description: "Registrar, llamar y cerrar un check-in de sala de espera",
     scope: "tenant",
   },
+  "scheduling.cancellation_policy.write": {
+    description: "Configurar plazo mínimo y penalidad de cancelación",
+    scope: "tenant",
+  },
   "finance.charge.write": {
     description: "Cargar una venta a la cuenta corriente",
     scope: "tenant",

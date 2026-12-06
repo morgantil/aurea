@@ -1,4 +1,9 @@
 import {
+  deactivateCancellationPolicy,
+  listCancellationPolicies,
+  setCancellationPolicy,
+} from "../application/cancellation-policy.ts";
+import {
   callNext,
   checkIn,
   completeCheckin,
@@ -15,7 +20,7 @@ import { createResource, listResources, type ResourceKind } from "../application
  * Rutas de agenda.
  */
 
-import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
 import { type AuthedRequest, authorizeForUser, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -720,6 +725,58 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       reply.send({
         exceptions: await listScheduleExceptions(contexto(request), query.professionalId),
       });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Política de cancelación (AGE-15, HU-091): plazo mínimo y penalidad, general o por servicio. */
+  app.post("/v1/scheduling/cancellation-policies", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.cancellation_policy.write")(
+        request as AuthedRequest,
+        reply,
+      );
+      const body = request.body as {
+        minimumNoticeHours?: number;
+        penalty?: string;
+        serviceId?: string;
+      };
+      if (body?.minimumNoticeHours === undefined || !body?.penalty) {
+        throw new DomainError("VALIDATION_FAILED", "minimumNoticeHours y penalty son obligatorios");
+      }
+      reply.code(201).send(
+        await setCancellationPolicy(contexto(request), {
+          minimumNoticeHours: body.minimumNoticeHours,
+          penaltyMinor: parse(body.penalty, "ARS").amount,
+          ...(body.serviceId ? { serviceId: body.serviceId } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/scheduling/cancellation-policies", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.cancellation_policy.write")(
+        request as AuthedRequest,
+        reply,
+      );
+      reply.send({ policies: await listCancellationPolicies(contexto(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/scheduling/cancellation-policies/:id/deactivate", async (request, reply) => {
+    try {
+      await requirePermission("scheduling.cancellation_policy.write")(
+        request as AuthedRequest,
+        reply,
+      );
+      const { id } = request.params as { id: string };
+      reply.send(await deactivateCancellationPolicy(contexto(request), id));
     } catch (error) {
       fallo(reply, error);
     }

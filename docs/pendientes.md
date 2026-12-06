@@ -3175,12 +3175,22 @@ existe.
 → Lo destraba: decidir la definición y, recién ahí, construir el mecanismo de registro — es
 trabajo nuevo, no una conexión.
 
-**2026-12-06 · Prueba pre-existente intermitente en `copilot.test.ts`, no causada por nada de hoy**
+**2026-12-06 · Varias pruebas pre-existentes intermitentes, no causadas por nada de hoy**
 `apps/api/src/copilot.test.ts > copiloto: más intenciones (HU-050) > responde la agenda de
 mañana, no la de hoy` falló al correr la suite completa después de `HU-090`. Verificado contra
-`main` antes de este bloque (`33208b8`, sin ninguno de los cambios de hoy): falla igual. Crea un
+`main` antes de ese bloque (`33208b8`, sin ninguno de los cambios de ese día): falla igual. Crea un
 turno a `Date.now() + 25 horas` esperando que caiga en "mañana" para el copiloto — probablemente
 sensible a la hora del día en que corre la prueba (zona horaria o límite de "mañana" calculado
-distinto al de la prueba). No se investigó a fondo ni se tocó, no es de este bloque.
-→ Lo destraba: revisar cómo calcula `turnos_manana` el dominio del copiloto contra qué zona
-horaria, y si la prueba debería fijar una fecha en vez de depender de `Date.now()`.
+distinto al de la prueba).
+
+Al verificar `HU-091` aparecieron tres más, en `apps/api/src/reports.test.ts`: "la rentabilidad
+de la sesión descuenta el costo de los insumos consumidos", "una sesión atendida sin insumos
+consumidos tiene costo cero, no un error" y "la agenda detallada lista cada turno del período, de
+cualquier estado". Mismo chequeo: fallan igual contra `43887ec` (antes de `HU-091`), así que
+tampoco las causó nada de hoy. Mismo patrón sospechado: dependen de `Date.now()`/"hoy" para armar
+turnos de prueba, sensible a la hora real de la corrida.
+
+No se investigó a fondo ninguna, no se tocaron.
+→ Lo destraba: revisar cómo cada prueba calcula sus fechas de turno contra `Date.now()`, y si
+conviene fijar una fecha en vez de depender de la hora real de la corrida — probablemente la
+misma causa de fondo en las cuatro.

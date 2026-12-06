@@ -1250,13 +1250,14 @@ export async function getAppointmentSlot(
   professionalName: string;
   serviceId: string;
   serviceName: string;
+  patientId: string;
   startsAt: string;
   endsAt: string;
 } | null> {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT a.id, a.branch_id, a.professional_id, pr.full_name AS professional_name,
-              a.service_id, s.name AS service_name, a.starts_at, a.ends_at
+              a.service_id, s.name AS service_name, a.patient_id, a.starts_at, a.ends_at
          FROM scheduling.appointment a
          JOIN scheduling.professional pr ON pr.tenant_id = a.tenant_id AND pr.id = a.professional_id
          JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
@@ -1272,6 +1273,7 @@ export async function getAppointmentSlot(
       professionalName: fila.professional_name,
       serviceId: fila.service_id,
       serviceName: fila.service_name,
+      patientId: fila.patient_id,
       startsAt: new Date(fila.starts_at).toISOString(),
       endsAt: new Date(fila.ends_at).toISOString(),
     };

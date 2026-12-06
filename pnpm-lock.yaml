@@ -379,6 +379,9 @@ importers:
       '@aurea/module-engagement':
         specifier: workspace:*
         version: link:../../packages/modules/engagement
+      '@aurea/module-finance':
+        specifier: workspace:*
+        version: link:../../packages/modules/finance
       '@aurea/module-integrations':
         specifier: workspace:*
         version: link:../../packages/modules/integrations

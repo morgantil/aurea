@@ -13,6 +13,7 @@ export {
   accountStatement,
   cashSummary,
   chargeForSale,
+  chargePenalty,
   checkInvariants,
   closeCashSession,
   ensureAccount,

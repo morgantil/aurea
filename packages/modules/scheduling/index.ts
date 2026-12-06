@@ -15,6 +15,13 @@ export {
   type SchedulingContext,
   waitlistMatches,
 } from "./src/application/appointment.ts";
+export {
+  type CancellationPolicySummary,
+  deactivateCancellationPolicy,
+  listCancellationPolicies,
+  resolveCancellationPolicy,
+  setCancellationPolicy,
+} from "./src/application/cancellation-policy.ts";
 export { changeProfessionalStatus, createProfessional } from "./src/application/professionals.ts";
 export {
   APPOINTMENT_STATUSES,

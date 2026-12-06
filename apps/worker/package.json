@@ -17,6 +17,7 @@
     "@aurea/module-audit": "workspace:*",
     "@aurea/module-comms": "workspace:*",
     "@aurea/module-engagement": "workspace:*",
+    "@aurea/module-finance": "workspace:*",
     "@aurea/module-integrations": "workspace:*",
     "@aurea/module-inventory": "workspace:*",
     "@aurea/module-payments": "workspace:*",

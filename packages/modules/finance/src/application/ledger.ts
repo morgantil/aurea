@@ -145,6 +145,52 @@ export async function chargeForSale(
   });
 }
 
+/**
+ * Cargo genérico a la cuenta del cliente por un concepto que no es una venta (AGE-15, HU-091:
+ * penalidad por cancelación fuera de plazo). Mismo asiento que `chargeForSale`, con `sourceType`
+ * propio para no mezclar conceptos en la cuenta corriente.
+ */
+export async function chargePenalty(
+  context: FinanceContext,
+  input: {
+    sourceType: string;
+    sourceId: string;
+    patientId: string;
+    amountMinor: bigint;
+    memo: string;
+    currency?: string;
+  },
+): Promise<{ entryId: string }> {
+  const currency = input.currency ?? "ARS";
+  return withTenantTx(context, async (tx) => {
+    const paciente = await ensureAccount(tx, context.tenantId, {
+      kind: "patient",
+      code: patientAccountCode(input.patientId, currency),
+      patientId: input.patientId,
+      currency,
+    });
+    const ingresos = await ensureAccount(tx, context.tenantId, {
+      kind: "revenue",
+      code: REVENUE_CODE,
+      currency,
+    });
+
+    const { entryId } = await postJournal(tx, context.tenantId, {
+      kind: "penalty",
+      sourceType: input.sourceType,
+      sourceId: input.sourceId,
+      currency,
+      memo: input.memo,
+      idempotencyKey: `${input.sourceType}:${input.sourceId}`,
+      lines: [
+        { accountId: paciente, debitMinor: input.amountMinor, creditMinor: 0n },
+        { accountId: ingresos, debitMinor: 0n, creditMinor: input.amountMinor },
+      ],
+    });
+    return { entryId };
+  });
+}
+
 /** Cobro: debita caja o banco según el medio y acredita la cuenta del cliente. */
 export async function registerPayment(
   context: FinanceContext,

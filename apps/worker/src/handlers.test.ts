@@ -15,6 +15,8 @@ const getMessagePort = vi.fn().mockReturnValue({ send: sendMensaje });
 const getAppointmentSlot = vi.fn();
 const waitlistMatches = vi.fn().mockResolvedValue([]);
 const recordAccess = vi.fn().mockResolvedValue(undefined);
+const resolveCancellationPolicy = vi.fn().mockResolvedValue(null);
+const chargePenalty = vi.fn().mockResolvedValue({ entryId: "entry-1" });
 
 vi.mock("@aurea/module-staff", () => ({ accrueForAppointment }));
 vi.mock("@aurea/module-inventory", () => ({ consumeForAppointment }));
@@ -23,8 +25,13 @@ vi.mock("@aurea/module-comms", () => ({
   enqueueMessage,
   getMessagePort,
 }));
-vi.mock("@aurea/module-scheduling", () => ({ getAppointmentSlot, waitlistMatches }));
+vi.mock("@aurea/module-scheduling", () => ({
+  getAppointmentSlot,
+  resolveCancellationPolicy,
+  waitlistMatches,
+}));
 vi.mock("@aurea/module-audit", () => ({ recordAccess }));
+vi.mock("@aurea/module-finance", () => ({ chargePenalty }));
 
 const {
   handleAppointmentStatusChanged,
@@ -50,6 +57,7 @@ const TURNO_LIBERADO_FUTURO = {
   professionalName: "Dra. Pérez",
   serviceId: SERVICE_ID,
   serviceName: "Limpieza facial",
+  patientId: PATIENT_ID,
   startsAt: "2099-01-05T10:00:00.000Z",
   endsAt: "2099-01-05T10:30:00.000Z",
 };
@@ -61,6 +69,8 @@ beforeEach(() => {
   enqueueMessage.mockClear().mockResolvedValue({ messageId: "msg-1", status: "queued" });
   getAppointmentSlot.mockReset().mockResolvedValue(TURNO_LIBERADO_FUTURO);
   waitlistMatches.mockReset().mockResolvedValue([]);
+  resolveCancellationPolicy.mockReset().mockResolvedValue(null);
+  chargePenalty.mockClear().mockResolvedValue({ entryId: "entry-1" });
 });
 
 describe("manejador de scheduling.appointment.status_changed", () => {
@@ -89,6 +99,61 @@ describe("manejador de scheduling.appointment.status_changed", () => {
     );
     expect(accrueForAppointment).not.toHaveBeenCalled();
     expect(consumeForAppointment).not.toHaveBeenCalled();
+  });
+
+  it("sin política de cancelación, cancelar nunca penaliza (AGE-15, HU-091)", async () => {
+    resolveCancellationPolicy.mockResolvedValue(null);
+    await handleAppointmentStatusChanged(
+      { appointmentId: APPOINTMENT_ID, to: "cancelled" },
+      "evt-2b",
+      TENANT_ID,
+    );
+    expect(chargePenalty).not.toHaveBeenCalled();
+  });
+
+  it("cancelar dentro del plazo mínimo no penaliza (AGE-15, HU-091)", async () => {
+    getAppointmentSlot.mockResolvedValue({
+      ...TURNO_LIBERADO_FUTURO,
+      startsAt: new Date(Date.now() + 48 * 3_600_000).toISOString(),
+    });
+    resolveCancellationPolicy.mockResolvedValue({
+      minimumNoticeHours: 24,
+      penaltyMinor: 100_000n,
+    });
+
+    await handleAppointmentStatusChanged(
+      { appointmentId: APPOINTMENT_ID, to: "cancelled" },
+      "evt-2c",
+      TENANT_ID,
+    );
+    expect(chargePenalty).not.toHaveBeenCalled();
+  });
+
+  it("cancelar fuera del plazo mínimo carga la penalidad a la cuenta del cliente (AGE-15, HU-091)", async () => {
+    getAppointmentSlot.mockResolvedValue({
+      ...TURNO_LIBERADO_FUTURO,
+      startsAt: new Date(Date.now() + 2 * 3_600_000).toISOString(),
+    });
+    resolveCancellationPolicy.mockResolvedValue({
+      minimumNoticeHours: 24,
+      penaltyMinor: 100_000n,
+    });
+
+    await handleAppointmentStatusChanged(
+      { appointmentId: APPOINTMENT_ID, to: "cancelled" },
+      "evt-2d",
+      TENANT_ID,
+    );
+
+    expect(chargePenalty).toHaveBeenCalledWith(
+      { tenantId: TENANT_ID },
+      expect.objectContaining({
+        sourceType: "cancellation_penalty",
+        sourceId: APPOINTMENT_ID,
+        patientId: PATIENT_ID,
+        amountMinor: 100_000n,
+      }),
+    );
   });
 
   it("cuando se cancela y hay un anotado compatible, le ofrece el hueco por whatsapp (AGE-14)", async () => {

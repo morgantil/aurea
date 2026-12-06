@@ -1607,3 +1607,51 @@ describe("check-in y pantalla de llamado (AGE-10/11, HU-051)", () => {
     expect(response.statusCode).toBe(404);
   });
 });
+
+describe("política de cancelación (AGE-15, HU-091)", () => {
+  it("se configura, se lista y se puede desactivar", async () => {
+    const creada = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/cancellation-policies",
+      headers,
+      payload: { minimumNoticeHours: 24, penalty: "1000.00" },
+    });
+    expect(creada.statusCode, JSON.stringify(creada.json())).toBe(201);
+    const id = creada.json().id;
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/scheduling/cancellation-policies",
+      headers,
+    });
+    expect(listado.statusCode).toBe(200);
+    const fila = listado.json().policies.find((p: { id: string }) => p.id === id);
+    expect(fila).toMatchObject({ minimumNoticeHours: 24, penaltyMinor: "100000", active: true });
+
+    const desactivada = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/cancellation-policies/${id}/deactivate`,
+      headers,
+    });
+    expect(desactivada.statusCode, JSON.stringify(desactivada.json())).toBe(200);
+    expect(desactivada.json().active).toBe(false);
+  });
+
+  it("rechaza un plazo negativo o una penalidad sin monto", async () => {
+    const sinMonto = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/cancellation-policies",
+      headers,
+      payload: { minimumNoticeHours: 24 },
+    });
+    expect(sinMonto.statusCode).toBe(400);
+
+    const plazoNegativo = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/cancellation-policies",
+      headers,
+      payload: { minimumNoticeHours: -1, penalty: "1000.00" },
+    });
+    expect(plazoNegativo.statusCode).toBe(400);
+  });
+});
