@@ -372,6 +372,16 @@ export const PERMISSIONS: Record<
     description: "Ejecutar una operación contra un proveedor externo",
     scope: "tenant",
   },
+  "integrations.webhook.write": {
+    description: "Crear y desactivar suscripciones a webhooks salientes",
+    scope: "tenant",
+    sensitive: true,
+  },
+  "integrations.webhook.read": {
+    description: "Ver suscripciones a webhooks salientes y su historial de entregas",
+    scope: "tenant",
+    sensitive: true,
+  },
 
   "engagement.segment.read": { description: "Ver segmentos de clientes", scope: "cartera" },
   "engagement.segment.write": {

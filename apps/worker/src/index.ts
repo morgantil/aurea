@@ -6,11 +6,12 @@
  */
 import type { TenantId } from "@aurea/kernel";
 import { dispatchDue } from "@aurea/module-comms";
+import { dispatchDueWebhooks, enqueueWebhookDeliveries } from "@aurea/module-integrations";
 import { expirePendingDeposits } from "@aurea/module-payments";
 import { finalizeClosures, listActiveTenantIds } from "@aurea/module-platform";
 import { sweepRetention } from "@aurea/module-retention";
 import { changeAppointmentStatus } from "@aurea/module-scheduling";
-import { on, run, stop } from "./dispatcher.ts";
+import { on, onEveryEvent, run, stop } from "./dispatcher.ts";
 import { handleAppointmentRescheduled, handleAppointmentStatusChanged } from "./handlers.ts";
 import { schedule, startScheduler } from "./scheduled.ts";
 
@@ -34,6 +35,18 @@ on("iam.user.created", async (_payload, eventId) => {
 
 on("scheduling.appointment.status_changed", handleAppointmentStatusChanged);
 on("scheduling.appointment.rescheduled", handleAppointmentRescheduled);
+
+/**
+ * Reparto a webhooks salientes (INT-02, HU-077): para cualquier evento, tenga o no un manejador
+ * de negocio arriba. No depende de los `on(...)` anteriores — por eso usa su propio punto de
+ * entrada (`onEveryEvent`), no el mapa por tipo.
+ */
+onEveryEvent(async (payload, eventId, tenantId, type) => {
+  await enqueueWebhookDeliveries(
+    { tenantId: tenantId as TenantId },
+    { type, id: eventId, payload },
+  );
+});
 
 schedule({
   name: "platform.finalize_closures",
@@ -80,6 +93,31 @@ schedule({
       if (resultado.taken > 0) {
         console.log(
           JSON.stringify({ nivel: "info", evento: "comms.dispatch_due", tenantId, ...resultado }),
+        );
+      }
+    }
+  },
+});
+
+/**
+ * Despacho de webhooks salientes (INT-02, HU-077): entregas pendientes cuyo `next_attempt_at`
+ * ya llegó, mismo patrón e intervalo que `comms.dispatch_due`.
+ */
+schedule({
+  name: "integrations.webhooks_dispatch_due",
+  intervalMs: Number(process.env.WEBHOOKS_DISPATCH_INTERVAL_MS ?? 60 * 1000),
+  run: async () => {
+    const tenantIds = await listActiveTenantIds();
+    for (const tenantId of tenantIds) {
+      const resultado = await dispatchDueWebhooks({ tenantId: tenantId as TenantId });
+      if (resultado.taken > 0) {
+        console.log(
+          JSON.stringify({
+            nivel: "info",
+            evento: "integrations.webhooks_dispatch_due",
+            tenantId,
+            ...resultado,
+          }),
         );
       }
     }

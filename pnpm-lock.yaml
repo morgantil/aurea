@@ -373,6 +373,9 @@ importers:
       '@aurea/module-engagement':
         specifier: workspace:*
         version: link:../../packages/modules/engagement
+      '@aurea/module-integrations':
+        specifier: workspace:*
+        version: link:../../packages/modules/integrations
       '@aurea/module-inventory':
         specifier: workspace:*
         version: link:../../packages/modules/inventory

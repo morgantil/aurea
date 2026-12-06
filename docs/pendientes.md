@@ -2677,3 +2677,58 @@ negocio.
 
 Siguen, sin bloqueo: `INT-02`/`04` (webhooks salientes e importación de datos) y `HU-005.4`
 (impersonación real en soporte). Ver `docs/historias/HU-076-consumo-del-mes-en-centros.md`.
+
+---
+
+**2026-12-05 · `HU-077` — webhooks salientes, cierra `INT-02`**
+
+Segunda de las tres piezas sueltas. Construye `INT-02` sobre el módulo `integrations`, que hasta
+`HU-066` existía sin que nada real lo usara. No se inventó una segunda lista de eventos: una
+suscripción (`integration.webhook_subscription`) pide uno o más `event_types`, que son
+literalmente los mismos `type` que ya publica `events.outbox_event` en todo el sistema.
+
+**El reparto es universal, no depende de los manejadores de negocio existentes.** El despachador
+del trabajador (`apps/worker/src/dispatcher.ts`) tenía, hasta ahora, un solo manejador por tipo
+de evento (`on(tipo, manejador)`). Se agregó `onEveryEvent(manejador)`: un punto de entrada que
+se llama para **cualquier** evento del lote, con su propia clave de idempotencia
+(`fanout:<índice>`, separada de `worker:<tipo>`) — así una suscripción a un tipo de evento sin
+manejador de negocio (o con uno que todavía no existe) igual recibe su entrega, y el reparto no
+interfiere con los reintentos de los manejadores existentes. `enqueueWebhookDeliveries` (en
+`integrations`) es el único consumidor de ese punto de entrada hoy.
+
+Entrega firmada con HMAC-SHA256 del cuerpo (header `X-Aurea-Signature`), mismo esquema que ya
+usa `assertSignature` para los webhooks entrantes de este mismo módulo, aplicado en la dirección
+contraria. Reintento con el mismo `backoffMs` que ya usan los adaptadores externos (hasta una
+hora entre intentos); agotados 5 intentos, la entrega queda `failed`, no en un reintento
+infinito. Todo queda en `integration.webhook_delivery`, inspeccionable por suscripción
+(`GET .../subscriptions/:id/deliveries`).
+
+**Bug encontrado y corregido en el camino, durante las propias pruebas de esta historia**: la
+migración original declaraba `next_attempt_at NOT NULL`, pero una entrega que agota sus intentos
+no tiene ningún próximo intento que programar (`null`, a propósito) — la primera corrida real
+contra la base lo encontró enseguida (violación de la restricción). Se corrigió la columna a
+nullable antes de que la migración llegara a commitearse. De paso, se encontró y corrigió un
+segundo bug: el contador `failed` del reporte de despacho sumaba en **cada** reintento, no solo
+cuando la entrega agotaba sus intentos de verdad — una prueba de integración que de verdad
+reintentaba varias veces (en vez de simular un solo fallo) lo hizo evidente.
+
+**Hallazgo más importante, y anterior a esta historia**: al correr `apps/worker` de punta a
+punta contra la base de desarrollo (no solo mockeado, como hasta ahora) para probar el reparto
+universal, apareció "permission denied for table inbox_event" — `aurea_platform` (el rol bajo el
+que corre todo el despachador del outbox) nunca tuvo ningún permiso sobre `events.inbox_event`,
+solo sobre `events.outbox_event`. Esto significa que **ningún** evento se había podido marcar
+como recibido por **ningún** consumidor, en **ningún** módulo, nunca, en este ambiente — quinta
+vez que aparece el mismo olvido ("rol de plataforma sin acceso a un esquema que necesita";
+portal, payments, comms, comms de nuevo, y ahora `events`). Corregido con
+`packages/db/migrations/0002-events-platform-grant.sql`. Verificado: el trabajador, antes
+incapaz de despachar un solo evento, pasó a drenar el backlog acumulado de toda la sesión.
+
+**Supuestos elegidos (regla 2 de `AGENTS.md`)**: el secreto de la suscripción se muestra siempre
+(no es una credencial de acceso a AUREA, es lo que el negocio le da a su propio desarrollador);
+sin edición ni rotación de una suscripción existente — se desactiva y se crea una nueva; un
+fallo de entrega se reintenta igual sin importar el motivo (a diferencia de `isRetryable`, pensada
+para errores estables de un proveedor externo conocido), porque el servidor del negocio puede
+estar caído por cualquier causa transitoria.
+
+Sigue, sin bloqueo: `INT-04` (importación de datos) y `HU-005.4` (impersonación real en soporte).
+Ver `docs/historias/HU-077-webhooks-salientes.md`.

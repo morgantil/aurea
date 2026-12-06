@@ -275,3 +275,184 @@ describe("integraciones", () => {
     expect(lista.json().connections[0].status).toBe("disconnected");
   });
 });
+
+describe("webhooks salientes (INT-02, HU-077)", () => {
+  let servidorSubscriptor: import("node:http").Server;
+  let puertoSubscriptor = 0;
+  let recibidos: { body: string; firma: string }[] = [];
+
+  beforeAll(async () => {
+    const { createServer } = await import("node:http");
+    await new Promise<void>((resolve) => {
+      servidorSubscriptor = createServer((request, response) => {
+        const partes: Buffer[] = [];
+        request.on("data", (parte) => partes.push(parte));
+        request.on("end", () => {
+          recibidos.push({
+            body: Buffer.concat(partes).toString("utf8"),
+            firma: String(request.headers["x-aurea-signature"] ?? ""),
+          });
+          response.writeHead(200).end();
+        });
+      }).listen(0, "127.0.0.1", () => {
+        puertoSubscriptor = (servidorSubscriptor.address() as import("node:net").AddressInfo).port;
+        resolve();
+      });
+    });
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => servidorSubscriptor.close(() => resolve()));
+  });
+
+  it("crea una suscripción y aparece en el listado, con su secreto", async () => {
+    const creada = await app.inject({
+      method: "POST",
+      url: "/v1/integrations/webhooks/subscriptions",
+      headers,
+      payload: {
+        url: `http://127.0.0.1:${puertoSubscriptor}/hook`,
+        eventTypes: ["prueba.evento_entregado"],
+      },
+    });
+    expect(creada.statusCode, JSON.stringify(creada.json())).toBe(201);
+    expect(creada.json().secret).toBeTruthy();
+
+    const lista = await app.inject({
+      method: "GET",
+      url: "/v1/integrations/webhooks/subscriptions",
+      headers,
+    });
+    const fila = lista
+      .json()
+      .subscriptions.find((s: { id: string }) => s.id === creada.json().subscriptionId);
+    expect(fila).toBeDefined();
+    expect(fila.eventTypes).toEqual(["prueba.evento_entregado"]);
+  });
+
+  it("reparte un evento a la suscripción que lo pidió, firmado, y queda entregado", async () => {
+    const { enqueueWebhookDeliveries, dispatchDueWebhooks } = await import(
+      "@aurea/module-integrations"
+    );
+    recibidos = [];
+
+    const resultadoReparto = await enqueueWebhookDeliveries(
+      { tenantId: tenantId as never },
+      { type: "prueba.evento_entregado", id: `evt-${Date.now()}`, payload: { hola: "mundo" } },
+    );
+    expect(resultadoReparto.enqueued).toBeGreaterThanOrEqual(1);
+
+    const despacho = await dispatchDueWebhooks({ tenantId: tenantId as never });
+    expect(despacho.delivered).toBeGreaterThanOrEqual(1);
+
+    expect(recibidos).toHaveLength(1);
+    const recibido = recibidos.at(0);
+    if (!recibido) throw new Error("no llegó ninguna entrega al subscriptor");
+    const esperado = createHmac(
+      "sha256",
+      (
+        await app.inject({
+          method: "GET",
+          url: "/v1/integrations/webhooks/subscriptions",
+          headers,
+        })
+      ).json().subscriptions[0].secret,
+    )
+      .update(recibido.body)
+      .digest("hex");
+    expect(recibido.firma).toBe(esperado);
+    expect(JSON.parse(recibido.body).hola).toBe("mundo");
+  });
+
+  it("no reparte a una suscripción inactiva, ni a un tipo de evento que no pidió", async () => {
+    const { enqueueWebhookDeliveries } = await import("@aurea/module-integrations");
+    recibidos = [];
+
+    const sinNadie = await enqueueWebhookDeliveries(
+      { tenantId: tenantId as never },
+      { type: "prueba.tipo_no_suscripto", id: `evt-${Date.now()}`, payload: {} },
+    );
+    expect(sinNadie.enqueued).toBe(0);
+  });
+
+  it("un webhook que falla se reintenta y, agotados los intentos, queda failed", async () => {
+    const { createWebhookSubscription, enqueueWebhookDeliveries, dispatchDueWebhooks } =
+      await import("@aurea/module-integrations");
+
+    const sub = await createWebhookSubscription(
+      { tenantId: tenantId as never },
+      { url: "http://127.0.0.1:1/no-hay-nadie-escuchando", eventTypes: ["prueba.falla_siempre"] },
+    );
+
+    await enqueueWebhookDeliveries(
+      { tenantId: tenantId as never },
+      { type: "prueba.falla_siempre", id: `evt-${Date.now()}`, payload: {} },
+    );
+
+    const { withTenantTx } = await import("@aurea/db");
+    let ultimoDespacho: { taken: number; delivered: number; failed: number } | undefined;
+    for (let intento = 0; intento < 5; intento += 1) {
+      ultimoDespacho = await dispatchDueWebhooks({ tenantId: tenantId as never });
+      // en vez de esperar el retroceso real, se adelanta el reloj del próximo intento
+      await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+        tx.query(
+          "UPDATE integration.webhook_delivery SET next_attempt_at = now() WHERE subscription_id = $1 AND status = 'pending'",
+          [sub.subscriptionId],
+        ),
+      );
+    }
+    expect(ultimoDespacho?.failed).toBe(1);
+
+    const entregas = await app.inject({
+      method: "GET",
+      url: `/v1/integrations/webhooks/subscriptions/${sub.subscriptionId}/deliveries`,
+      headers,
+    });
+    const entrega = entregas.json().deliveries[0];
+    expect(entrega.status).toBe("failed");
+    expect(entrega.attempts).toBe(5);
+    expect(entrega.lastError).toBeTruthy();
+  });
+
+  it("desactivar una suscripción la deja fuera de futuros repartos", async () => {
+    const { createWebhookSubscription, deactivateWebhookSubscription, enqueueWebhookDeliveries } =
+      await import("@aurea/module-integrations");
+
+    const sub = await createWebhookSubscription(
+      { tenantId: tenantId as never },
+      { url: `http://127.0.0.1:${puertoSubscriptor}/hook`, eventTypes: ["prueba.se_desactiva"] },
+    );
+    await deactivateWebhookSubscription({ tenantId: tenantId as never }, sub.subscriptionId);
+
+    const resultado = await enqueueWebhookDeliveries(
+      { tenantId: tenantId as never },
+      { type: "prueba.se_desactiva", id: `evt-${Date.now()}`, payload: {} },
+    );
+    expect(resultado.enqueued).toBe(0);
+  });
+
+  it("sin el permiso, no se puede crear ni ver suscripciones", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+
+    const lectura = await app.inject({
+      method: "GET",
+      url: "/v1/integrations/webhooks/subscriptions",
+      headers: sinPermiso.headers,
+    });
+    expect(lectura.statusCode).toBe(403);
+
+    const escritura = await app.inject({
+      method: "POST",
+      url: "/v1/integrations/webhooks/subscriptions",
+      headers: sinPermiso.headers,
+      payload: { url: "https://ejemplo.com/hook", eventTypes: ["prueba.algo"] },
+    });
+    expect(escritura.statusCode).toBe(403);
+  });
+});

@@ -87,6 +87,8 @@ const GETS_SENSIBLES = new Set([
   "reports:/v1/reports/no-shows",
   "integrations:/v1/integrations",
   "integrations:/v1/integrations/history",
+  "integrations:/v1/integrations/webhooks/subscriptions",
+  "integrations:/v1/integrations/webhooks/subscriptions/:id/deliveries",
   "engagement:/v1/engagement/segments",
   "engagement:/v1/engagement/segments/:id/members",
   "engagement:/v1/engagement/follow-ups",
@@ -112,7 +114,7 @@ function mutacionExenta(modulo, metodo, url) {
   if (
     modulo === "integrations" &&
     metodo === "post" &&
-    url.startsWith("/v1/integrations/webhooks/")
+    url === "/v1/integrations/webhooks/:provider"
   ) {
     return true;
   }

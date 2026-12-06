@@ -17,6 +17,12 @@ import {
   syncAppointment,
   syncHistory,
 } from "../application/integration.ts";
+import {
+  createWebhookSubscription,
+  deactivateWebhookSubscription,
+  listWebhookDeliveries,
+  listWebhookSubscriptions,
+} from "../application/webhook.ts";
 
 function contexto(request: FastifyRequest): IntegrationContext {
   const tenantId = request.headers["x-tenant-id"];
@@ -161,6 +167,63 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
       const query = request.query as { limit?: string };
       reply.send({
         entries: await syncHistory(contexto(request), query.limit ? Number(query.limit) : 50),
+      });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/integrations/webhooks/subscriptions", async (request, reply) => {
+    try {
+      await requirePermission("integrations.webhook.read")(request as AuthedRequest, reply);
+      reply.send({ subscriptions: await listWebhookSubscriptions(contexto(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/integrations/webhooks/subscriptions", async (request, reply) => {
+    try {
+      await requirePermission("integrations.webhook.write")(request as AuthedRequest, reply);
+      const body = request.body as { url?: string; eventTypes?: string[] };
+      if (!body?.url || !body?.eventTypes) {
+        throw new DomainError("VALIDATION_FAILED", "url y eventTypes son obligatorios");
+      }
+      reply
+        .code(201)
+        .send(
+          await createWebhookSubscription(contexto(request), {
+            url: body.url,
+            eventTypes: body.eventTypes,
+          }),
+        );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/integrations/webhooks/subscriptions/:id/deactivate", async (request, reply) => {
+    try {
+      await requirePermission("integrations.webhook.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      await deactivateWebhookSubscription(contexto(request), id);
+      reply.send({ subscriptionId: id, active: false });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/integrations/webhooks/subscriptions/:id/deliveries", async (request, reply) => {
+    try {
+      await requirePermission("integrations.webhook.read")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const query = request.query as { limit?: string };
+      reply.send({
+        deliveries: await listWebhookDeliveries(
+          contexto(request),
+          id,
+          query.limit ? Number(query.limit) : 50,
+        ),
       });
     } catch (error) {
       fallo(reply, error);

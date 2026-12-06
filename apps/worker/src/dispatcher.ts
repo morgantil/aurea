@@ -10,11 +10,28 @@
 import { claimBatch, claimInbox, markFailed, markProcessed, withPlatformTx } from "@aurea/db";
 
 export type Handler = (payload: unknown, eventId: string, tenantId: string) => Promise<void>;
+export type FanOutHandler = (
+  payload: unknown,
+  eventId: string,
+  tenantId: string,
+  type: string,
+) => Promise<void>;
 
 const handlers = new Map<string, Handler>();
+const fanOutHandlers: FanOutHandler[] = [];
 
 export function on(type: string, handler: Handler): void {
   handlers.set(type, handler);
+}
+
+/**
+ * Registra un reparto universal: se llama para **cualquier** evento, tenga o no un manejador de
+ * negocio para su tipo (`INT-02`, `HU-077`). Usa su propia clave de idempotencia
+ * (`fanout:<índice>`), separada de `worker:<tipo>`, así que no interfiere con los manejadores
+ * existentes ni con sus reintentos.
+ */
+export function onEveryEvent(handler: FanOutHandler): void {
+  fanOutHandlers.push(handler);
 }
 
 const MAX_ATTEMPTS = 5;
@@ -33,6 +50,7 @@ export interface DispatchReport {
   entregados: number;
   fallidos: number;
   omitidos: number;
+  repartidos: number;
 }
 
 /**
@@ -46,9 +64,29 @@ export async function dispatchOnce(limit = 20): Promise<DispatchReport> {
       entregados: 0,
       fallidos: 0,
       omitidos: 0,
+      repartidos: 0,
     };
 
     for (const event of batch) {
+      for (const [indice, fanOut] of fanOutHandlers.entries()) {
+        const primeraVez = await claimInbox(tx, event.tenantId, `fanout:${indice}`, event.id);
+        if (!primeraVez) continue;
+        try {
+          await fanOut(event.payload, event.id, event.tenantId, event.type);
+          report.repartidos += 1;
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              nivel: "error",
+              evento: "dispatcher.fan_out_failed",
+              tipo: event.type,
+              id: event.id,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
+      }
+
       const handler = handlers.get(event.type);
       if (!handler) {
         // sin manejador no es un error: el evento queda pendiente para cuando exista consumidor

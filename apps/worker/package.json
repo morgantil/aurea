@@ -16,6 +16,7 @@
     "@aurea/kernel": "workspace:*",
     "@aurea/module-comms": "workspace:*",
     "@aurea/module-engagement": "workspace:*",
+    "@aurea/module-integrations": "workspace:*",
     "@aurea/module-inventory": "workspace:*",
     "@aurea/module-payments": "workspace:*",
     "@aurea/module-platform": "workspace:*",

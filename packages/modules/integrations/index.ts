@@ -1,5 +1,6 @@
 /**
- * Módulo de integraciones: calendario, pagos, mensajería y facturación fiscal detrás de puertos.
+ * Módulo de integraciones: calendario, pagos, mensajería y facturación fiscal detrás de puertos,
+ * y webhooks salientes (INT-02, HU-077).
  */
 
 export {
@@ -28,6 +29,17 @@ export {
   setPorts,
 } from "./src/application/ports.ts";
 export {
+  type CreateWebhookSubscriptionInput,
+  createWebhookSubscription,
+  deactivateWebhookSubscription,
+  dispatchDueWebhooks,
+  enqueueWebhookDeliveries,
+  listWebhookDeliveries,
+  listWebhookSubscriptions,
+  type WebhookDeliverySummary,
+  type WebhookSubscriptionSummary,
+} from "./src/application/webhook.ts";
+export {
   assertConnectable,
   assertSignature,
   backoffMs,
@@ -41,4 +53,12 @@ export {
   providerSpec,
   toCalendarEvent,
 } from "./src/domain/integration.ts";
+export {
+  assertEventTypes,
+  assertWebhookUrl,
+  MAX_WEBHOOK_ATTEMPTS,
+  nextDeliveryState,
+  type WebhookDeliveryStatus,
+  webhookBackoffMs,
+} from "./src/domain/webhook.ts";
 export { integrationsRoutes } from "./src/interface/routes.ts";
