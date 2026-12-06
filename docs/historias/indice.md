@@ -81,6 +81,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-080 | Desactivar el segundo factor (TOTP) (IAM-03)                               | IAM       | Should        | lista    |
 | HU-081 | Invitaciones y recuperación de contraseña (IAM-08/09)                      | IAM       | Must          | lista    |
 | HU-082 | Credenciales de servicio (IAM-13)                                          | IAM       | Should        | lista    |
+| HU-083 | Aprobaciones para acciones sensibles (IAM-11)                              | IAM       | Should        | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

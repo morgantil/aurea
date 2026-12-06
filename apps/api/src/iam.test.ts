@@ -786,3 +786,162 @@ describe("credenciales de servicio (IAM-13, HU-082)", () => {
     expect(respuesta.statusCode).toBe(403);
   });
 });
+
+describe("aprobaciones para acciones sensibles (IAM-11, HU-083)", () => {
+  let aprobadorToken = "";
+
+  beforeAll(async () => {
+    const correo = `aprobador-${Date.now()}@demo.test`;
+    const password = "una-clave-larga-para-aprobador-2026";
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { email: correo, fullName: "Aprobador Uno", password },
+    });
+    const userId = alta.json().userId;
+
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: {
+        key: `aprobador-${Date.now()}`,
+        name: "Aprobador",
+        permissions: [{ permission: "iam.approval.decide", scope: "tenant" }],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { userId, roleId: rol.json().roleId },
+    });
+
+    const sesion = await login(correo, password);
+    aprobadorToken = sesion.json().token;
+  });
+
+  async function pedir(reason = "necesito anular este cobro") {
+    return app.inject({
+      method: "POST",
+      url: "/v1/iam/approvals",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { actionType: "finance.payment.reverse", payload: { paymentId: "pay-1" }, reason },
+    });
+  }
+
+  it("queda pendiente, y una acción no puede consumirla todavía", async () => {
+    const solicitud = await pedir();
+    expect(solicitud.statusCode, JSON.stringify(solicitud.json())).toBe(201);
+    const { id } = solicitud.json();
+
+    const { consumeApproval } = await import("@aurea/module-iam");
+    await expect(
+      consumeApproval(
+        { tenantId: tenantId as never },
+        { id, actionType: "finance.payment.reverse" },
+      ),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("aprobada por otro usuario, se puede consumir una sola vez", async () => {
+    const solicitud = await pedir();
+    const { id } = solicitud.json();
+
+    const decision = await app.inject({
+      method: "POST",
+      url: `/v1/iam/approvals/${id}/decide`,
+      headers: { ...headers, authorization: `Bearer ${aprobadorToken}` },
+      payload: { decision: "approved" },
+    });
+    expect(decision.statusCode).toBe(204);
+
+    const { consumeApproval } = await import("@aurea/module-iam");
+    await expect(
+      consumeApproval(
+        { tenantId: tenantId as never },
+        { id, actionType: "finance.payment.reverse" },
+      ),
+    ).resolves.toBeUndefined();
+
+    await expect(
+      consumeApproval(
+        { tenantId: tenantId as never },
+        { id, actionType: "finance.payment.reverse" },
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("rechazada, nunca se puede consumir", async () => {
+    const solicitud = await pedir();
+    const { id } = solicitud.json();
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/iam/approvals/${id}/decide`,
+      headers: { ...headers, authorization: `Bearer ${aprobadorToken}` },
+      payload: { decision: "rejected" },
+    });
+
+    const { consumeApproval } = await import("@aurea/module-iam");
+    await expect(
+      consumeApproval(
+        { tenantId: tenantId as never },
+        { id, actionType: "finance.payment.reverse" },
+      ),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("quien pide no puede decidir su propio pedido", async () => {
+    const solicitud = await pedir();
+    const { id } = solicitud.json();
+
+    const respuesta = await app.inject({
+      method: "POST",
+      url: `/v1/iam/approvals/${id}/decide`,
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { decision: "approved" },
+    });
+    expect(respuesta.statusCode).toBe(403);
+  });
+
+  it("sin el permiso de decidir, no se puede aprobar ni rechazar, ni listar", async () => {
+    const solicitud = await pedir();
+    const { id } = solicitud.json();
+
+    const correo = `sin-permiso-aprobacion-${Date.now()}@demo.test`;
+    const password = "una-clave-larga-sin-permiso-aprobacion-2026";
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { email: correo, fullName: "Sin Permiso", password },
+    });
+    const sesion = await login(correo, password);
+    const tokenSinPermiso = sesion.json().token;
+
+    const decidir = await app.inject({
+      method: "POST",
+      url: `/v1/iam/approvals/${id}/decide`,
+      headers: { ...headers, authorization: `Bearer ${tokenSinPermiso}` },
+      payload: { decision: "approved" },
+    });
+    expect(decidir.statusCode).toBe(403);
+
+    const sinListar = await app.inject({
+      method: "GET",
+      url: "/v1/iam/approvals",
+      headers: { ...headers, authorization: `Bearer ${tokenSinPermiso}` },
+    });
+    expect(sinListar.statusCode).toBe(403);
+
+    const listar = await app.inject({
+      method: "GET",
+      url: "/v1/iam/approvals",
+      headers: { ...headers, authorization: `Bearer ${aprobadorToken}` },
+    });
+    expect(listar.statusCode, JSON.stringify(listar.json())).toBe(200);
+    expect(Array.isArray(listar.json())).toBe(true);
+  });
+});

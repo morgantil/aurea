@@ -307,6 +307,32 @@ filtrada se auto-otorgaría más alcance del que se le dio. Se rechaza al crearl
 Sigue, sin bloqueo, `IAM-11` (aprobaciones para acciones sensibles) — la última de las cuatro, y
 la de mayor alcance, tal como se había ordenado.
 
+## HU-083 — aprobaciones para acciones sensibles (IAM-11)
+
+Última de las cuatro. El requisito da ejemplos ("eliminar movimientos, otorgar descuentos sobre
+el tope, acceder a datos clínicos sin relación asistencial") pero dice "pueden requerir" — no es
+una lista cerrada, y cuál acción concreta de qué módulo lo exige es una decisión de producto que
+no está tomada. Se construyó el **mecanismo genérico** (`iam.approval_request`: pedir, decidir,
+consumir de un solo uso) y se dejó la conexión a una acción real explícitamente fuera de alcance,
+anotada como supuesto en la historia y en `pendientes.md` — no es una rebaja silenciosa.
+
+**La pieza que de verdad hace cumplir el criterio de aceptación** ("no se ejecuta por vías
+alternativas") es `consumeApproval`: exige que la aprobación exista, esté `approved`, sea para el
+`actionType` exacto, y no se haya usado antes — una vez consumida, no sirve más, ni para repetir
+la acción ni para ninguna otra. No es una ruta HTTP: es una función que el código de la acción
+sensible de cualquier módulo llamaría antes de ejecutarse, de la misma forma en que ya importa
+`requirePermission`.
+
+**Separación de funciones real, no solo declarada**: `decideApproval` rechaza si quien decide es
+quien pidió — sin esto, pedir y aprobar serían la misma persona y la aprobación no protegería
+nada. `iam` no conoce ni valida el catálogo de acciones de otros módulos (`actionType` es texto
+libre, `payload` es opaco) — es intencional, el conjunto de acciones posibles le pertenece a cada
+módulo, no a `iam`.
+
+Con esto se cierran las cuatro piezas que la revisión de `IAM` encontró sin construir
+(`IAM-08`/`09`/`11`/`13`). Queda, sin bloqueo, conectar `IAM-11` a una acción concreta cuando se
+decida cuál — ver `pendientes.md`.
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

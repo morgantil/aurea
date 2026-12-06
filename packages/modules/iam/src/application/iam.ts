@@ -424,6 +424,169 @@ export async function serviceCredentialFor(
   });
 }
 
+// ---------------------------------------------------------------- aprobaciones (IAM-11, HU-083)
+
+export type ApprovalStatus = "pending" | "approved" | "rejected";
+
+export interface RequestApprovalInput {
+  /** Texto libre, declarado por quien pide — `iam` no conoce el catálogo de otro módulo. */
+  actionType: string;
+  payload?: Record<string, unknown>;
+  reason: string;
+}
+
+export interface ApprovalRequestSummary {
+  id: string;
+  actionType: string;
+  payload: Record<string, unknown>;
+  reason: string;
+  status: ApprovalStatus;
+  requestedBy: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  consumedAt: string | null;
+  createdAt: string;
+}
+
+function mapApprovalRow(row: {
+  id: string;
+  action_type: string;
+  payload: Record<string, unknown>;
+  reason: string;
+  status: ApprovalStatus;
+  requested_by: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  consumed_at: string | null;
+  created_at: string;
+}): ApprovalRequestSummary {
+  return {
+    id: row.id,
+    actionType: row.action_type,
+    payload: row.payload,
+    reason: row.reason,
+    status: row.status,
+    requestedBy: row.requested_by,
+    decidedBy: row.decided_by,
+    decidedAt: row.decided_at,
+    consumedAt: row.consumed_at,
+    createdAt: row.created_at,
+  };
+}
+
+/** Pide una aprobación para una acción sensible de cualquier módulo. Queda `pending`. */
+export async function requestApproval(
+  context: IamContext,
+  input: RequestApprovalInput,
+): Promise<{ id: string }> {
+  if (!context.userId) {
+    throw new DomainError("UNAUTHENTICATED", "falta el usuario que pide la aprobación");
+  }
+  if (!input.actionType.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "actionType es obligatorio");
+  }
+  if (!input.reason.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "el motivo es obligatorio");
+  }
+
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO iam.approval_request (tenant_id, id, action_type, payload, reason, requested_by)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        context.tenantId,
+        id,
+        input.actionType,
+        JSON.stringify(input.payload ?? {}),
+        input.reason,
+        context.userId,
+      ],
+    );
+    return { id };
+  });
+}
+
+/** Aprueba o rechaza. Quien pidió no puede decidir su propio pedido. */
+export async function decideApproval(
+  context: IamContext,
+  input: { id: string; decision: "approved" | "rejected" },
+): Promise<void> {
+  if (!context.userId) {
+    throw new DomainError("UNAUTHENTICATED", "falta el usuario que decide");
+  }
+  await withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT requested_by, status FROM iam.approval_request WHERE id = $1 FOR UPDATE",
+      [input.id],
+    );
+    const fila = rows[0];
+    if (!fila) {
+      throw new DomainError("NOT_FOUND", "la solicitud no existe", { id: input.id });
+    }
+    if (fila.status !== "pending") {
+      throw new DomainError("CONFLICT", "la solicitud ya fue decidida", { id: input.id });
+    }
+    if (fila.requested_by === context.userId) {
+      throw new DomainError("FORBIDDEN", "quien pide una aprobación no puede decidirla", {
+        id: input.id,
+      });
+    }
+    await tx.query(
+      `UPDATE iam.approval_request SET status = $2, decided_by = $3, decided_at = now()
+        WHERE id = $1`,
+      [input.id, input.decision, context.userId],
+    );
+  });
+}
+
+export async function listApprovalRequests(
+  context: IamContext,
+  filter?: { status?: ApprovalStatus },
+): Promise<ApprovalRequestSummary[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      filter?.status
+        ? "SELECT * FROM iam.approval_request WHERE status = $1 ORDER BY created_at DESC"
+        : "SELECT * FROM iam.approval_request ORDER BY created_at DESC",
+      filter?.status ? [filter.status] : [],
+    );
+    return rows.map(mapApprovalRow);
+  });
+}
+
+/**
+ * Exige una aprobación vigente y sin usar para `actionType`, y la consume. Es lo que la acción
+ * sensible de cualquier módulo llama, desde su propio código, justo antes de ejecutarse — no es
+ * una ruta HTTP. Una vez consumida, no vuelve a servir: ni para repetir la misma acción, ni para
+ * ninguna otra.
+ */
+export async function consumeApproval(
+  context: IamContext,
+  input: { id: string; actionType: string },
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT action_type, status, consumed_at FROM iam.approval_request WHERE id = $1 FOR UPDATE",
+      [input.id],
+    );
+    const fila = rows[0];
+    if (!fila || fila.action_type !== input.actionType) {
+      throw new DomainError("NOT_FOUND", "no existe esa aprobación para esta acción", input);
+    }
+    if (fila.status !== "approved") {
+      throw new DomainError("PRECONDITION_FAILED", "la acción no tiene una aprobación vigente", {
+        id: input.id,
+        status: fila.status,
+      });
+    }
+    if (fila.consumed_at) {
+      throw new DomainError("CONFLICT", "esa aprobación ya se usó", { id: input.id });
+    }
+    await tx.query("UPDATE iam.approval_request SET consumed_at = now() WHERE id = $1", [input.id]);
+  });
+}
+
 // ---------------------------------------------------------------- sesiones
 
 export interface LoginInput {

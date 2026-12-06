@@ -2908,3 +2908,27 @@ dedicada.
 Sigue, sin bloqueo, `IAM-11` (aprobaciones para acciones sensibles) — la última de las cuatro, y
 la de mayor alcance, como estaba previsto. Ver
 `docs/historias/HU-082-credenciales-de-servicio.md`.
+
+---
+
+**2026-12-06 · `HU-083` — aprobaciones para acciones sensibles, cierra `IAM-11` (parcial)**
+
+Última de las cuatro piezas que encontró la revisión de `IAM`. El requisito da ejemplos
+("eliminar movimientos, otorgar descuentos sobre el tope, acceder a datos clínicos sin relación
+asistencial") pero dice "pueden requerir" — no es una lista cerrada, y qué acción concreta de qué
+módulo lo exige no está decidido. Se construyó el **mecanismo genérico**
+(`iam.approval_request`: pedir, decidir — quien pide no puede decidir su propio pedido—, consumir
+de un solo uso) y se dejó **sin conectar a ninguna acción real** — eso es trabajo aparte, no
+resuelto acá, anotado como supuesto en
+`docs/historias/HU-083-aprobaciones-para-acciones-sensibles.md`.
+
+**Esto importa para el porcentaje real de avance**: `cobertura-requisitos.md` marca `IAM-11` como
+parcial (🟡), no como hecho — el mecanismo está probado y funciona, pero mientras ningún módulo lo
+llame antes de ejecutar algo, en los hechos nada queda pendiente de aprobación en el sistema. La
+próxima vez que se toque `finance`, `sales` o `records`, vale la pena revisar si alguna de sus
+acciones sensibles debería pedir aprobación con este mecanismo (`consumeApproval`, exportado por
+`@aurea/module-iam`) antes de ejecutarse — no hace falta inventar nada nuevo, solo llamarlo.
+
+Con esto terminan, sin bloqueo, las cuatro piezas que se habían encontrado sin construir en
+`IAM` (`IAM-08`/`09`/`11`/`13`). Ver
+`docs/historias/HU-083-aprobaciones-para-acciones-sensibles.md`.

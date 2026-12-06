@@ -5,9 +5,10 @@
  * lo declara, no arranca. Es la diferencia entre una política escrita y una política aplicada.
  */
 
-import { DomainError, type TenantId, toProblem } from "@aurea/kernel";
+import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  type ApprovalStatus,
   assignRole,
   authorizeForUser,
   bootstrapAdmin,
@@ -16,16 +17,19 @@ import {
   createRole,
   createServiceCredential,
   createUser,
+  decideApproval,
   disableTotp,
   enrollTotp,
   type IamContext,
   inviteUser,
+  listApprovalRequests,
   listServiceCredentials,
   listSessions,
   login,
   offboardUser,
   redeemInvite,
   redeemPasswordReset,
+  requestApproval,
   requestPasswordReset,
   revokeAllSessions,
   revokeServiceCredential,
@@ -356,6 +360,66 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const context: IamContext = { tenantId: tenantOf(request) };
       await revokeServiceCredential(context, id);
+      reply.code(204).send();
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- aprobaciones (IAM-11, HU-083)
+
+  /** Pide una aprobación para una acción sensible de cualquier módulo. Solo exige sesión. */
+  app.post("/v1/iam/approvals", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      const context: IamContext = { tenantId: tenantOf(request), userId: userId as UserId };
+      const body = request.body as {
+        actionType?: string;
+        payload?: Record<string, unknown>;
+        reason?: string;
+      };
+      if (!body?.actionType || !body?.reason) {
+        throw new DomainError("VALIDATION_FAILED", "actionType y reason son obligatorios");
+      }
+      reply.code(201).send(
+        await requestApproval(context, {
+          actionType: body.actionType,
+          reason: body.reason,
+          ...(body.payload ? { payload: body.payload } : {}),
+        }),
+      );
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Lista las solicitudes de aprobación: puede exponer datos de la acción pedida. */
+  app.get("/v1/iam/approvals", async (request, reply) => {
+    try {
+      await requirePermission("iam.approval.decide")(request as AuthedRequest, reply);
+      const context: IamContext = { tenantId: tenantOf(request) };
+      const query = request.query as { status?: ApprovalStatus };
+      reply.send(
+        await listApprovalRequests(context, query.status ? { status: query.status } : undefined),
+      );
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Aprueba o rechaza. Quien pidió no puede decidir su propio pedido (lo exige el dominio). */
+  app.post("/v1/iam/approvals/:id/decide", async (request, reply) => {
+    try {
+      await requirePermission("iam.approval.decide")(request as AuthedRequest, reply);
+      const userId = (request as AuthedRequest).iamUserId;
+      if (!userId) throw new DomainError("UNAUTHENTICATED", "falta el usuario que decide");
+      const { id } = request.params as { id: string };
+      const body = request.body as { decision?: "approved" | "rejected" };
+      if (body?.decision !== "approved" && body?.decision !== "rejected") {
+        throw new DomainError("VALIDATION_FAILED", "decision debe ser approved o rejected");
+      }
+      const context: IamContext = { tenantId: tenantOf(request), userId: userId as UserId };
+      await decideApproval(context, { id, decision: body.decision });
       reply.code(204).send();
     } catch (error) {
       fail(reply, error);
