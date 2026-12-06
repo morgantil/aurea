@@ -18,7 +18,7 @@
 | Tablas con aislamiento | **105** verificadas por `check-rls` (verificado 2026-12-05)                                                                                                                                                                |
 | Permiso fino           | **102** endpoints de escritura (de 112) + **45** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-05)                                                                                                |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30)                                                                                                                             |
-| Commits                | 221 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
+| Commits                | 222 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
 
 ## Qué está listo
 
@@ -253,6 +253,31 @@ ya confirmó uno; esa brecha no se corrigió en esta historia, a propósito.
 Siguen, en el orden que pidió el usuario: `IAM-09`+`IAM-08` (recuperación de contraseña e
 invitaciones, ambas reutilizan el envío real de correo de `HU-064`), `IAM-13` (credenciales de
 servicio), y por último `IAM-11` (aprobaciones), la de alcance más grande.
+
+## `HU-081` — invitaciones y recuperación de contraseña (`IAM-08`/`09`)
+
+Las dos comparten el mismo mecanismo (enlace de un solo uso por correo, con vencimiento), así
+que se construyeron juntas, sobre una sola tabla nueva (`iam.action_token`, con `kind` para
+distinguirlas — son el mismo mecanismo, no dos conceptos).
+
+`inviteUser` deja al usuario en `invited` (el estado que `IAM-01` ya tenía en el esquema desde
+siempre, sin usarse nunca hasta ahora); reinvitar a uno que sigue `invited` invalida el enlace
+anterior y emite uno nuevo; invitar a un correo que ya es de un usuario activo se rechaza.
+`requestPasswordReset` responde exactamente igual exista o no el correo — la protección contra
+enumeración que pide `IAM-09` literalmente. `redeemPasswordReset` cierra todas las sesiones
+abiertas de la cuenta al cambiar la contraseña.
+
+**Decisión de arquitectura real, no solo de esta historia**: `iam` no puede depender de `comms`
+para mandar el correo — `comms` ya depende de `iam` (sería circular). `inviteUser`/
+`requestPasswordReset` publican un evento con el enlace ya armado (token incluido, en texto
+plano — ni más ni menos sensible que lo que ya guarda `comms.message.body` para cualquier
+plantilla), y dos manejadores nuevos en `apps/worker` (mismo archivo que ya tenía un manejador
+trivial para `iam.user.created`) lo encolan con el puerto de mensajes directo (`getMessagePort`,
+no `enqueueMessage`: estos correos son a personal, no a pacientes, así que no hay consentimiento
+ni cuenta corriente que mirar).
+
+Siguen, sin bloqueo: `IAM-13` (credenciales de servicio), `IAM-11` (aprobaciones, la de mayor
+alcance, al final).
 
 ## Interfaz
 

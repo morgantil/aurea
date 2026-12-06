@@ -18,9 +18,13 @@ import {
   disableTotp,
   enrollTotp,
   type IamContext,
+  inviteUser,
   listSessions,
   login,
   offboardUser,
+  redeemInvite,
+  redeemPasswordReset,
+  requestPasswordReset,
   revokeAllSessions,
   revokeSession,
   revokeSessionById,
@@ -146,6 +150,53 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  // ---------------------------------------------------------------- invitaciones y recuperación (IAM-08/09, HU-081)
+
+  /** Usa el enlace de invitación: sin sesión, es justamente cómo se consigue una. */
+  app.post("/v1/auth/invite/redeem", async (request, reply) => {
+    try {
+      const context: IamContext = { tenantId: tenantOf(request) };
+      const body = request.body as { token?: string; password?: string };
+      if (!body?.token || !body?.password) {
+        throw new DomainError("VALIDATION_FAILED", "token y password son obligatorios");
+      }
+      reply.send(await redeemInvite(context, { token: body.token, password: body.password }));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /**
+   * Pide recuperar la contraseña: siempre la misma respuesta, exista o no el correo (`IAM-09`,
+   * "no revela si el correo existe").
+   */
+  app.post("/v1/auth/password-reset/request", async (request, reply) => {
+    try {
+      const context: IamContext = { tenantId: tenantOf(request) };
+      const body = request.body as { email?: string };
+      if (!body?.email) throw new DomainError("VALIDATION_FAILED", "email es obligatorio");
+      await requestPasswordReset(context, body.email);
+      reply.send({ sent: true });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.post("/v1/auth/password-reset/redeem", async (request, reply) => {
+    try {
+      const context: IamContext = { tenantId: tenantOf(request) };
+      const body = request.body as { token?: string; password?: string };
+      if (!body?.token || !body?.password) {
+        throw new DomainError("VALIDATION_FAILED", "token y password son obligatorios");
+      }
+      reply.send(
+        await redeemPasswordReset(context, { token: body.token, password: body.password }),
+      );
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
   // ---------------------------------------------------------------- sesiones y dispositivos (IAM-05)
 
   app.get("/v1/iam/sessions", async (request, reply) => {
@@ -220,6 +271,23 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
         await seedDefaultRoles(context);
       }
       reply.code(201).send({ ...result, bootstrap: isFirst });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Invita a un correo (IAM-08): mismo permiso que crear un usuario directo. */
+  app.post("/v1/iam/invites", async (request, reply) => {
+    try {
+      await requirePermission("iam.user.write")(request as AuthedRequest, reply);
+      const context: IamContext = { tenantId: tenantOf(request) };
+      const body = request.body as { email?: string; fullName?: string };
+      if (!body?.email || !body?.fullName) {
+        throw new DomainError("VALIDATION_FAILED", "email y fullName son obligatorios");
+      }
+      reply
+        .code(201)
+        .send(await inviteUser(context, { email: body.email, fullName: body.fullName }));
     } catch (error) {
       fail(reply, error);
     }

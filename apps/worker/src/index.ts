@@ -12,7 +12,12 @@ import { finalizeClosures, listActiveTenantIds } from "@aurea/module-platform";
 import { sweepRetention } from "@aurea/module-retention";
 import { changeAppointmentStatus } from "@aurea/module-scheduling";
 import { on, onEveryEvent, run, stop } from "./dispatcher.ts";
-import { handleAppointmentRescheduled, handleAppointmentStatusChanged } from "./handlers.ts";
+import {
+  handleAppointmentRescheduled,
+  handleAppointmentStatusChanged,
+  handlePasswordResetRequested,
+  handleUserInvited,
+} from "./handlers.ts";
 import { schedule, startScheduler } from "./scheduled.ts";
 
 /**
@@ -32,6 +37,11 @@ on("org.branch.created", async (_payload, eventId) => {
 on("iam.user.created", async (_payload, eventId) => {
   console.log(JSON.stringify({ nivel: "info", evento: "iam.user.created", id: eventId }));
 });
+
+// invitaciones y recuperación de contraseña (IAM-08/09, HU-081): el correo real sale de acá, no
+// de `iam` — `iam` no puede depender de `comms` (circular, `comms` ya depende de `iam`)
+on("iam.user.invited", handleUserInvited);
+on("iam.password_reset.requested", handlePasswordResetRequested);
 
 on("scheduling.appointment.status_changed", handleAppointmentStatusChanged);
 on("scheduling.appointment.rescheduled", handleAppointmentRescheduled);

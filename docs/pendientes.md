@@ -2838,3 +2838,45 @@ decisión de producto aparte (¿en el primer login? ¿con qué período de graci
 Sigue, sin bloqueo, el orden pedido: `IAM-09`+`08` (recuperación de contraseña e invitaciones),
 `IAM-13` (credenciales de servicio), `IAM-11` (aprobaciones). Ver
 `docs/historias/HU-080-desactivar-segundo-factor.md`.
+
+---
+
+**2026-12-06 · `HU-081` — invitaciones y recuperación de contraseña, cierra `IAM-08`/`IAM-09`**
+
+Las dos comparten el mismo mecanismo (enlace de un solo uso por correo, con vencimiento), así
+que se construyeron juntas sobre una sola tabla nueva (`iam.action_token`, con `kind` para
+distinguir `invite` de `password_reset` — son el mismo mecanismo, no dos conceptos que
+justifiquen dos tablas).
+
+`inviteUser` deja al usuario nuevo en `invited` (el estado que `IAM-01` ya tenía en el esquema
+desde el principio, sin usarse nunca hasta ahora); invitar de nuevo a alguien que sigue
+`invited` invalida el enlace anterior y emite uno nuevo (reenvío); invitar a un correo que ya es
+de un usuario activo se rechaza (409). `redeemInvite` valida el token, crea la credencial con la
+contraseña elegida, y pasa a `active`.
+
+`requestPasswordReset` busca un usuario activo con ese correo; si no lo encuentra, no hace nada
+y **no falla** — misma respuesta (`{sent: true}`) para los dos casos, cumpliendo literalmente
+"no revela si el correo existe" (`IAM-09`). `redeemPasswordReset` valida el token, cambia la
+contraseña, y **revoca todas las sesiones abiertas de esa cuenta** — si alguien más tenía acceso
+con la contraseña vieja, queda afuera de inmediato.
+
+**Decisión de arquitectura real, encontrada al diseñar esta historia, no solo una elección de
+estilo**: `iam` no puede depender de `comms` para mandar el correo, porque `comms` ya depende de
+`iam` (sería circular). La solución: `inviteUser`/`requestPasswordReset` publican un evento de
+dominio (`iam.user.invited` / `iam.password_reset.requested`) con el enlace ya armado —token
+incluido, en texto plano, pero no más sensible que lo que ya guarda `comms.message.body` para
+cualquier plantilla renderizada— y dos manejadores nuevos en `apps/worker/src/handlers.ts` (el
+mismo archivo que ya tenía un manejador trivial sin efecto para `iam.user.created`) lo mandan de
+verdad con `getMessagePort().send(...)` de `comms` — **no** `enqueueMessage`, porque ese
+mecanismo es para pacientes (consentimiento, cuenta corriente, plantillas de negocio); estos
+correos son a personal propio, un concepto distinto.
+
+**Supuestos elegidos (regla 2 de `AGENTS.md`)**: vencimiento de 7 días para la invitación (puede
+esperar a que la persona revise su correo) y 1 hora para la recuperación ("vencimiento corto" de
+`IAM-09`, interpretado como horas, no días); la recuperación solo funciona sobre un usuario
+`active` — alguien `invited` nunca tuvo contraseña que recuperar, el camino correcto para esa
+persona es reenviarle la invitación.
+
+Sigue, sin bloqueo, el orden pedido: `IAM-13` (credenciales de servicio), `IAM-11` (aprobaciones,
+al final, por ser la de mayor alcance). Ver
+`docs/historias/HU-081-invitaciones-y-recuperacion-de-contrasena.md`.

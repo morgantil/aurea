@@ -484,3 +484,199 @@ describe("segundo factor (TOTP, IAM-03/HU-080)", () => {
     expect(sinCodigo.statusCode).toBe(412);
   });
 });
+
+async function tokenDelUltimoEvento(tipo: string, email: string): Promise<string> {
+  const { withTenantTx } = await import("@aurea/db");
+  return withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT payload FROM events.outbox_event WHERE type = $1 ORDER BY occurred_at DESC",
+      [tipo],
+    );
+    const fila = rows.find((r: { payload: { email: string } }) => r.payload.email === email);
+    if (!fila) throw new Error(`no se encontró un evento "${tipo}" para ${email}`);
+    return (fila.payload as { token: string }).token;
+  });
+}
+
+describe("invitaciones (IAM-08, HU-081)", () => {
+  const MAIL = `invitado-${Date.now()}@demo.test`;
+  const NUEVA_PASSWORD = "una-clave-larga-para-invitado-2026";
+
+  it("invita a un correo nuevo, que queda 'invited' hasta usar el enlace", async () => {
+    const invitacion = await app.inject({
+      method: "POST",
+      url: "/v1/iam/invites",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { email: MAIL, fullName: "Invitado Uno" },
+    });
+    expect(invitacion.statusCode, JSON.stringify(invitacion.json())).toBe(201);
+
+    const token = await tokenDelUltimoEvento("iam.user.invited", MAIL);
+
+    const canjeado = await app.inject({
+      method: "POST",
+      url: "/v1/auth/invite/redeem",
+      headers,
+      payload: { token, password: NUEVA_PASSWORD },
+    });
+    expect(canjeado.statusCode, JSON.stringify(canjeado.json())).toBe(200);
+
+    const sesion = await login(MAIL, NUEVA_PASSWORD);
+    expect(sesion.statusCode, JSON.stringify(sesion.json())).toBe(200);
+  });
+
+  it("un enlace ya usado no permite el alta de nuevo", async () => {
+    const token = await tokenDelUltimoEvento("iam.user.invited", MAIL);
+    const otraVez = await app.inject({
+      method: "POST",
+      url: "/v1/auth/invite/redeem",
+      headers,
+      payload: { token, password: "otra-clave-larga-2026" },
+    });
+    expect(otraVez.statusCode).toBe(401);
+  });
+
+  it("reenviar la invitación invalida la anterior", async () => {
+    const correo = `reenvio-${Date.now()}@demo.test`;
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/invites",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { email: correo, fullName: "Reenviado" },
+    });
+    const tokenViejo = await tokenDelUltimoEvento("iam.user.invited", correo);
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/invites",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { email: correo, fullName: "Reenviado" },
+    });
+    const tokenNuevo = await tokenDelUltimoEvento("iam.user.invited", correo);
+    expect(tokenNuevo).not.toBe(tokenViejo);
+
+    const conElViejo = await app.inject({
+      method: "POST",
+      url: "/v1/auth/invite/redeem",
+      headers,
+      payload: { token: tokenViejo, password: "una-clave-larga-reenvio-2026" },
+    });
+    expect(conElViejo.statusCode).toBe(401);
+
+    const conElNuevo = await app.inject({
+      method: "POST",
+      url: "/v1/auth/invite/redeem",
+      headers,
+      payload: { token: tokenNuevo, password: "una-clave-larga-reenvio-2026" },
+    });
+    expect(conElNuevo.statusCode, JSON.stringify(conElNuevo.json())).toBe(200);
+  });
+
+  it("invitar a un correo que ya es de un usuario activo se rechaza", async () => {
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/invites",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { email: ADMIN_MAIL, fullName: "Quien sea" },
+    });
+    expect(respuesta.statusCode).toBe(409);
+  });
+
+  it("sin el permiso, no se puede invitar", async () => {
+    const correoSinPermiso = `sin-permiso-invitar-${Date.now()}@demo.test`;
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: {
+        email: correoSinPermiso,
+        fullName: "Sin Permiso",
+        password: "una-clave-larga-sin-permiso-2026",
+      },
+    });
+    const sesion = await login(correoSinPermiso, "una-clave-larga-sin-permiso-2026");
+
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/invites",
+      headers: { ...headers, authorization: `Bearer ${sesion.json().token}` },
+      payload: { email: `sin-permiso-${Date.now()}@demo.test`, fullName: "Alguien" },
+    });
+    expect(respuesta.statusCode).toBe(403);
+  });
+});
+
+describe("recuperación de contraseña (IAM-09, HU-081)", () => {
+  const MAIL = `recupera-${Date.now()}@demo.test`;
+  const PASSWORD = "una-clave-larga-para-recuperar-2026";
+  const NUEVA_PASSWORD = "una-clave-nueva-despues-de-recuperar-2026";
+
+  beforeAll(async () => {
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { email: MAIL, fullName: "Usuario Recupera", password: PASSWORD },
+    });
+    expect(alta.statusCode, JSON.stringify(alta.json())).toBe(201);
+  });
+
+  it("pedir la recuperación responde igual con un correo que existe y uno que no", async () => {
+    const existente = await app.inject({
+      method: "POST",
+      url: "/v1/auth/password-reset/request",
+      headers,
+      payload: { email: MAIL },
+    });
+    const inexistente = await app.inject({
+      method: "POST",
+      url: "/v1/auth/password-reset/request",
+      headers,
+      payload: { email: `no-existe-${Date.now()}@demo.test` },
+    });
+    expect(existente.statusCode).toBe(inexistente.statusCode);
+    expect(existente.json()).toEqual(inexistente.json());
+  });
+
+  it("usar el enlace cambia la contraseña, cierra la sesión vieja y el token no se reusa", async () => {
+    const sesionVieja = await login(MAIL, PASSWORD);
+    const tokenViejo = sesionVieja.json().token;
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/auth/password-reset/request",
+      headers,
+      payload: { email: MAIL },
+    });
+    const tokenRecuperacion = await tokenDelUltimoEvento("iam.password_reset.requested", MAIL);
+
+    const canjeado = await app.inject({
+      method: "POST",
+      url: "/v1/auth/password-reset/redeem",
+      headers,
+      payload: { token: tokenRecuperacion, password: NUEVA_PASSWORD },
+    });
+    expect(canjeado.statusCode, JSON.stringify(canjeado.json())).toBe(200);
+
+    const conLaViejaContraseña = await login(MAIL, PASSWORD);
+    expect(conLaViejaContraseña.statusCode).toBe(401);
+
+    const conLaNueva = await login(MAIL, NUEVA_PASSWORD);
+    expect(conLaNueva.statusCode, JSON.stringify(conLaNueva.json())).toBe(200);
+
+    const conLaSesionVieja = await app.inject({
+      method: "GET",
+      url: "/v1/crm/patients",
+      headers: { ...headers, authorization: `Bearer ${tokenViejo}` },
+    });
+    expect(conLaSesionVieja.statusCode).toBe(401);
+
+    const otraVezConElMismoToken = await app.inject({
+      method: "POST",
+      url: "/v1/auth/password-reset/redeem",
+      headers,
+      payload: { token: tokenRecuperacion, password: "otra-clave-larga-2026" },
+    });
+    expect(otraVezConElMismoToken.statusCode).toBe(401);
+  });
+});

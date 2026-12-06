@@ -4,11 +4,66 @@
  */
 
 import { isDomainError, type TenantId } from "@aurea/kernel";
-import { cancelAppointmentReminders, enqueueMessage } from "@aurea/module-comms";
+import { cancelAppointmentReminders, enqueueMessage, getMessagePort } from "@aurea/module-comms";
 import { sendSatisfactionSurvey } from "@aurea/module-engagement";
 import { consumeForAppointment } from "@aurea/module-inventory";
 import { getAppointmentSlot, waitlistMatches } from "@aurea/module-scheduling";
 import { accrueForAppointment } from "@aurea/module-staff";
+
+/**
+ * Base de los enlaces de invitación y recuperación (IAM-08/09, HU-081). Sin pantalla propia
+ * todavía (ver "Fuera de alcance" de `HU-081`): el enlace apunta a donde esa pantalla viva el
+ * día que se construya.
+ */
+const APP_BASE_URL = process.env.APP_BASE_URL ?? "https://aurea.app";
+
+/** Invitación nueva (IAM-08): le llega un enlace de un solo uso para definir su contraseña. */
+export async function handleUserInvited(payload: unknown, eventId: string): Promise<void> {
+  const { email, fullName, token } = payload as {
+    email: string;
+    fullName: string;
+    token: string;
+  };
+  const enlace = `${APP_BASE_URL}/invite?token=${encodeURIComponent(token)}`;
+
+  await getMessagePort().send({
+    channel: "email",
+    to: email,
+    subject: "Te invitaron a AUREA",
+    body: `Hola ${fullName}, te invitaron a usar AUREA. Entrá a ${enlace} para definir tu contraseña. El enlace vale una sola vez y vence en 7 días.`,
+  });
+
+  console.log(JSON.stringify({ nivel: "info", evento: "iam.user.invited", id: eventId, email }));
+}
+
+/** Recuperación de contraseña (IAM-09): enlace de un solo uso, con vencimiento corto. */
+export async function handlePasswordResetRequested(
+  payload: unknown,
+  eventId: string,
+): Promise<void> {
+  const { email, fullName, token } = payload as {
+    email: string;
+    fullName: string;
+    token: string;
+  };
+  const enlace = `${APP_BASE_URL}/reset-password?token=${encodeURIComponent(token)}`;
+
+  await getMessagePort().send({
+    channel: "email",
+    to: email,
+    subject: "Recuperar tu contraseña en AUREA",
+    body: `Hola ${fullName}, pediste recuperar tu contraseña. Entrá a ${enlace} para definir una nueva. El enlace vale una sola vez y vence en 1 hora. Si no fuiste vos, ignorá este correo.`,
+  });
+
+  console.log(
+    JSON.stringify({
+      nivel: "info",
+      evento: "iam.password_reset.requested",
+      id: eventId,
+      email,
+    }),
+  );
+}
 
 /**
  * Oferta automática del turno liberado al primero de la lista de espera que coincide (`AGE-14`,

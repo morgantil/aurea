@@ -56,6 +56,11 @@ const RUTAS_SIN_GUARDIAN: readonly { method: string; url: string }[] = [
   // login con passkey (IAM-04): todavía no hay sesión, es justamente lo que reemplaza
   { method: "POST", url: "/v1/auth/passkey/options" },
   { method: "POST", url: "/v1/auth/passkey/verify" },
+  // invitaciones y recuperación de contraseña (IAM-08/09, HU-081): es justamente cómo alguien
+  // sin sesión consigue acceso, o lo recupera
+  { method: "POST", url: "/v1/auth/invite/redeem" },
+  { method: "POST", url: "/v1/auth/password-reset/request" },
+  { method: "POST", url: "/v1/auth/password-reset/redeem" },
 ];
 
 function tieneAutenticacionPropia(url: string): boolean {

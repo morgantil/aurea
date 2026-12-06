@@ -102,6 +102,206 @@ export async function createUser(context: IamContext, input: CreateUserInput) {
   });
 }
 
+// ---------------------------------------------------------------- invitaciones y recuperación (IAM-08/09, HU-081)
+
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 días: puede esperar a que revisen el correo
+const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000; // 1 hora: "vencimiento corto" (IAM-09)
+
+async function issueActionToken(
+  tx: Tx,
+  tenantId: TenantId,
+  userId: string,
+  kind: "invite" | "password_reset",
+  ttlMs: number,
+  createdBy: string | null,
+): Promise<string> {
+  const token = newOpaqueToken();
+  await tx.query(
+    `INSERT INTO iam.action_token (tenant_id, user_id, kind, token_hash, expires_at, created_by)
+     VALUES ($1, $2, $3, $4, now() + ($5 || ' milliseconds')::interval, $6)`,
+    [tenantId, userId, kind, hashToken(token), ttlMs, createdBy],
+  );
+  return token;
+}
+
+async function invalidatePendingTokens(
+  tx: Tx,
+  userId: string,
+  kind: "invite" | "password_reset",
+): Promise<void> {
+  await tx.query(
+    "UPDATE iam.action_token SET used_at = now() WHERE user_id = $1 AND kind = $2 AND used_at IS NULL",
+    [userId, kind],
+  );
+}
+
+/**
+ * Invita a un correo nuevo, o reenvía si ya está `invited` (invalida el enlace anterior). Un
+ * correo que ya es de un usuario activo se rechaza — invitar no es la forma de "recuperar" una
+ * cuenta existente.
+ */
+export async function inviteUser(
+  context: IamContext,
+  input: { email: string; fullName: string },
+): Promise<{ userId: string }> {
+  return withTenantTx(context, async (tx) => {
+    const existente = await tx.query(
+      "SELECT id, status FROM iam.app_user WHERE lower(email) = lower($1)",
+      [input.email],
+    );
+    const fila = existente.rows[0];
+    let userId: string;
+
+    if (fila) {
+      if (fila.status !== "invited") {
+        throw new DomainError("CONFLICT", "ya existe un usuario con ese correo", {
+          email: input.email,
+        });
+      }
+      userId = fila.id;
+      await invalidatePendingTokens(tx, userId, "invite");
+    } else {
+      userId = uuidv7();
+      await tx.query(
+        `INSERT INTO iam.app_user (tenant_id, id, email, full_name, status, created_by)
+         VALUES ($1, $2, $3, $4, 'invited', $5)`,
+        [context.tenantId, userId, input.email, input.fullName, context.userId ?? null],
+      );
+    }
+
+    const token = await issueActionToken(
+      tx,
+      context.tenantId,
+      userId,
+      "invite",
+      INVITE_TTL_MS,
+      context.userId ?? null,
+    );
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "iam.user.invited",
+        tenantId: context.tenantId,
+        payload: { userId, email: input.email, fullName: input.fullName, token },
+      }),
+    );
+
+    return { userId };
+  });
+}
+
+/** Usa el enlace de invitación: define la contraseña y pasa a `active`. */
+export async function redeemInvite(
+  context: IamContext,
+  input: { token: string; password: string },
+): Promise<{ userId: string }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, user_id FROM iam.action_token
+        WHERE token_hash = $1 AND kind = 'invite' AND used_at IS NULL AND expires_at > now()
+        FOR UPDATE`,
+      [hashToken(input.token)],
+    );
+    const fila = rows[0];
+    if (!fila) {
+      throw new DomainError("UNAUTHENTICATED", "la invitación no es válida o venció");
+    }
+
+    const usuario = await tx.query("SELECT email FROM iam.app_user WHERE id = $1", [fila.user_id]);
+    assertPassword(input.password, usuario.rows[0]?.email);
+    const passwordHash = await hashPassword(input.password);
+
+    await tx.query(
+      `INSERT INTO iam.credential (tenant_id, user_id, password_hash, created_by)
+       VALUES ($1, $2, $3, $2)
+       ON CONFLICT (tenant_id, user_id) DO UPDATE
+         SET password_hash = EXCLUDED.password_hash, failed_attempts = 0, locked_until = NULL,
+             password_changed = now(), updated_at = now()`,
+      [context.tenantId, fila.user_id, passwordHash],
+    );
+    await tx.query("UPDATE iam.app_user SET status = 'active', updated_at = now() WHERE id = $1", [
+      fila.user_id,
+    ]);
+    await tx.query("UPDATE iam.action_token SET used_at = now() WHERE id = $1", [fila.id]);
+
+    return { userId: fila.user_id };
+  });
+}
+
+/**
+ * Pide recuperar la contraseña. Si el correo no es de un usuario activo, no hace nada — ni
+ * falla ni avisa: misma respuesta para los dos casos, así no se puede usar para averiguar qué
+ * correos existen (`IAM-09`).
+ */
+export async function requestPasswordReset(context: IamContext, email: string): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT id, full_name FROM iam.app_user WHERE lower(email) = lower($1) AND status = 'active'",
+      [email],
+    );
+    const fila = rows[0];
+    if (!fila) return;
+
+    await invalidatePendingTokens(tx, fila.id, "password_reset");
+    const token = await issueActionToken(
+      tx,
+      context.tenantId,
+      fila.id,
+      "password_reset",
+      PASSWORD_RESET_TTL_MS,
+      null,
+    );
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "iam.password_reset.requested",
+        tenantId: context.tenantId,
+        payload: { userId: fila.id, email, fullName: fila.full_name, token },
+      }),
+    );
+  });
+}
+
+/** Usa el enlace de recuperación: cambia la contraseña y cierra todas las sesiones abiertas. */
+export async function redeemPasswordReset(
+  context: IamContext,
+  input: { token: string; password: string },
+): Promise<{ userId: string }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, user_id FROM iam.action_token
+        WHERE token_hash = $1 AND kind = 'password_reset' AND used_at IS NULL AND expires_at > now()
+        FOR UPDATE`,
+      [hashToken(input.token)],
+    );
+    const fila = rows[0];
+    if (!fila) {
+      throw new DomainError("UNAUTHENTICATED", "el enlace no es válido o venció");
+    }
+
+    const usuario = await tx.query("SELECT email FROM iam.app_user WHERE id = $1", [fila.user_id]);
+    assertPassword(input.password, usuario.rows[0]?.email);
+    const passwordHash = await hashPassword(input.password);
+
+    await tx.query(
+      `UPDATE iam.credential
+          SET password_hash = $2, failed_attempts = 0, locked_until = NULL, password_changed = now(),
+              updated_at = now()
+        WHERE user_id = $1`,
+      [fila.user_id, passwordHash],
+    );
+    await tx.query("UPDATE iam.action_token SET used_at = now() WHERE id = $1", [fila.id]);
+    await tx.query(
+      "UPDATE iam.session SET revoked_at = now(), updated_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+      [fila.user_id],
+    );
+
+    return { userId: fila.user_id };
+  });
+}
+
 // ---------------------------------------------------------------- sesiones
 
 export interface LoginInput {

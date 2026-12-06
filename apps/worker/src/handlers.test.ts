@@ -10,17 +10,26 @@ const accrueForAppointment = vi.fn().mockResolvedValue({ accrued: true });
 const consumeForAppointment = vi.fn().mockResolvedValue({ applied: [], missing: [] });
 const cancelAppointmentReminders = vi.fn().mockResolvedValue({ cancelled: 1 });
 const enqueueMessage = vi.fn().mockResolvedValue({ messageId: "msg-1", status: "queued" });
+const sendMensaje = vi.fn().mockResolvedValue({ providerId: "prov-1" });
+const getMessagePort = vi.fn().mockReturnValue({ send: sendMensaje });
 const getAppointmentSlot = vi.fn();
 const waitlistMatches = vi.fn().mockResolvedValue([]);
 
 vi.mock("@aurea/module-staff", () => ({ accrueForAppointment }));
 vi.mock("@aurea/module-inventory", () => ({ consumeForAppointment }));
-vi.mock("@aurea/module-comms", () => ({ cancelAppointmentReminders, enqueueMessage }));
+vi.mock("@aurea/module-comms", () => ({
+  cancelAppointmentReminders,
+  enqueueMessage,
+  getMessagePort,
+}));
 vi.mock("@aurea/module-scheduling", () => ({ getAppointmentSlot, waitlistMatches }));
 
-const { handleAppointmentStatusChanged, handleAppointmentRescheduled } = await import(
-  "./handlers.ts"
-);
+const {
+  handleAppointmentStatusChanged,
+  handleAppointmentRescheduled,
+  handleUserInvited,
+  handlePasswordResetRequested,
+} = await import("./handlers.ts");
 
 const TENANT_ID = "90a70000-1111-4111-8111-000000000001";
 const APPOINTMENT_ID = "90a70000-2222-4222-8222-000000000002";
@@ -220,5 +229,42 @@ describe("manejador de scheduling.appointment.rescheduled", () => {
     expect(accrueForAppointment).not.toHaveBeenCalled();
     expect(consumeForAppointment).not.toHaveBeenCalled();
     expect(enqueueMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("invitaciones y recuperación de contraseña (IAM-08/09, HU-081)", () => {
+  beforeEach(() => {
+    sendMensaje.mockClear();
+  });
+
+  it("invitación: manda el correo con el enlace y el token, al destinatario correcto", async () => {
+    await handleUserInvited(
+      { email: "nueva@demo.test", fullName: "Nueva Persona", token: "token-secreto-123" },
+      "evt-11",
+    );
+
+    expect(sendMensaje).toHaveBeenCalledTimes(1);
+    const llamada = sendMensaje.mock.calls.at(0);
+    if (!llamada) throw new Error("no se llamó al puerto de mensajes");
+    const [enviado] = llamada;
+    expect(enviado.channel).toBe("email");
+    expect(enviado.to).toBe("nueva@demo.test");
+    expect(enviado.body).toContain("token-secreto-123");
+    expect(enviado.body).toContain("Nueva Persona");
+  });
+
+  it("recuperación de contraseña: manda el correo con el enlace y el token", async () => {
+    await handlePasswordResetRequested(
+      { email: "recupera@demo.test", fullName: "Recupera Persona", token: "token-reset-456" },
+      "evt-12",
+    );
+
+    expect(sendMensaje).toHaveBeenCalledTimes(1);
+    const llamada = sendMensaje.mock.calls.at(0);
+    if (!llamada) throw new Error("no se llamó al puerto de mensajes");
+    const [enviado] = llamada;
+    expect(enviado.channel).toBe("email");
+    expect(enviado.to).toBe("recupera@demo.test");
+    expect(enviado.body).toContain("token-reset-456");
   });
 });
