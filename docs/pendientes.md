@@ -3114,3 +3114,36 @@ secuencia real. `ORG-08` (agrupación de sucursales) sigue sin resolver: necesit
 resolución de permisos de `iam`, no solo agregar código, y además falta la tabla de membresía
 sucursal↔grupo (la migración solo tiene el grupo, no quién pertenece a él) — se encara con más
 cuidado, no en este bloque. Ver `docs/historias/HU-086-numeraciones-sin-huecos.md`.
+
+**2026-12-06 · `DOC-04` (comparación antes/después) se salta de este bloque, no se olvida**
+Estaba en la lista de "acotado, sin decisión pendiente" (agregar la prueba automatizada que
+falta, la función ya existe). Al revisar cómo probarlo: el proyecto no tiene ninguna
+infraestructura de pruebas de componentes de `apps/web` (sin `vitest`/`@testing-library` para
+React, solo el circuito completo de `tools/e2e/circuito.mjs` contra servidores corriendo con datos
+sembrados). Montar esa infraestructura para un solo componente sería la abstracción prematura que
+`AGENTS.md` pide evitar — no hay un segundo caso de uso todavía que la justifique.
+→ Lo destraba: agregar un paso al circuito de `tools/e2e/circuito.mjs` (requiere API y web
+corriendo, datos sembrados con fotos) — encararlo junto con `HU-048` o en una sesión con los
+servidores ya levantados, no de paso en este bloque de auditoría.
+
+**✅ 2026-12-06 · `HU-087` — `CLI-08` resuelto (cartera y responsable comercial)**
+El alcance `"cartera"` ya estaba declarado desde el principio en `crm.patient.read`/`write` (y
+también en varios permisos de `sales`, `documents`, `engagement`, `copilot`) y `authorize()` ya
+lo resolvía — pero nada lo hacía cumplir: ningún repositorio filtraba por responsable. Ahora
+`crm.patient` sí: columna `owner_user_id` (migración `0053`), `searchPatients`/`getPatient`
+restringen cuando el alcance efectivo de la petición es `"cartera"`, y `assignOwner`/
+`assignOwnerBulk` reasignan (individual y masiva), auditado con `record()`.
+`AuthedRequest` ganó `iamEffectiveScope` para que un handler pueda leer el alcance resuelto sin
+tener que fijarse en el header de respuesta — útil para cualquier otro módulo que quiera lo mismo.
+
+**2026-12-06 · El mismo hueco de `"cartera"` sin filtrar sigue en `sales`, `documents`, `engagement`, `copilot`**
+`HU-087` resolvió solo `crm.patient`, que es lo que pide `CLI-08` literalmente. Los permisos
+`sales.quote.create`, `sales.quote.convert`, `sales.sale.cancel`,
+`documents.document.read`/`write`, varios de `engagement` y `copilot.ask` también declaran
+`scope: "cartera"` sin que ningún repositorio lo filtre — hoy equivale, en los hechos, a acceso
+de todo el negocio para cualquiera con ese permiso, sea cual sea el rol. No es parte de ningún
+requisito del análisis funcional que ya se haya marcado como resuelto (no hay un `XXX-NN`
+pendiente por esto), pero es una brecha de seguridad real si alguna vez se asignó un rol pensando
+que "cartera" ya restringía.
+→ Lo destraba: repetir el patrón de `HU-087` (ahora que `iamEffectiveScope` existe) en cada
+módulo, cuando se decida encararlo — no es trabajo chico, son cuatro módulos.

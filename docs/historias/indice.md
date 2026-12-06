@@ -85,6 +85,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-084 | Auditoría de cambios de negocio (AUD-01/03, RT-08)                         | AUD       | Must          | lista    |
 | HU-085 | Auditoría de eventos de IAM (IAM-14, AUD-01)                               | IAM       | Must          | lista    |
 | HU-086 | Numeraciones sin huecos ni repeticiones (ORG-09)                           | ORG       | Must          | lista    |
+| HU-087 | Cartera y responsable comercial (CLI-08)                                   | CLI       | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

@@ -48,7 +48,7 @@ import {
   startPasskeyLogin,
   startPasskeyRegistration,
 } from "../application/passkey.ts";
-import { assertKnownPermission } from "../domain/iam.ts";
+import { assertKnownPermission, type Scope } from "../domain/iam.ts";
 
 function tenantOf(request: FastifyRequest): TenantId {
   const header = request.headers["x-tenant-id"];
@@ -76,6 +76,12 @@ function fail(reply: FastifyReply, error: unknown): void {
 
 export interface AuthedRequest extends FastifyRequest {
   iamUserId?: string;
+  /**
+   * Alcance con el que se resolvió el permiso de esta petición (CLI-08, HU-087). Un handler que
+   * necesite acotar su consulta por "cartera" (solo lo propio) lo lee acá, no del header de
+   * respuesta — el header es para quien depura, no para que el propio handler se lea a sí mismo.
+   */
+  iamEffectiveScope?: Scope | "service";
 }
 
 /**
@@ -116,6 +122,7 @@ export function requirePermission(permission: string, branchParam?: string) {
           reason: decision.reason,
         });
       }
+      request.iamEffectiveScope = decision.scope;
       reply.header("x-effective-scope", decision.scope);
       return;
     }
@@ -129,6 +136,7 @@ export function requirePermission(permission: string, branchParam?: string) {
         permission,
       });
     }
+    request.iamEffectiveScope = "service";
     reply.header("x-effective-scope", "service");
   };
 }

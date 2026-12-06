@@ -11,6 +11,8 @@ export {
 } from "./src/application/consent-document.ts";
 export {
   assertCanBook,
+  assignOwner,
+  assignOwnerBulk,
   assignTag,
   type CreatePatientResult,
   type CrmContext,

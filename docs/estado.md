@@ -402,6 +402,27 @@ encara aparte, con más cuidado, no apurado en este bloque.
 
 `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`).
 
+## HU-087 — cartera y responsable comercial (CLI-08)
+
+Tercer bloque. Hallazgo llamativo: el alcance `"cartera"` ya estaba en el catálogo de permisos de
+`iam` desde el principio — `crm.patient.read`/`write` lo declaraban, `authorize()` ya lo resolvía
+— pero nada lo hacía cumplir. El propio comentario del dominio ya decía "se resuelve en el
+repositorio con el alcance devuelto", y ningún repositorio lo hacía. Mismo patrón que
+`audit.recordAccess` antes de `HU-084`: la pieza estaba, pero no se usaba.
+
+`AuthedRequest` ganó `iamEffectiveScope`, para que un handler pueda leer el alcance resuelto de
+la propia petición sin tener que buscarlo en el header de respuesta (`x-effective-scope`, pensado
+para quien depura, no para el propio código). `crm.patient` ganó `owner_user_id` y lo usa: con
+alcance de cartera, un cliente de otro responsable da `404` (no delata que existe), con alcance
+de tenant o sucursal se ve todo igual que siempre.
+
+**El mismo hueco sigue en `sales`, `documents`, `engagement` y `copilot`** — todos declaran
+permisos con `scope: "cartera"` sin que nada los filtre. No se tocó: no es lo que pide `CLI-08`
+literalmente y son cuatro módulos más, no uno. Anotado en `pendientes.md` como lo que destraba
+repetirlo ahí cuando se decida.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

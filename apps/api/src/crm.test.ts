@@ -3,11 +3,16 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
-import { crearSesionDePrueba } from "./test-helpers.ts";
+import {
+  crearSesionDePrueba,
+  crearUsuarioSinPermisos,
+  type SesionDePrueba,
+} from "./test-helpers.ts";
 
 const app = buildServer();
 const tenantId = `c0c0c0c0-1111-4111-8111-${Date.now().toString().slice(-12)}`;
 let headers: Record<string, string>;
+let sesionAdmin: SesionDePrueba;
 
 let patientId = "";
 let tagId = "";
@@ -16,6 +21,7 @@ let adminUserId = "";
 beforeAll(async () => {
   await app.ready();
   const sesion = await crearSesionDePrueba(app, tenantId);
+  sesionAdmin = sesion;
   headers = sesion.headers;
   adminUserId = sesion.userId;
 });
@@ -227,5 +233,133 @@ describe("clientes", () => {
     expect(primera.detail.before).toBeNull();
     expect(segunda.detail.before).toBe(true);
     expect(primera.actor_user_id).toBe(adminUserId);
+  });
+});
+
+describe("cartera y responsable comercial (CLI-08, HU-087)", () => {
+  let repUserId = "";
+  let repHeaders: Record<string, string>;
+  let miPatientId = "";
+  let ajenoPatientId = "";
+
+  beforeAll(async () => {
+    const rep = await crearUsuarioSinPermisos(app, tenantId, sesionAdmin);
+    repUserId = rep.userId;
+    repHeaders = rep.headers;
+
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: `representante-${Date.now()}`,
+        name: "Representante comercial",
+        permissions: [
+          { permission: "crm.patient.read", scope: "cartera" },
+          { permission: "crm.patient.write", scope: "cartera" },
+        ],
+      },
+    });
+    const roleId = rol.json().roleId;
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: repUserId, roleId },
+    });
+
+    const mio = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Cliente Propio", documentType: "dni", document: "11111111" },
+    });
+    miPatientId = mio.json().patientId;
+
+    const ajeno = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Cliente Ajeno", documentType: "dni", document: "22222222" },
+    });
+    ajenoPatientId = ajeno.json().patientId;
+
+    const asignar = await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${miPatientId}/owner`,
+      headers,
+      payload: { ownerUserId: repUserId },
+    });
+    expect(asignar.statusCode, JSON.stringify(asignar.json())).toBe(200);
+  });
+
+  it("con alcance de cartera, no ve clientes de otro responsable ni sin asignar", async () => {
+    const buscar = await app.inject({
+      method: "GET",
+      url: "/v1/crm/patients?q=Cliente",
+      headers: repHeaders,
+    });
+    expect(buscar.statusCode).toBe(200);
+    const ids = buscar.json().patients.map((p: { id: string }) => p.id);
+    expect(ids).toContain(miPatientId);
+    expect(ids).not.toContain(ajenoPatientId);
+
+    const pedirAjeno = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients/${ajenoPatientId}`,
+      headers: repHeaders,
+    });
+    expect(pedirAjeno.statusCode).toBe(404);
+
+    const pedirPropio = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients/${miPatientId}`,
+      headers: repHeaders,
+    });
+    expect(pedirPropio.statusCode).toBe(200);
+  });
+
+  it("con alcance de tenant, ve cualquier cliente con o sin responsable", async () => {
+    const pedirAjeno = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients/${ajenoPatientId}`,
+      headers,
+    });
+    expect(pedirAjeno.statusCode).toBe(200);
+  });
+
+  it("reasignación masiva actualiza varios clientes y queda auditada", async () => {
+    const masiva = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients/owner/bulk",
+      headers,
+      payload: { patientIds: [miPatientId, ajenoPatientId], ownerUserId: adminUserId },
+    });
+    expect(masiva.statusCode, JSON.stringify(masiva.json())).toBe(200);
+    expect(masiva.json().updated).toBe(2);
+
+    const historia = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/crm.patient/${miPatientId}`,
+      headers,
+    });
+    const entrada = historia
+      .json()
+      .history.find(
+        (fila: { action: string; detail: { after?: string } }) =>
+          fila.action === "crm.patient.owner_changed" && fila.detail?.after === adminUserId,
+      );
+    expect(entrada, JSON.stringify(historia.json())).toBeTruthy();
+    expect(entrada.detail.before).toBe(repUserId);
+  });
+
+  it("con alcance de cartera, solo puede reasignar lo que ya es suyo", async () => {
+    const intentoAjeno = await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${ajenoPatientId}/owner`,
+      headers: repHeaders,
+      payload: { ownerUserId: repUserId },
+    });
+    expect(intentoAjeno.statusCode).toBe(404);
   });
 });

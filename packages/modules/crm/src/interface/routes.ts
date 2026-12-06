@@ -11,6 +11,8 @@ import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { listConsentDocuments, publishConsentDocument } from "../application/consent-document.ts";
 import {
+  assignOwner,
+  assignOwnerBulk,
   assignTag,
   type CrmContext,
   canContactPatient,
@@ -80,10 +82,13 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("crm.patient.read")(request as AuthedRequest, reply);
       const query = request.query as { q?: string; status?: string; limit?: string };
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       const pacientes = await searchPatients(contexto(request), {
         ...(query.q ? { query: query.q } : {}),
         ...(query.status ? { status: query.status as PatientStatus } : {}),
         ...(query.limit ? { limit: Number(query.limit) } : {}),
+        ...(restrictToOwner ? { restrictToOwner } : {}),
       });
       reply.send({ patients: pacientes });
     } catch (error) {
@@ -95,7 +100,49 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("crm.patient.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      reply.send(await getPatient(contexto(request), id));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await getPatient(contexto(request), id, restrictToOwner));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Reasignación individual del responsable comercial (CLI-08, HU-087). */
+  app.post("/v1/crm/patients/:id/owner", async (request, reply) => {
+    try {
+      await requirePermission("crm.patient.write")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
+      const { id } = request.params as { id: string };
+      const body = request.body as { ownerUserId?: string };
+      if (!body?.ownerUserId) {
+        throw new DomainError("VALIDATION_FAILED", "ownerUserId es obligatorio");
+      }
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await assignOwner(contexto(request), id, body.ownerUserId, restrictToOwner));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Reasignación masiva (CLI-08, HU-087): mismo criterio de alcance, aplicado uno por uno. */
+  app.post("/v1/crm/patients/owner/bulk", async (request, reply) => {
+    try {
+      await requirePermission("crm.patient.write")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
+      const body = request.body as { patientIds?: string[]; ownerUserId?: string };
+      if (!body?.ownerUserId || !body?.patientIds?.length) {
+        throw new DomainError("VALIDATION_FAILED", "patientIds y ownerUserId son obligatorios");
+      }
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(
+        await assignOwnerBulk(
+          contexto(request),
+          body.patientIds,
+          body.ownerUserId,
+          restrictToOwner,
+        ),
+      );
     } catch (error) {
       fallo(reply, error);
     }

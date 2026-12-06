@@ -130,6 +130,8 @@ export interface SearchInput {
   query?: string;
   status?: PatientStatus;
   limit?: number;
+  /** Alcance "cartera" (CLI-08, HU-087): solo clientes cuyo responsable es este usuario. */
+  restrictToOwner?: string;
 }
 
 /** Búsqueda por nombre, documento o teléfono. Se resuelve en el servidor, nunca en el navegador. */
@@ -143,24 +145,27 @@ export async function searchPatients(context: CrmContext, input: SearchInput = {
          FROM crm.patient
         WHERE ($1::text = '' OR full_name ILIKE '%' || $1 || '%' OR document LIKE '%' || $1 || '%' OR phone LIKE '%' || $1 || '%')
           AND ($2::text IS NULL OR status = $2)
+          AND ($4::uuid IS NULL OR owner_user_id = $4)
         ORDER BY full_name
         LIMIT $3`,
-      [texto, input.status ?? null, limite],
+      [texto, input.status ?? null, limite, input.restrictToOwner ?? null],
     );
     return rows;
   });
 }
 
-export async function getPatient(context: CrmContext, patientId: string) {
+export async function getPatient(context: CrmContext, patientId: string, restrictToOwner?: string) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT id, full_name, document_type, document, birth_date, email, phone, address, city,
-              occupation, status, notes, created_at, version
+              occupation, status, notes, created_at, version, owner_user_id
          FROM crm.patient WHERE id = $1`,
       [patientId],
     );
     const paciente = rows[0];
-    if (!paciente) throw new DomainError("NOT_FOUND", "el cliente no existe", { patientId });
+    if (!paciente || (restrictToOwner && paciente.owner_user_id !== restrictToOwner)) {
+      throw new DomainError("NOT_FOUND", "el cliente no existe", { patientId });
+    }
 
     const { rows: etiquetas } = await tx.query(
       `SELECT t.id, t.name, t.color, t.clinical
@@ -175,6 +180,57 @@ export async function getPatient(context: CrmContext, patientId: string) {
 
     return { ...paciente, tags: etiquetas, consents: consentimientos };
   });
+}
+
+/**
+ * Reasigna el responsable comercial de un cliente (CLI-08, HU-087).
+ *
+ * Con alcance de cartera, `restrictToOwner` exige que el cliente ya sea del que reasigna — no
+ * delata que el cliente existe si es de otro responsable (mismo `NOT_FOUND` que `getPatient`).
+ */
+export async function assignOwner(
+  context: CrmContext,
+  patientId: string,
+  ownerUserId: string,
+  restrictToOwner?: string,
+): Promise<{ patientId: string; ownerUserId: string }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query("SELECT owner_user_id FROM crm.patient WHERE id = $1", [
+      patientId,
+    ]);
+    const fila = rows[0];
+    if (!fila || (restrictToOwner && fila.owner_user_id !== restrictToOwner)) {
+      throw new DomainError("NOT_FOUND", "el cliente no existe", { patientId });
+    }
+    const anterior: string | null = fila.owner_user_id;
+
+    await tx.query(
+      "UPDATE crm.patient SET owner_user_id = $2, updated_at = now(), updated_by = $3, version = version + 1 WHERE id = $1",
+      [patientId, ownerUserId, context.userId ?? null],
+    );
+    await record(tx, context, {
+      action: "crm.patient.owner_changed",
+      entityType: "crm.patient",
+      entityId: patientId,
+      detail: { before: anterior, after: ownerUserId },
+    });
+    return { patientId, ownerUserId };
+  });
+}
+
+/** Reasignación masiva (CLI-08, HU-087): mismo criterio de alcance que la individual, por cada id. */
+export async function assignOwnerBulk(
+  context: CrmContext,
+  patientIds: string[],
+  ownerUserId: string,
+  restrictToOwner?: string,
+): Promise<{ updated: number }> {
+  let updated = 0;
+  for (const patientId of patientIds) {
+    await assignOwner(context, patientId, ownerUserId, restrictToOwner);
+    updated += 1;
+  }
+  return { updated };
 }
 
 /** Cambia el estado del cliente y deja el motivo en el evento. */
