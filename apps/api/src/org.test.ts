@@ -184,3 +184,64 @@ describe("organización", () => {
     expect(response.json()).toMatchObject({ active: false, deleted: false });
   });
 });
+
+describe("numeraciones (ORG-09, HU-086)", () => {
+  // Sin ruta HTTP propia todavía: `nextSequenceValue` es de uso interno entre módulos (el primer
+  // consumidor real es `finance`, ver `collections.test.ts`), así que se prueba importándolo
+  // directo, mismo patrón que ya usa `collections.test.ts` para abrir una transacción sin pasar
+  // por una ruta.
+  const SEQ_BRANCH = "0197a000-3333-4333-8333-000000000003";
+
+  it("entrega valores consecutivos sin huecos para la misma clave", async () => {
+    const { nextSequenceValue } = await import("@aurea/module-org");
+    const context = { tenantId: tenantId as never };
+
+    const primero = await nextSequenceValue(context, {
+      branchId: SEQ_BRANCH,
+      key: "test.secuencia",
+    });
+    const segundo = await nextSequenceValue(context, {
+      branchId: SEQ_BRANCH,
+      key: "test.secuencia",
+    });
+    const tercero = await nextSequenceValue(context, {
+      branchId: SEQ_BRANCH,
+      key: "test.secuencia",
+    });
+
+    expect(segundo).toBe(primero + 1n);
+    expect(tercero).toBe(segundo + 1n);
+  });
+
+  it("dos pedidos simultáneos para la misma clave no repiten número", async () => {
+    const { nextSequenceValue } = await import("@aurea/module-org");
+    const context = { tenantId: tenantId as never };
+
+    const [a, b, c, d] = await Promise.all([
+      nextSequenceValue(context, { branchId: SEQ_BRANCH, key: "test.concurrencia" }),
+      nextSequenceValue(context, { branchId: SEQ_BRANCH, key: "test.concurrencia" }),
+      nextSequenceValue(context, { branchId: SEQ_BRANCH, key: "test.concurrencia" }),
+      nextSequenceValue(context, { branchId: SEQ_BRANCH, key: "test.concurrencia" }),
+    ]);
+
+    const valores = [a, b, c, d];
+    expect(new Set(valores.map(String)).size).toBe(4);
+  });
+
+  it("una clave distinta o una sucursal distinta no comparte contador", async () => {
+    const { nextSequenceValue } = await import("@aurea/module-org");
+    const context = { tenantId: tenantId as never };
+
+    const otraClave = await nextSequenceValue(context, {
+      branchId: SEQ_BRANCH,
+      key: "test.secuencia.otra",
+    });
+    expect(otraClave).toBe(1n);
+
+    const otraSucursal = await nextSequenceValue(context, {
+      branchId: "0197a000-4444-4444-8444-000000000004",
+      key: "test.secuencia",
+    });
+    expect(otraSucursal).toBe(1n);
+  });
+});

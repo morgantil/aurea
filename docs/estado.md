@@ -384,6 +384,24 @@ cobertura) por formato de Markdown en ~20 historias viejas (`HU-002`, `HU-027`, 
 nada de este trabajo ni de la auditoría; quedó anotado en `pendientes.md` para resolverlo aparte,
 sin mezclarlo con historias de funcionalidad.
 
+## HU-086 — numeraciones sin huecos ni repeticiones (ORG-09)
+
+Segundo bloque del grupo "acotado". `app.sequence` tenía su tabla desde el principio pero cero
+código que la usara. `org.nextSequenceValue` la conecta con un solo `INSERT ... ON CONFLICT DO
+UPDATE ... RETURNING`, donde el lock de fila del propio `UPDATE` es la garantía de que dos pedidos
+concurrentes para la misma sucursal y clave nunca repiten número — no hace falta ningún mecanismo
+de lock explícito aparte.
+
+Esto no se quedó en abstracto: ya había un bug real esperando, anotado en `pendientes.md` desde el
+2026-11-25 (`finance.nextReceiptNumber` contaba filas con `count(*) + 1`, que dos cajas cobrando a
+la vez podían chocar). Ahora usa la secuencia real. `ORG-08` (agrupación de sucursales) se separó
+de este bloque: su aceptación exige que un permiso otorgado sobre un grupo se expanda a las
+sucursales del grupo, lo que significa tocar la resolución de permisos de `iam`
+(`authorize`/`getGrants`), y la migración de `org` todavía no tiene ni la tabla de membresía — se
+encara aparte, con más cuidado, no apurado en este bloque.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

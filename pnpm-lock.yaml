@@ -563,6 +563,9 @@ importers:
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam
+      '@aurea/module-org':
+        specifier: workspace:*
+        version: link:../org
 
   packages/modules/hr:
     dependencies:

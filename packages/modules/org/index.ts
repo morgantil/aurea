@@ -10,6 +10,7 @@ export {
   type LegalEntityInput,
   listBranches,
   listLegalEntities,
+  nextSequenceValue,
   type OrgContext,
   provisionOrg,
   resolveSettings,

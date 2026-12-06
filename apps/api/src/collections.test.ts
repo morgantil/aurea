@@ -228,4 +228,45 @@ describe("cobros", () => {
     });
     expect(anular.statusCode).toBe(403);
   });
+
+  it("dos recibos emitidos a la vez no repiten número (ORG-09, HU-086)", async () => {
+    const ventas = await Promise.all([
+      crearVentaConCargo("50.00"),
+      crearVentaConCargo("60.00"),
+      crearVentaConCargo("70.00"),
+    ]);
+
+    const pagos = await Promise.all(
+      ventas.map((_, indice) =>
+        app
+          .inject({
+            method: "POST",
+            url: "/v1/finance/payments",
+            headers,
+            payload: {
+              patientId,
+              branchId: BRANCH,
+              method: "cash",
+              amount: ["50.00", "60.00", "70.00"][indice],
+            },
+          })
+          .then((respuesta) => respuesta.json().paymentId as string),
+      ),
+    );
+
+    const recibos = await Promise.all(
+      pagos.map((paymentId) =>
+        app
+          .inject({
+            method: "POST",
+            url: `/v1/collections/payments/${paymentId}/apply`,
+            headers,
+            payload: { patientId, branchId: BRANCH },
+          })
+          .then((respuesta) => respuesta.json().receiptNumber as string),
+      ),
+    );
+
+    expect(new Set(recibos).size).toBe(recibos.length);
+  });
 });

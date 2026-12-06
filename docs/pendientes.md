@@ -3105,3 +3105,12 @@ el commit previo a la auditoría de cobertura, `79bdd16`): no lo causó ningún 
 → Lo destraba: correr `pnpm biome check --write docs/historias/` en una pasada propia, sin
 mezclarla con ninguna historia de funcionalidad (regla 1 de `AGENTS.md`) — es un cambio
 transversal de formato, no de contenido.
+
+**✅ 2026-12-06 · `HU-086` — `ORG-09` resuelto, y de paso el número de recibo (ver arriba, 2026-11-25)**
+`org.nextSequenceValue`: un solo `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` por sucursal y
+clave, con el lock de fila como garantía de que dos pedidos concurrentes nunca repiten número.
+`finance.nextReceiptNumber` ya no cuenta filas (`count(*) + 1`, la entrada de arriba) — usa esta
+secuencia real. `ORG-08` (agrupación de sucursales) sigue sin resolver: necesita cambiar la
+resolución de permisos de `iam`, no solo agregar código, y además falta la tabla de membresía
+sucursal↔grupo (la migración solo tiene el grupo, no quién pertenece a él) — se encara con más
+cuidado, no en este bloque. Ver `docs/historias/HU-086-numeraciones-sin-huecos.md`.

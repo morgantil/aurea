@@ -325,3 +325,33 @@ export async function provisionOrg(
 
   return { legalEntityId: entity.id, branchId: branch.id };
 }
+
+// ---------------------------------------------------------------- numeraciones (ORG-09, HU-086)
+
+/**
+ * Siguiente número de una secuencia por sucursal y clave, sin huecos ni repeticiones.
+ *
+ * Un solo `INSERT ... ON CONFLICT DO UPDATE` sirve para el alta y la actualización: la fila nueva
+ * arranca en `next_value = 2` para que `RETURNING next_value - 1` entregue `1` la primera vez,
+ * exactamente la misma resta que usa la rama de actualización. El `UPDATE` implícito en el
+ * `ON CONFLICT` toma el lock de fila, así que dos transacciones concurrentes para la misma clave
+ * se serializan ahí — nunca pueden leer el mismo valor.
+ */
+export async function nextSequenceValue(
+  context: { tenantId: TenantId; userId?: UserId },
+  input: { branchId?: string; key: string },
+): Promise<bigint> {
+  const branchId = input.branchId ?? WHOLE_TENANT;
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `INSERT INTO app.sequence (tenant_id, branch_id, key, next_value, created_by, updated_by)
+       VALUES ($1, $2, $3, 2, $4, $4)
+       ON CONFLICT (tenant_id, branch_id, key)
+       DO UPDATE SET next_value = app.sequence.next_value + 1, updated_at = now(), updated_by = $4,
+                     version = app.sequence.version + 1
+       RETURNING next_value - 1 AS numero`,
+      [context.tenantId, branchId, input.key, context.userId ?? null],
+    );
+    return BigInt(rows[0].numero);
+  });
+}

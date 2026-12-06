@@ -4,6 +4,7 @@
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type UserId, uuidv7 } from "@aurea/kernel";
+import { nextSequenceValue } from "@aurea/module-org";
 import {
   agingReport,
   allocatePayment,
@@ -93,8 +94,8 @@ export async function applyPaymentToSales(
       );
     }
 
-    // recibo: correlativo por sucursal, tomado de la configuración de organización
-    const numero = await nextReceiptNumber(tx, input.branchId);
+    // recibo: correlativo por sucursal (ORG-09, HU-086) — secuencia real, no un conteo de filas.
+    const numero = await nextReceiptNumber(context, input.branchId);
     const receiptId = uuidv7();
     await tx.query(
       `INSERT INTO finance.receipt (tenant_id, id, branch_id, payment_id, number, amount_minor, currency, created_by)
@@ -137,14 +138,14 @@ export async function applyPaymentToSales(
   });
 }
 
-/** Siguiente número de recibo de una sucursal. Usa una secuencia por sucursal en la base. */
-async function nextReceiptNumber(tx: Tx, branchId: string): Promise<string> {
-  const { rows } = await tx.query(
-    `SELECT count(*) + 1 AS siguiente FROM finance.receipt WHERE branch_id = $1`,
-    [branchId],
-  );
+/**
+ * Siguiente número de recibo de una sucursal (ORG-09, HU-086): secuencia atómica de `org`, no un
+ * conteo de filas — dos cajas cobrando a la vez en la misma sucursal ya no pueden coincidir.
+ */
+async function nextReceiptNumber(context: FinanceContext, branchId: string): Promise<string> {
+  const siguiente = await nextSequenceValue(context, { branchId, key: "finance.receipt" });
   const prefijo = branchId.slice(0, 4).toUpperCase();
-  return receiptNumber(prefijo, Number(rows[0].siguiente));
+  return receiptNumber(prefijo, Number(siguiente));
 }
 
 /** Antigüedad de la deuda de todos los clientes, en tramos. */
