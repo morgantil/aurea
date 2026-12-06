@@ -3,7 +3,7 @@
 > Único tablero. Se actualiza en cada commit que avance trabajo.
 > Si algo no está acá, no está pasando.
 
-**Última actualización**: 2026-12-05
+**Última actualización**: 2026-12-06
 
 ## Dónde estamos
 
@@ -332,6 +332,29 @@ módulo, no a `iam`.
 Con esto se cierran las cuatro piezas que la revisión de `IAM` encontró sin construir
 (`IAM-08`/`09`/`11`/`13`). Queda, sin bloqueo, conectar `IAM-11` a una acción concreta cuando se
 decida cuál — ver `pendientes.md`.
+
+## Auditoría de cobertura real (2026-12-06)
+
+El usuario notó que este patrón (lo que dice `cobertura-requisitos.md` no coincide con el código)
+ya había pasado 2-3 veces y pidió una auditoría completa en dos frentes: duplicados dentro del
+análisis funcional (7 casos encontrados, resueltos con un código canónico por caso — ver la tabla
+en `cobertura-requisitos.md`) y cobertura real de los 23 módulos, con 4 agentes en paralelo
+verificando cada requisito contra el código y las pruebas automatizadas, no contra lo que decía
+cada historia.
+
+**Resultado**: de 23 módulos, solo 6 (`RET`, `CMS`, `RRH`, `COB`, `DOC`, `POR`) estaban como decía
+la tabla. Los otros 17 tenían alguna sobre-estimación. Las más graves: `PLN` (planes de sesiones
+del cliente) decía ✅ 10/10 y tiene **0/10** — el módulo es un scaffold vacío, la fila describía
+por error el cupo de la suscripción SaaS (`PLT-05`), no este requisito. `INV` decía ✅ 8/8 y tiene
+~2-3/8 (lotes/vencimientos y compras/recepción no existen). `REP` decía ✅ 12/12 y tiene ~4-5/12
+(4 reportes completos del análisis funcional no existen). El número real verificado es **~75 de
+257 (29 %)**, no 139/257 (54 %) como decía el resumen — ese 139 nunca se había verificado
+requisito por requisito contra el código, solo contra lo que afirmaba cada historia.
+
+Todas las correcciones, fila por fila, están en `cobertura-requisitos.md`. Todo lo que no tenía ya
+una entrada quedó anotado en `pendientes.md` (sección "Auditoría de cobertura real"). No se tocó
+ningún código en esta auditoría — es trabajo de documentación. Queda pendiente, con el usuario,
+decidir el orden en que se construye lo que falta.
 
 ## Interfaz
 

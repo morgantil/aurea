@@ -2932,3 +2932,155 @@ acciones sensibles debería pedir aprobación con este mecanismo (`consumeApprov
 Con esto terminan, sin bloqueo, las cuatro piezas que se habían encontrado sin construir en
 `IAM` (`IAM-08`/`09`/`11`/`13`). Ver
 `docs/historias/HU-083-aprobaciones-para-acciones-sensibles.md`.
+
+---
+
+## Auditoría de cobertura real (2026-12-06) — lo que no estaba anotado todavía
+
+El usuario pidió una auditoría de los 23 módulos contra el código real (no contra lo que decía
+cada historia), después de notar que el patrón de sobre-estimación ya se había repetido varias
+veces. Resultado completo en `docs/cobertura-requisitos.md`. Lo de abajo es solo lo que **no**
+tenía ya una entrada en este archivo — varios de los huecos encontrados (lotes de inventario,
+tope de descuento por rol, cierre de período, conciliación de medios de pago, costos de
+catálogo, unificación de duplicados de clientes) ya estaban documentados arriba y no se repiten.
+
+**2026-12-06 · `RT-11`: el núcleo no es agnóstico de rubro, habla "paciente" hardcodeado**
+El requisito exige que `packages/modules/*` no tenga la palabra "paciente" en el núcleo — debería
+decir `party` y mostrarse como "paciente" solo a través del diccionario de terminología de `org`.
+En los hechos, `patient`/`paciente` está hardcodeado en `crm` (el dominio se llama `patient.ts`,
+no `party.ts`), y en columnas `patient_id` de `documents`, `payments`, `finance`, `iam`,
+`copilot`, `comms`, `engagement` y hasta en el catálogo de métricas de `platform`. El diccionario
+de terminología existe y funciona, pero nadie lo usa.
+→ Lo destraba: es un refactor grande y riesgoso (toca columnas y nombres en ~8 módulos). No se
+decide solo — antes de tocar nada hay que decidir si vale la pena ahora o se pospone, dado el
+costo de probabilidad de romper algo que ya funciona en producción de test.
+
+**2026-12-06 · `RT-14`: los datos de salud no se cifran a nivel aplicación**
+El control de acceso (relación asistencial + motivo de excepción + auditoría) está bien
+construido en `records`. Pero el contenido clínico (`records.record.content`) es `jsonb` plano,
+sin cifrado de campo. La única función de cifrado del repo es para credenciales de Mercado Pago
+(`payments/src/application/credential-encryption.ts`), no para datos de salud.
+→ Lo destraba: decisión de qué cifrar y con qué clave/rotación — no es solo "llamar una función
+que ya existe", hay que diseñarlo.
+
+**2026-12-06 · `ORG-03`/`ORG-08`/`ORG-09`: tablas creadas, cero código que las use**
+`app.branch_hours`, `app.holiday`, `app.branch_group` y `app.sequence` existen en la migración de
+`org` desde el principio, pero ningún endpoint ni función de aplicación las usa. El horario y los
+feriados sí se resolvieron, pero en `scheduling` con sus propias tablas nuevas (`HU-027`) — las de
+`org` quedaron huérfanas. La numeración sin huecos (`ORG-09`) no tiene ningún código que lea o
+escriba `app.sequence`; lo único que existe con ese nombre es un formateador de texto sin
+concurrencia real.
+→ Lo destraba: `ORG-08` y `ORG-09` son historias chicas y bien acotadas. `ORG-03` probablemente
+se resuelve señalando que ya está en `scheduling`, no duplicando en `org` — decisión de diseño
+menor, no bloqueante.
+
+**2026-12-06 · `ORG-10`: no hay vista consolidada multi-sucursal**
+No implementado, cero código.
+
+**2026-12-06 · `AUD-01`/`AUD-03`: el registro con valor anterior/posterior no se usa para nada de negocio**
+La función `record()` de `audit` (la que guarda antes/después) solo se llama para sesiones de
+soporte. Ningún módulo de negocio (catálogo/precios, `iam`/permisos, `crm`/consentimientos) la
+llama. El criterio de aceptación de `AUD-03` ("un cambio de precio muestra el valor anterior, el
+nuevo, quién y cuándo") no tiene ninguna fuente de datos hoy.
+→ Lo destraba: cablear `record()` desde los módulos de negocio que cambian estos tres campos.
+No es una pieza nueva, es conectar lo que ya existe — similar al caso ya resuelto de
+`recordAccess`.
+
+**2026-12-06 · `AUD-06`/`AUD-08`: integridad encadenada y exportación de auditoría no existen**
+Cero código para ninguno de los dos.
+
+**2026-12-06 · `IAM-14`: los eventos de login/logout se publican pero nadie los consume**
+`iam` publica `iam.login.failed` y `iam.user.logged_in` al outbox, pero `apps/worker/src/index.ts`
+no tiene ningún handler para esos eventos — quedan "omitidos" sin generar ningún registro
+consultable. Hoy no se puede responder "quién inició/cerró sesión y cuándo" ni "qué intentos
+fallidos hubo", que es justo la aceptación de `IAM-14`.
+→ Lo destraba: agregar el handler en el worker que llame `recordAccess` (o `record`) con estos
+eventos — mecanismo ya existe, falta conectarlo, mismo patrón que `AUD-01`/`03` arriba.
+
+**2026-12-06 · `CLI-08`/`CLI-09`/`CLI-12`: cartera comercial, timeline y exportación no existen**
+`CLI-08` (responsable comercial con reasignación individual/masiva), `CLI-09` (timeline de
+actividad unificado) y `CLI-12` (exportación filtrada con registro de acceso) no tienen ningún
+código en `crm`. (`CLI-11`, importación, ya se resolvió en `integrations`/`HU-078` — no es
+discrepancia, ver `cobertura-requisitos.md`.)
+
+**2026-12-06 · `CLI-17`: la anonimización no existe, solo la baja lógica**
+`changePatientStatus()` cambia el estado del cliente, pero no hay ningún código que anonimice sus
+datos personales ante un pedido de supresión.
+
+**2026-12-06 · `COM-03`: no hay motor de automatizaciones configurable por el negocio**
+El requisito pide reglas (evento + condición + acción) que el negocio pueda activar/desactivar sin
+tocar código. Lo construido son automatismos fijos y hardcodeados (recordatorio de turno y su
+cancelación, `HU-055`) — no hay tabla ni código de reglas configurables, y no hay ningún on/off
+por automatización.
+
+**2026-12-06 · `REP`: faltan 4 reportes completos y otros 4 están parciales**
+`REP-07` (producción por profesional), `REP-09` (rentabilidad por medio de pago, con costo
+financiero — la propia historia `HU-015` documenta la decisión de no construirlo), `REP-11`
+(reportes de inventario) y `REP-12` (constructor de reportes configurable) no existen. Parciales:
+`REP-02` (solo 3 de 11 reportes aceptan filtro de sucursal), `REP-06` (ventas sin asesor/origen/
+presupuestos), `REP-08` (rentabilidad sin agrupar por servicio ni sucursal) y `REP-10` (clientes
+sin cohortes, riesgo ni ranking). Además, `occupancyRate()` (para `REP-05`) está escrita y
+probada pero nunca se llama desde ningún caso de uso — mismo patrón de "pieza construida, nunca
+conectada" que ya se vio en `audit.recordAccess` antes de resolverse.
+→ Nota: hay una entrada vieja (2026-11-26, sección "Deuda técnica de reportes") que dice "REP-09
+pide exportar a PDF/Excel" — esa numeración no coincide con el `REP-09` del análisis funcional
+actual (rentabilidad por medio de pago). Puede ser que el documento fuente haya cambiado la
+numeración en algún momento, o que esa entrada vieja esté mal referenciada. No se intentó
+reconciliar — señalado para quien lo escriba en limpio.
+
+**2026-12-06 · `PLT-09`: no hay reporte de uso y métricas por negocio**
+Lo único que existe es un resumen agregado para el superadmin (cuántos tenants, MRR estimado), no
+un reporte de consumo por negocio y período (usuarios activos, almacenamiento, envíos, consultas
+de copiloto, errores). No estaba anotado en ningún lado, ni siquiera como pendiente.
+
+**2026-12-06 · `CAT`: el módulo no tiene historia propia, viola la regla 12 de `AGENTS.md`**
+Catálogo y precios nunca tuvo una `HU-###` escrita — `docs/historias/indice.md` lo lista como
+épica "sin desglosar todavía". Lo que funciona (servicios, precio con vigencia) se construyó sin
+pasar por el proceso de historia. `CAT-02` (productos vendibles), `CAT-08` (reglas impositivas),
+`CAT-09` (disponibilidad por sucursal como concepto propio) y `CAT-10` (categorías con permisos y
+reportes) no tienen código — `CAT-06`/`CAT-07` ya estaban anotados como deuda más arriba.
+→ Lo destraba: escribir la historia retroactiva de lo que ya existe (regla 12: "vale también para
+funcionalidad ya construida, la deuda se paga escribiéndola") y después decidir si el resto se
+construye.
+
+**2026-12-06 · `PLN`: el módulo completo (10 requisitos) nunca se construyó**
+`packages/modules/plans` es un scaffold vacío desde el principio — cero migración, cero código,
+cero prueba. `cobertura-requisitos.md` lo marcaba ✅ 10/10 por error: la descripción que tenía
+("plan, topes, consumo...") es en realidad sobre el cupo de la suscripción SaaS del negocio
+(`PLT-05`/`billing`), un módulo totalmente distinto que comparte palabras pero no el requisito.
+Nadie notó la confusión hasta esta auditoría — mismo tipo de error que ya pasó con `RET`/
+`retention` y `CMS`/contenido.
+→ Lo destraba: es una épica nueva (catálogo de planes prepagos de sesiones del cliente, alta,
+saldo derivado de movimientos, consumo vinculado a turno y profesional, vencimiento,
+transferencia, congelamiento, excepción de consumo sin saldo). Necesita historia propia antes de
+tocar código, regla 12.
+
+**2026-12-06 · `VTA-04`: el mecanismo propio de aprobación es más débil que lo que pide el requisito**
+Además del tope por negocio (ya anotado el 2026-11-25), se encontró que `authorizeQuote()` no
+registra quién autorizó en ningún lugar consultable (ni en la fila, ni en el evento de dominio, ni
+en `audit.log`), y que quien carga el descuento puede autorizarlo él mismo — la prueba de
+aceptación usa literalmente el mismo usuario para las dos acciones, con el comentario propio del
+código "lo autoriza quien lo aplica". El criterio de aceptación de `VTA-04` ("la aprobación queda
+auditada con usuario y fecha") no se cumple.
+→ Relevante para la decisión de diseño de `IAM-11` en curso con el usuario: si se conecta
+`sales` al mecanismo genérico de aprobación, esto se resuelve solo.
+
+**2026-12-06 · `DOC-04` no tiene prueba automatizada**
+La comparación antes/después funciona en pantalla (`apps/web/src/componentes/Galeria.tsx`) pero no
+hay ninguna prueba unitaria ni e2e que la cubra. Riesgo de regresión silenciosa.
+
+**2026-12-06 · `AGE-15`: políticas de cancelación no existen**
+Plazo mínimo, seña y penalidad configurables por negocio y por oferta — cero código, cero
+historia. Lo que existe (`payments/deposit-policy.ts`, `COB-03`) es solo un monto fijo de seña,
+sin plazo mínimo ni penalidad.
+
+**2026-12-06 · `POR-01`: sustitución de diseño no aclarada en `cobertura-requisitos.md`**
+El requisito pide "por invitación o registro, con recuperación de contraseña propia"; lo
+construido es solo enlace mágico sin contraseña (decisión documentada en `HU-021`, razonable,
+pero la tabla de cobertura no la señalaba). No es una funcionalidad faltante, es una nota de
+honestidad sobre lo que dice la tabla.
+
+**2026-12-06 · `CPL-08` no mencionado por `cobertura-requisitos.md` y sin prueba de inyección**
+La tabla solo lista `CPL-01` a `CPL-07` como faltantes; `CPL-08` (resistencia a inyección) tampoco
+está construido de forma deliberada (la protección que existe es un efecto colateral de qué
+intents hay, no una política explícita) y no tiene ningún conjunto de pruebas adversariales.
