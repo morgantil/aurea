@@ -680,3 +680,109 @@ describe("recuperación de contraseña (IAM-09, HU-081)", () => {
     expect(otraVezConElMismoToken.statusCode).toBe(401);
   });
 });
+
+describe("credenciales de servicio (IAM-13, HU-082)", () => {
+  async function crear(scope: string[], expiresInMs = 60_000) {
+    return app.inject({
+      method: "POST",
+      url: "/v1/iam/service-credentials",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { name: "integración de prueba", scope, expiresInMs },
+    });
+  }
+
+  it("con el alcance correcto, reemplaza a una sesión; fuera de alcance, 403", async () => {
+    const credencial = await crear(["crm.patient.read"]);
+    expect(credencial.statusCode, JSON.stringify(credencial.json())).toBe(201);
+    const { token } = credencial.json();
+
+    const dentroDeAlcance = await app.inject({
+      method: "GET",
+      url: "/v1/crm/patients",
+      headers: { ...headers, authorization: `Bearer ${token}` },
+    });
+    expect(dentroDeAlcance.statusCode, JSON.stringify(dentroDeAlcance.json())).toBe(200);
+
+    const fueraDeAlcance = await app.inject({
+      method: "POST",
+      url: "/v1/iam/invites",
+      headers: { ...headers, authorization: `Bearer ${token}` },
+      payload: { email: `otro-${Date.now()}@demo.test`, fullName: "Nadie" },
+    });
+    expect(fueraDeAlcance.statusCode).toBe(403);
+  });
+
+  it("revocada, deja de funcionar de inmediato", async () => {
+    const credencial = await crear(["crm.patient.read"]);
+    const { id, token } = credencial.json();
+
+    const revocacion = await app.inject({
+      method: "POST",
+      url: `/v1/iam/service-credentials/${id}/revoke`,
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+    });
+    expect(revocacion.statusCode).toBe(204);
+
+    const despuesDeRevocar = await app.inject({
+      method: "GET",
+      url: "/v1/crm/patients",
+      headers: { ...headers, authorization: `Bearer ${token}` },
+    });
+    expect(despuesDeRevocar.statusCode).toBe(401);
+  });
+
+  it("vencida, se trata igual que revocada", async () => {
+    const credencial = await crear(["crm.patient.read"], 1);
+    const { token } = credencial.json();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const vencida = await app.inject({
+      method: "GET",
+      url: "/v1/crm/patients",
+      headers: { ...headers, authorization: `Bearer ${token}` },
+    });
+    expect(vencida.statusCode).toBe(401);
+  });
+
+  it("no puede incluir en su alcance el permiso que administra credenciales de servicio", async () => {
+    const respuesta = await crear(["crm.patient.read", "iam.service_credential.write"]);
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(400);
+  });
+
+  it("la lista nunca devuelve el token, solo lo que se puede ver después de crearla", async () => {
+    const credencial = await crear(["crm.patient.read"]);
+    const { id } = credencial.json();
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/iam/service-credentials",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+    });
+    expect(listado.statusCode, JSON.stringify(listado.json())).toBe(200);
+    const fila = listado.json().find((c: { id: string }) => c.id === id);
+    expect(fila).toBeDefined();
+    expect(fila.token).toBeUndefined();
+    expect(fila.scope).toEqual(["crm.patient.read"]);
+  });
+
+  it("sin el permiso de administrar credenciales, no se puede crear una", async () => {
+    const correo = `sin-permiso-servicio-${Date.now()}@demo.test`;
+    const password = "una-clave-larga-sin-permiso-2026";
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { email: correo, fullName: "Sin Permiso", password },
+    });
+    const sesion = await login(correo, password);
+    const tokenSinPermiso = sesion.json().token;
+
+    const respuesta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/service-credentials",
+      headers: { ...headers, authorization: `Bearer ${tokenSinPermiso}` },
+      payload: { name: "no debería poder", scope: ["crm.patient.read"], expiresInMs: 60_000 },
+    });
+    expect(respuesta.statusCode).toBe(403);
+  });
+});

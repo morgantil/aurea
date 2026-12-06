@@ -13,6 +13,7 @@ import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@a
 import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
 import { authenticator } from "otplib";
 import {
+  assertKnownPermission,
   assertNotLastAdmin,
   assertPassword,
   authorize,
@@ -299,6 +300,127 @@ export async function redeemPasswordReset(
     );
 
     return { userId: fila.user_id };
+  });
+}
+
+// ---------------------------------------------------------------- credenciales de servicio (IAM-13, HU-082)
+
+export interface CreateServiceCredentialInput {
+  name: string;
+  /** Lista de permisos del catálogo (`PERMISSIONS`) — el mismo alcance que ya usan los roles. */
+  scope: string[];
+  expiresInMs: number;
+}
+
+export interface ServiceCredentialSummary {
+  id: string;
+  name: string;
+  scope: string[];
+  expiresAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+/** Crea una credencial de servicio. El token completo se devuelve una sola vez, acá. */
+export async function createServiceCredential(
+  context: IamContext,
+  input: CreateServiceCredentialInput,
+): Promise<{ id: string; token: string }> {
+  if (!input.name.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "el nombre es obligatorio");
+  }
+  if (input.scope.length === 0) {
+    throw new DomainError("VALIDATION_FAILED", "el alcance no puede estar vacío");
+  }
+  for (const permission of input.scope) {
+    assertKnownPermission(permission);
+    if (permission === "iam.service_credential.write") {
+      throw new DomainError(
+        "VALIDATION_FAILED",
+        "una credencial de servicio no puede administrar credenciales de servicio",
+        { permission },
+      );
+    }
+  }
+  if (!Number.isFinite(input.expiresInMs) || input.expiresInMs <= 0) {
+    throw new DomainError("VALIDATION_FAILED", "el vencimiento es obligatorio");
+  }
+
+  const token = `svc_${newOpaqueToken()}`;
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO iam.service_credential
+         (tenant_id, id, name, token_hash, scope, expires_at, created_by)
+       VALUES ($1, $2, $3, $4, $5, now() + ($6 || ' milliseconds')::interval, $7)`,
+      [
+        context.tenantId,
+        id,
+        input.name,
+        hashToken(token),
+        input.scope,
+        input.expiresInMs,
+        context.userId ?? null,
+      ],
+    );
+    return { id, token };
+  });
+}
+
+export async function listServiceCredentials(
+  context: IamContext,
+): Promise<ServiceCredentialSummary[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, name, scope, expires_at, revoked_at, last_used_at, created_at
+         FROM iam.service_credential
+        ORDER BY created_at DESC`,
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      scope: row.scope,
+      expiresAt: row.expires_at,
+      revokedAt: row.revoked_at,
+      lastUsedAt: row.last_used_at,
+      createdAt: row.created_at,
+    }));
+  });
+}
+
+export async function revokeServiceCredential(context: IamContext, id: string): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    const result = await tx.query(
+      "UPDATE iam.service_credential SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL",
+      [id],
+    );
+    if ((result.rowCount ?? 0) === 0) {
+      throw new DomainError("NOT_FOUND", "la credencial no existe o ya está revocada", { id });
+    }
+  });
+}
+
+/**
+ * Valida un token de credencial de servicio, vigente y sin revocar. Usado por `requirePermission`
+ * como camino alternativo a `sessionUser` — no hay rol ni sucursal, solo el alcance declarado.
+ */
+export async function serviceCredentialFor(
+  context: IamContext,
+  token: string,
+): Promise<{ id: string; scope: string[] } | undefined> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, scope FROM iam.service_credential
+        WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
+      [hashToken(token)],
+    );
+    const row = rows[0];
+    if (!row) return undefined;
+    await tx.query("UPDATE iam.service_credential SET last_used_at = now() WHERE id = $1", [
+      row.id,
+    ]);
+    return { id: row.id, scope: row.scope };
   });
 }
 

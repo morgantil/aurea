@@ -23,7 +23,7 @@ import {
 } from "@aurea/module-engagement";
 import { collectionsRoutes, financeRoutes } from "@aurea/module-finance";
 import { hrRoutes } from "@aurea/module-hr";
-import { countUsers, iamRoutes, sessionUser } from "@aurea/module-iam";
+import { countUsers, iamRoutes, serviceCredentialFor, sessionUser } from "@aurea/module-iam";
 import { integrationsRoutes } from "@aurea/module-integrations";
 import { inventoryRoutes } from "@aurea/module-inventory";
 import { orgRoutes } from "@aurea/module-org";
@@ -125,16 +125,21 @@ export function buildServer() {
     }
 
     const usuario = await sessionUser({ tenantId: tenantId as TenantId }, token);
-    if (!usuario) {
-      reply.code(401).type("application/problem+json").send({
-        title: "No autenticado",
-        detail: "la sesión no existe, expiró o fue revocada",
-        status: 401,
-      });
+    if (usuario) {
+      request.headers["x-user-id"] = usuario.userId;
       return;
     }
 
-    request.headers["x-user-id"] = usuario.userId;
+    // credencial de servicio (IAM-13, HU-082): no hay una persona detrás, así que no hay
+    // `x-user-id` que fijar — la ruta misma, vía `requirePermission`, valida su alcance exacto.
+    const credencial = await serviceCredentialFor({ tenantId: tenantId as TenantId }, token);
+    if (credencial) return;
+
+    reply.code(401).type("application/problem+json").send({
+      title: "No autenticado",
+      detail: "la sesión no existe, expiró o fue revocada",
+      status: 401,
+    });
   });
 
   /**

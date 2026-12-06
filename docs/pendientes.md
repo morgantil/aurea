@@ -2880,3 +2880,31 @@ persona es reenviarle la invitación.
 Sigue, sin bloqueo, el orden pedido: `IAM-13` (credenciales de servicio), `IAM-11` (aprobaciones,
 al final, por ser la de mayor alcance). Ver
 `docs/historias/HU-081-invitaciones-y-recuperacion-de-contrasena.md`.
+
+---
+
+**2026-12-06 · `HU-082` — credenciales de servicio, cierra `IAM-13`**
+
+Tercera de las cuatro piezas. Es la contraparte de entrada de `HU-077` (webhooks salientes): ahí
+AUREA llama hacia afuera con un secreto propio; acá un tercero llama hacia AUREA con una
+credencial propia, con alcance y vencimiento, revocable.
+
+**Decisión central: el alcance no es un sistema nuevo.** `scope` es una lista de los mismos
+permisos que ya usan los roles (`PERMISSIONS` en `domain/iam.ts`), validada con la misma
+`assertKnownPermission` que ya protegía a `requirePermission` de declarar un permiso inexistente.
+Esto significa que `requirePermission` — el middleware que usan **todos** los módulos de
+negocio, no solo `iam` — ahora prueba dos caminos con el mismo `Bearer`: sesión real (como
+siempre) o credencial de servicio vigente con el permiso en su alcance. Ninguna ruta de ningún
+otro módulo tuvo que cambiar para quedar alcanzable por una credencial — el punto único de
+entrada (regla 3 de `AGENTS.md`, "una sola puerta por módulo") pagó acá: hubo un solo lugar para
+tocar.
+
+El vencimiento es obligatorio (el requisito dice "con alcance _y_ vencimiento", no se aceptó un
+valor por defecto silencioso). Una credencial no puede incluir en su propio alcance el permiso
+que administra credenciales (`iam.service_credential.write`) — si pudiera, una credencial
+filtrada se otorgaría a sí misma más poder del que se le dio; se rechaza al crearla, con prueba
+dedicada.
+
+Sigue, sin bloqueo, `IAM-11` (aprobaciones para acciones sensibles) — la última de las cuatro, y
+la de mayor alcance, como estaba previsto. Ver
+`docs/historias/HU-082-credenciales-de-servicio.md`.

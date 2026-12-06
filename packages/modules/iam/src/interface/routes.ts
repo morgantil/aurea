@@ -14,11 +14,13 @@ import {
   confirmTotp,
   countUsers,
   createRole,
+  createServiceCredential,
   createUser,
   disableTotp,
   enrollTotp,
   type IamContext,
   inviteUser,
+  listServiceCredentials,
   listSessions,
   login,
   offboardUser,
@@ -26,10 +28,12 @@ import {
   redeemPasswordReset,
   requestPasswordReset,
   revokeAllSessions,
+  revokeServiceCredential,
   revokeSession,
   revokeSessionById,
   SESSION_TTL_MS,
   seedDefaultRoles,
+  serviceCredentialFor,
   sessionUser,
 } from "../application/iam.ts";
 import {
@@ -87,23 +91,41 @@ async function requireSession(request: AuthedRequest): Promise<string> {
 export function requirePermission(permission: string, branchParam?: string) {
   assertKnownPermission(permission);
   return async (request: AuthedRequest, reply: FastifyReply): Promise<void> => {
-    const userId = await requireSession(request);
+    const token = bearer(request);
+    if (!token) throw new DomainError("UNAUTHENTICATED", "falta el token de sesión");
     const context: IamContext = { tenantId: tenantOf(request) };
-    const query = request.query as { branchId?: string };
-    const body = (request.body ?? {}) as { branchId?: string };
-    const branchId =
-      query.branchId ??
-      body.branchId ??
-      (branchParam ? (request.params as Record<string, string>)[branchParam] : undefined);
 
-    const decision = await authorizeForUser(context, userId, permission, branchId);
-    if (!decision.allowed) {
-      throw new DomainError("FORBIDDEN", "sin permiso para esta acción", {
+    const user = await sessionUser(context, token);
+    if (user) {
+      request.iamUserId = user.userId;
+      const query = request.query as { branchId?: string };
+      const body = (request.body ?? {}) as { branchId?: string };
+      const branchId =
+        query.branchId ??
+        body.branchId ??
+        (branchParam ? (request.params as Record<string, string>)[branchParam] : undefined);
+
+      const decision = await authorizeForUser(context, user.userId, permission, branchId);
+      if (!decision.allowed) {
+        throw new DomainError("FORBIDDEN", "sin permiso para esta acción", {
+          permission,
+          reason: decision.reason,
+        });
+      }
+      reply.header("x-effective-scope", decision.scope);
+      return;
+    }
+
+    // credencial de servicio (IAM-13, HU-082): sin sesión de usuario, el alcance declarado
+    // reemplaza al rol — ni `authorizeForUser` ni la sucursal entran en juego.
+    const credencial = await serviceCredentialFor(context, token);
+    if (!credencial) throw new DomainError("UNAUTHENTICATED", "sesión inválida o revocada");
+    if (!credencial.scope.includes(permission)) {
+      throw new DomainError("FORBIDDEN", "fuera del alcance declarado de la credencial", {
         permission,
-        reason: decision.reason,
       });
     }
-    reply.header("x-effective-scope", decision.scope);
+    reply.header("x-effective-scope", "service");
   };
 }
 
@@ -288,6 +310,53 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
       reply
         .code(201)
         .send(await inviteUser(context, { email: body.email, fullName: body.fullName }));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  // ---------------------------------------------------------------- credenciales de servicio (IAM-13, HU-082)
+
+  /** Crea una credencial de servicio. El token completo se devuelve una sola vez, acá. */
+  app.post("/v1/iam/service-credentials", async (request, reply) => {
+    try {
+      await requirePermission("iam.service_credential.write")(request as AuthedRequest, reply);
+      const context: IamContext = { tenantId: tenantOf(request) };
+      const body = request.body as { name?: string; scope?: string[]; expiresInMs?: number };
+      if (!body?.name || !Array.isArray(body.scope) || typeof body.expiresInMs !== "number") {
+        throw new DomainError("VALIDATION_FAILED", "name, scope y expiresInMs son obligatorios");
+      }
+      reply.code(201).send(
+        await createServiceCredential(context, {
+          name: body.name,
+          scope: body.scope,
+          expiresInMs: body.expiresInMs,
+        }),
+      );
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Lista las credenciales de servicio, sin el token — nunca se puede volver a ver. */
+  app.get("/v1/iam/service-credentials", async (request, reply) => {
+    try {
+      await requirePermission("iam.service_credential.write")(request as AuthedRequest, reply);
+      const context: IamContext = { tenantId: tenantOf(request) };
+      reply.send(await listServiceCredentials(context));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Revoca una credencial de servicio: deja de funcionar en la siguiente llamada. */
+  app.post("/v1/iam/service-credentials/:id/revoke", async (request, reply) => {
+    try {
+      await requirePermission("iam.service_credential.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const context: IamContext = { tenantId: tenantOf(request) };
+      await revokeServiceCredential(context, id);
+      reply.code(204).send();
     } catch (error) {
       fail(reply, error);
     }

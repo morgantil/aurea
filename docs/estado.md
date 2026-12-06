@@ -279,6 +279,34 @@ ni cuenta corriente que mirar).
 Siguen, sin bloqueo: `IAM-13` (credenciales de servicio), `IAM-11` (aprobaciones, la de mayor
 alcance, al final).
 
+## HU-082 — credenciales de servicio (IAM-13)
+
+Contraparte de entrada de `HU-077`: ahí AUREA llama a un webhook de un tercero con un secreto que
+AUREA emite; acá un tercero llama a la API de AUREA con una credencial que AUREA emite (tabla
+`iam.service_credential`: `scope`, `expires_at` obligatorio, `revoked_at`, `last_used_at`).
+
+**El alcance no es un sistema nuevo, es el mismo catálogo de permisos que ya usan los roles.**
+`scope` es, literalmente, una lista de los mismos strings de `PERMISSIONS` (`domain/iam.ts`) que
+ya usa `requirePermission` en toda la API — se valida con `assertKnownPermission`, la misma
+función que ya impedía que una ruta declarara un permiso inexistente.
+
+`requirePermission` (el middleware que usan **todos** los módulos de negocio, no solo `iam`)
+ahora prueba dos caminos con el mismo `Bearer`: primero si es una sesión real (como siempre,
+contra el rol vía `authorizeForUser`); si no, si es una credencial de servicio vigente, y en ese
+caso el permiso pedido tiene que estar en su `scope` — sin rol, sin sucursal, plano. Esto hace que
+**toda** ruta ya protegida de **todo** módulo quede automáticamente alcanzable por una credencial
+de servicio con el permiso correcto, sin que cada módulo tuviera que tocar nada.
+
+El guardián global (`apps/api/src/server.ts`) deja pasar una credencial de servicio igual que una
+sesión, pero no fija `x-user-id` — no hay una persona detrás de la llamada.
+
+**Decisión de seguridad explícita**: una credencial no puede incluir en su propio alcance el
+permiso que administra credenciales (`iam.service_credential.write`) — si pudiera, una credencial
+filtrada se auto-otorgaría más alcance del que se le dio. Se rechaza al crearla.
+
+Sigue, sin bloqueo, `IAM-11` (aprobaciones para acciones sensibles) — la última de las cuatro, y
+la de mayor alcance, tal como se había ordenado.
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

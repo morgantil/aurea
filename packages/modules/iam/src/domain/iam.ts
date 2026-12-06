@@ -144,6 +144,11 @@ export const PERMISSIONS: Record<
     scope: "tenant",
     sensitive: true,
   },
+  "iam.service_credential.write": {
+    description: "Crear, listar y revocar credenciales de servicio",
+    scope: "tenant",
+    sensitive: true,
+  },
   "finance.cash.close": { description: "Cerrar caja", scope: "branch" },
   "finance.cash.reopen": { description: "Reabrir caja", scope: "branch", sensitive: true },
   "finance.payment.reverse": { description: "Anular un cobro", scope: "branch", sensitive: true },
