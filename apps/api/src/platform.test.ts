@@ -423,6 +423,67 @@ describe("listado de centros con plan y último acceso (HU-005.1)", () => {
     expect(fila.plan_name).toBe("Plan del listado");
     expect(fila.last_access_at).toBeTruthy();
   });
+
+  it("trae el consumo del mes, idéntico al que ve el propio negocio (HU-076)", async () => {
+    const sub = `consumo-${Date.now().toString(36)}`;
+    const adminEmail = `admin-${sub}@aurea.local`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: {
+        name: "Centro Con Consumo",
+        subdomain: sub,
+        adminEmail,
+        adminName: "Admin Consumo",
+      },
+    });
+    const tenantIdConsumo = alta.json().tenantId;
+    const temporaryPassword = alta.json().admin.temporaryPassword;
+
+    const login = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      headers: { "x-tenant-id": tenantIdConsumo },
+      payload: { email: adminEmail, password: temporaryPassword },
+    });
+    const headersPropios = {
+      "x-tenant-id": tenantIdConsumo,
+      "x-user-id": login.json().userId,
+      authorization: `Bearer ${login.json().token}`,
+    };
+
+    const lista = await app.inject({
+      method: "GET",
+      url: "/v1/platform/tenants?limit=200&sort=created_at",
+      headers: auth,
+    });
+    const fila = lista.json().tenants.find((t: { id: string }) => t.id === tenantIdConsumo);
+    expect(fila, "el tenant recién creado aparece en el listado").toBeDefined();
+    expect(Array.isArray(fila.usage)).toBe(true);
+
+    const propio = await app.inject({
+      method: "GET",
+      url: "/v1/billing/usage",
+      headers: headersPropios,
+    });
+    expect(propio.statusCode, JSON.stringify(propio.json())).toBe(200);
+    const usagePropio = propio
+      .json()
+      .usage.map((fila: { metric: string; used: number; limit: number | null }) => ({
+        metric: fila.metric,
+        used: fila.used,
+        limit: fila.limit,
+      }));
+    expect(fila.usage).toEqual(usagePropio);
+
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantIdConsumo]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [tenantIdConsumo]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdConsumo]);
+    }).catch(() => undefined);
+  });
 });
 
 describe("catálogo de planes (HU-005.5)", () => {

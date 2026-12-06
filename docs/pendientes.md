@@ -2652,3 +2652,28 @@ usuario ("arranca con ret... para cuando terminemos ret"), lo que sigue son las 
 sueltas que quedaron en pausa: `HU-005.1` (consumo del mes en el listado de centros), `INT-02`/
 `04` (webhooks salientes e importación de datos) y `HU-005.4` (impersonación real en soporte).
 Ninguna de las tres tiene bloqueo conocido. Ver `docs/historias/HU-075-tablero-de-retencion.md`.
+
+---
+
+**2026-12-05 · `HU-076` — consumo del mes en el listado de centros, cierra `HU-005.1`**
+
+Primera de las tres piezas sueltas retomadas tras el cierre de `RET`. El listado de centros de
+la consola (`listarCentros`) ahora trae, por cada fila, el mismo `usageWithLimits` que `billing`
+ya calcula para la pantalla propia del negocio (`HU-016`): usuarios, sucursales, pacientes,
+almacenamiento y mensajes del mes, con el tope del plan cuando lo tiene. Se llama una vez por
+fila de la página (no una consulta cruzada agregada): el volumen de una pantalla paginada de
+superadmin no justifica reimplementar la lógica de `billing` a mano.
+
+**Supuesto elegido (regla 2 de `AGENTS.md`)**: la propia historia había dejado esto sin construir
+porque el escenario no decía contra qué métrica medir "consumo" — mostrar las cinco que ya
+calcula `billing.usage`, en vez de elegir una, es la opción que la propia historia ya había
+planteado al anotar el pendiente, y evita inventar un recorte nuevo.
+
+Verificado en el navegador (Playwright): columna nueva "Consumo del mes" en `/admin`, con las
+cinco métricas por fila, usando `textoMetrica` (ya existente en el cliente de la suscripción
+propia del negocio) para las etiquetas. Pruebas de integración (`apps/api/src/platform.test.ts`)
+confirman que el número es idéntico al que devuelve `GET /v1/billing/usage` para ese mismo
+negocio.
+
+Siguen, sin bloqueo: `INT-02`/`04` (webhooks salientes e importación de datos) y `HU-005.4`
+(impersonación real en soporte). Ver `docs/historias/HU-076-consumo-del-mes-en-centros.md`.

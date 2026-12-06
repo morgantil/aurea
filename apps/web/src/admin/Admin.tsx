@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { pesos } from "../api.ts";
+import { textoMetrica } from "../api-suscripcion.ts";
 import {
   altaCentro,
   type Centro,
@@ -259,6 +260,7 @@ export function Admin() {
                     <th scope="col">Centro</th>
                     <th scope="col">Dirección</th>
                     <th scope="col">Plan</th>
+                    <th scope="col">Consumo del mes</th>
                     <th scope="col">Último acceso</th>
                     <th scope="col">Alta</th>
                     <th scope="col">Estado</th>
@@ -271,6 +273,20 @@ export function Admin() {
                       <th scope="row">{centro.name}</th>
                       <td data-etiqueta="Dirección">{centro.host ?? "sin dirección"}</td>
                       <td data-etiqueta="Plan">{centro.plan_name ?? "sin plan"}</td>
+                      <td data-etiqueta="Consumo del mes">
+                        {centro.usage && centro.usage.length > 0 ? (
+                          <ul className="ayuda consumo-lista">
+                            {centro.usage.map((uso) => (
+                              <li key={uso.metric}>
+                                {textoMetrica(uso.metric)}: {uso.used}
+                                {uso.limit === null ? "" : ` de ${uso.limit}`}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          "sin datos"
+                        )}
+                      </td>
                       <td data-etiqueta="Último acceso">
                         {centro.last_access_at
                           ? new Date(centro.last_access_at).toLocaleString("es-AR", {

@@ -190,13 +190,15 @@ superadmin-y-permisos, de listado con plan, de catálogo de planes, ni de sesió
   "emitida, no pagada, y ya terminó su período" — un supuesto razonable, no una columna nueva
   inventada. Nueva pantalla: tarjeta "En riesgo" en el resumen de la consola.
 
+- `HU-005.1`: **resuelto** (`HU-076`, 2026-12-05) — el listado de centros ahora trae, por fila,
+  las cinco métricas de `billing.usage` (usuarios, sucursales, pacientes, almacenamiento,
+  mensajes del mes), con el tope del plan cuando lo tiene. Se eligió mostrar las cinco en vez de
+  una sola, que era justamente la ambigüedad que había quedado sin resolver: no se inventó una
+  métrica nueva, se reutilizó la misma que ya ve el propio negocio en su pantalla de plan y
+  consumo.
+
 **Falta todavía (genuino, no bloqueado por nada externo salvo donde se indica):**
 
-- `HU-005.1`: "consumo del mes" no aparece en el listado de centros (solo plan y último acceso).
-  No se construyó: el escenario no dice contra qué métrica medir "consumo" (¿mensajes?
-  ¿pacientes? ¿las cinco a la vez, como el límite de un plan?) y los otros campos de esta misma
-  historia (plan, último acceso) sí tenían una interpretación obvia — inventar cuál era el
-  supuesto correcto acá hubiera sido completar el requisito, no implementarlo.
 - `HU-005.3`: **resuelto** (`HU-068`, 2026-12-05) — la previsualización y la asignación ya
   prorratean de verdad, sincronizado con la suscripción propia del negocio si existe una.
 - `HU-005.4`: la sesión de soporte **registra** quién, por qué y hasta cuándo, pero no hay ningún

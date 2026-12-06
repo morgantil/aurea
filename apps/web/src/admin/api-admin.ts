@@ -6,6 +6,12 @@
  */
 const CLAVE = "aurea.superadmin";
 
+export interface ConsumoCentro {
+  metric: string;
+  used: number;
+  limit: number | null;
+}
+
 export interface Centro {
   id: string;
   name: string;
@@ -16,6 +22,7 @@ export interface Centro {
   plan_name?: string | null;
   plan_price_minor?: string | null;
   last_access_at?: string | null;
+  usage?: ConsumoCentro[];
 }
 
 export type OrdenCentros = "created_at" | "mrr" | "last_access";

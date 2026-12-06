@@ -431,6 +431,15 @@
     color: var(--texto-tenue);
   }
 
+  .consumo-lista {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--e-1);
+  }
+
   /* los mensajes de estado llevan texto e icono, no solo color */
   .error,
   .exito {
