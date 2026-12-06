@@ -15,6 +15,7 @@ import {
   countUsers,
   createRole,
   createUser,
+  disableTotp,
   enrollTotp,
   type IamContext,
   listSessions,
@@ -305,6 +306,17 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
       const body = request.body as { code?: string };
       if (!body?.code) throw new DomainError("VALIDATION_FAILED", "code es obligatorio");
       await confirmTotp({ tenantId: tenantOf(request) }, userId, body.code);
+      reply.send({ ok: true });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Apaga el segundo factor propio (HU-080): el login deja de exigirlo de inmediato. */
+  app.post("/v1/iam/mfa/disable", async (request, reply) => {
+    try {
+      const userId = await requireSession(request as AuthedRequest);
+      await disableTotp({ tenantId: tenantOf(request) }, userId);
       reply.send({ ok: true });
     } catch (error) {
       fail(reply, error);

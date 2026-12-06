@@ -78,6 +78,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-077 | Webhooks salientes (INT-02)                                                | INT       | Should        | lista    |
 | HU-078 | Importación de clientes desde archivo (INT-04)                             | INT       | Should        | lista    |
 | HU-079 | Impersonación real en soporte (HU-005.4)                                   | PLT       | Should        | lista    |
+| HU-080 | Desactivar el segundo factor (TOTP) (IAM-03)                               | IAM       | Should        | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

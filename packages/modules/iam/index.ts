@@ -11,6 +11,7 @@ export {
   countUsers,
   createRole,
   createUser,
+  disableTotp,
   enrollTotp,
   getGrants,
   hashPassword,

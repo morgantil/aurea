@@ -18,7 +18,7 @@
 | Tablas con aislamiento | **105** verificadas por `check-rls` (verificado 2026-12-05)                                                                                                                                                                |
 | Permiso fino           | **102** endpoints de escritura (de 112) + **45** lecturas sensibles, verificado por `check-authz` y por prueba (2026-12-05)                                                                                                |
 | Roles predefinidos     | `admin`, `recepción`, `profesional` — se siembran solos al dar de alta un negocio (2026-11-30)                                                                                                                             |
-| Commits                | 220 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
+| Commits                | 221 tras esta historia (`git rev-list --count HEAD`). Todos pusheados a `origin/main`: dispara auto-deploy del frontend en Vercel; migraciones de producción y variables de entorno siguen pendientes, ver `pendientes.md` |
 
 ## Qué está listo
 
@@ -233,6 +233,26 @@ sesión), con un banner nuevo y real en la aplicación del negocio — verificad
 
 Con esto, no queda ninguna pieza pendiente conocida de las que el usuario había pedido seguir
 después del cierre de la épica `RET`.
+
+## Hallazgo real en `IAM` y primera corrección (`HU-080`)
+
+Revisando `IAM` a pedido del usuario (2026-12-05), se encontró que la fila de `cobertura-requisitos.md`
+decía ✅ 14/14 por error: **nunca se habían construido `IAM-08` (invitaciones), `IAM-09`
+(recuperación de contraseña), `IAM-11` (aprobaciones para acciones sensibles) ni `IAM-13`
+(credenciales de servicio)** — cuatro de catorce, dos de ellas `Must`. La fila ya quedó
+corregida a 🟡 10/14.
+
+De paso, se encontró y cerró una pieza chica: no había forma de **apagar** el segundo factor
+(TOTP) una vez confirmado — solo `enrollTotp`/`confirmTotp`, nunca un `disable`. `HU-080` agrega
+`disableTotp` y `POST /v1/iam/mfa/disable`, autoservicio igual que los otros dos. Se usó para
+sacarle el TOTP a la cuenta de prueba del usuario, pedido explícitamente como "lo deshabilitamos
+ahora, lo agregamos después" — queda anotado que `IAM-03` ("TOTP obligatorio para
+administrativos") en la práctica nunca forzó la inscripción por rol, solo exige el código a quien
+ya confirmó uno; esa brecha no se corrigió en esta historia, a propósito.
+
+Siguen, en el orden que pidió el usuario: `IAM-09`+`IAM-08` (recuperación de contraseña e
+invitaciones, ambas reutilizan el envío real de correo de `HU-064`), `IAM-13` (credenciales de
+servicio), y por último `IAM-11` (aprobaciones), la de alcance más grande.
 
 ## Interfaz
 

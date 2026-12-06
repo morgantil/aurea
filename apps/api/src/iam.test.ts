@@ -4,6 +4,7 @@
  * Cubren los criterios del plan: matriz de permisos por rol y sucursal, aislamiento entre
  * sucursales, revocación de sesión, último administrador y bloqueo por fuerza bruta.
  */
+import { authenticator } from "otplib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
 
@@ -419,5 +420,67 @@ describe("baja y desvinculación (HU-031)", () => {
       payload: { reason: "otra vez" },
     });
     expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+  });
+});
+
+describe("segundo factor (TOTP, IAM-03/HU-080)", () => {
+  const MAIL = `totp-${Date.now()}@demo.test`;
+  const PASSWORD = "una-clave-larga-para-totp-2026";
+  let token = "";
+
+  beforeAll(async () => {
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers: { ...headers, authorization: `Bearer ${adminToken}` },
+      payload: { email: MAIL, fullName: "Usuario Totp", password: PASSWORD },
+    });
+    expect(alta.statusCode, JSON.stringify(alta.json())).toBe(201);
+
+    const sesion = await login(MAIL, PASSWORD);
+    token = sesion.json().token;
+  });
+
+  async function inscribirYConfirmar(): Promise<void> {
+    const inscripcion = await app.inject({
+      method: "POST",
+      url: "/v1/iam/mfa/enroll",
+      headers: { ...headers, authorization: `Bearer ${token}` },
+    });
+    expect(inscripcion.statusCode, JSON.stringify(inscripcion.json())).toBe(200);
+    const { secret } = inscripcion.json();
+
+    const confirmacion = await app.inject({
+      method: "POST",
+      url: "/v1/iam/mfa/confirm",
+      headers: { ...headers, authorization: `Bearer ${token}` },
+      payload: { code: authenticator.generate(secret) },
+    });
+    expect(confirmacion.statusCode, JSON.stringify(confirmacion.json())).toBe(200);
+  }
+
+  it("una vez confirmado, el login exige el código; desactivarlo lo deja de exigir", async () => {
+    await inscribirYConfirmar();
+
+    const sinCodigo = await login(MAIL, PASSWORD);
+    expect(sinCodigo.statusCode).toBe(412);
+
+    const desactivar = await app.inject({
+      method: "POST",
+      url: "/v1/iam/mfa/disable",
+      headers: { ...headers, authorization: `Bearer ${token}` },
+    });
+    expect(desactivar.statusCode, JSON.stringify(desactivar.json())).toBe(200);
+
+    const sinCodigoDespues = await login(MAIL, PASSWORD);
+    expect(sinCodigoDespues.statusCode, JSON.stringify(sinCodigoDespues.json())).toBe(200);
+    token = sinCodigoDespues.json().token;
+  });
+
+  it("se puede volver a inscribir y confirmar después de desactivarlo", async () => {
+    await inscribirYConfirmar();
+
+    const sinCodigo = await login(MAIL, PASSWORD);
+    expect(sinCodigo.statusCode).toBe(412);
   });
 });

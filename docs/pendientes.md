@@ -2797,3 +2797,44 @@ garantía.
 **Con esta historia, no queda ninguna pieza pendiente conocida de las que el usuario había
 pedido seguir tras el cierre de la épica `RET`.** Ver
 `docs/historias/HU-079-impersonacion-real-en-soporte.md`.
+
+---
+
+**2026-12-05 · Hallazgo real: `cobertura-requisitos.md` tenía `IAM` mal marcado como completo**
+
+El usuario preguntó directamente "¿qué nos falta?" y, revisando `IAM` a fondo (no solo leyendo
+la fila ya escrita), se encontró que decía ✅ 14/14 por error. El código real no tiene:
+
+- `IAM-08` (invitaciones por enlace de un solo uso — hoy el alta de un usuario nuevo es directa,
+  alguien le pone la contraseña a mano).
+- `IAM-09` (recuperación de contraseña por correo — si alguien se la olvida, no hay autoservicio).
+- `IAM-11` (aprobaciones para acciones sensibles).
+- `IAM-13` (credenciales de servicio con alcance y vencimiento para integraciones — distinto del
+  secreto de los webhooks salientes de `HU-077`, que es para que AUREA avise a un tercero, no al
+  revés).
+
+`IAM-08` e `IAM-09` son `Must` según el análisis funcional. La fila quedó corregida a 🟡 10/14 en
+`cobertura-requisitos.md`. El usuario pidió seguir con las cuatro, en este orden: `IAM-09`+`08`
+juntas (comparten el mecanismo de enlace por correo), `IAM-13`, y `IAM-11` al final.
+
+---
+
+**2026-12-05 · `HU-080` — desactivar el segundo factor (TOTP)**
+
+Encontrado en el camino de lo anterior: `IAM-03` tenía `enrollTotp` y `confirmTotp`, pero ninguna
+forma de apagarlo una vez confirmado — una cuenta que lo activó para probarlo quedaba pidiendo el
+código para siempre. Se agregó `disableTotp` (pone `confirmed = false`, no borra el secreto) y
+`POST /v1/iam/mfa/disable`, autoservicio igual que los otros dos. Volver a activarlo después usa
+el mismo `enrollTotp` de siempre.
+
+**Hallazgo de paso**: `IAM-03` dice "TOTP obligatorio para perfiles administrativos", pero la
+implementación real nunca forzó la inscripción por rol — el login solo exige el código a quien
+**ya confirmó** un factor (`if (mfa?.confirmed)`). No hay ninguna pantalla que fuerce a un
+administrador a inscribirse; de hecho no hay ninguna pantalla de TOTP en absoluto en `apps/web`.
+Se usó esto para cumplir el pedido del usuario ("lo deshabilitamos ahora, lo agregamos después")
+sin tocar esa brecha, que queda anotada, no corregida — forzar la inscripción real por rol es una
+decisión de producto aparte (¿en el primer login? ¿con qué período de gracia?).
+
+Sigue, sin bloqueo, el orden pedido: `IAM-09`+`08` (recuperación de contraseña e invitaciones),
+`IAM-13` (credenciales de servicio), `IAM-11` (aprobaciones). Ver
+`docs/historias/HU-080-desactivar-segundo-factor.md`.

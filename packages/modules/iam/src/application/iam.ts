@@ -422,6 +422,20 @@ export async function confirmTotp(
   });
 }
 
+/**
+ * Apaga el segundo factor sin borrar el secreto (HU-080): el login deja de exigir el código de
+ * inmediato. `enrollTotp` ya regenera el secreto y vuelve a pedir confirmación si se reactiva
+ * después, así que no hace falta más que esto.
+ */
+export async function disableTotp(context: IamContext, userId: string): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      "UPDATE iam.mfa_factor SET confirmed = false, last_used = NULL, updated_at = now() WHERE user_id = $1 AND kind = 'totp'",
+      [userId],
+    );
+  });
+}
+
 // ---------------------------------------------------------------- autorización
 
 /**

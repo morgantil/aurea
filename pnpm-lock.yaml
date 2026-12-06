@@ -302,6 +302,9 @@ importers:
       '@simplewebauthn/server':
         specifier: 14.1.0
         version: 14.1.0
+      otplib:
+        specifier: 12.0.1
+        version: 12.0.1
 
   apps/web:
     dependencies:
