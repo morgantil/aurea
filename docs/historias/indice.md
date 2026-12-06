@@ -88,6 +88,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-087 | Cartera y responsable comercial (CLI-08)                                   | CLI       | Must          | lista    |
 | HU-088 | Exportación filtrada de clientes (CLI-12)                                  | CLI       | Should        | lista    |
 | HU-089 | Anonimización de clientes (CLI-17)                                         | CLI       | Must          | lista    |
+| HU-090 | Uso y métricas por negocio, por período (PLT-09)                           | PLT       | Should        | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

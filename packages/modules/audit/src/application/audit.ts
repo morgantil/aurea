@@ -83,6 +83,24 @@ export async function historyForEntity(
   });
 }
 
+/** Cuántos usuarios distintos dispararon una acción en un rango (PLT-09, HU-090). */
+export async function countDistinctActors(
+  context: AuditContext,
+  action: string,
+  from: string,
+  to: string,
+): Promise<number> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT count(DISTINCT actor_user_id)::int AS n
+         FROM audit.log
+        WHERE action = $1 AND created_at >= $2::timestamptz AND created_at < ($3::date + 1)`,
+      [action, from, to],
+    );
+    return rows[0].n;
+  });
+}
+
 /** Actividad de un usuario: responde "qué hizo esta persona en este rango". */
 export async function activityForUser(
   context: AuditContext,

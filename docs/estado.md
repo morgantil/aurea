@@ -447,6 +447,28 @@ Guardarlos ahí habría sido reconstruir en la auditoría lo que la propia histo
 
 `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`).
 
+## HU-090 — uso y métricas por negocio, por período (PLT-09)
+
+Sexto bloque. `billing.usage` (ya usado por la consola desde `HU-076`) es una foto del momento;
+`PLT-09` pide un reporte por período. "Usuarios activos" se redefinió para esto como quién inició
+sesión en el rango — dato que existe desde que el trabajador audita `iam.user.logged_in`
+(`HU-085`), así que esta historia es, en parte, la primera consumidora real de ese trabajo.
+`comms`/`copilot` ganaron un conteo acotado por fecha cada uno; `platform.usageReport` los
+combina con `billing.usage` (almacenamiento, que no es por período) en
+`GET /v1/platform/tenants/:id/usage?from=&to=`.
+
+**"Errores" queda sin construir a propósito**: no hay ningún registro de errores por negocio en
+el proyecto. Qué cuenta como error es una decisión de producto, no una conexión de algo que ya
+existe — anotado en `pendientes.md`.
+
+**Hallazgo al verificar, no causado por este bloque**: `copilot.test.ts` tiene una prueba
+("responde la agenda de mañana, no la de hoy") que falla de forma intermitente, sensible a la
+hora del día — confirmado que ya fallaba igual contra `main` antes de este bloque. Anotado en
+`pendientes.md`, no se tocó.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` y la prueba intermitente
+de arriba, no relacionada).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

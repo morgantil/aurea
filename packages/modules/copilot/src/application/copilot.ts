@@ -253,6 +253,22 @@ export async function ask(
   });
 }
 
+/** Preguntas hechas al copiloto en un período (PLT-09, HU-090). */
+export async function countQueries(
+  context: CopilotContext,
+  from: string,
+  to: string,
+): Promise<number> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT count(*)::int AS n FROM copilot.message
+        WHERE role = 'user' AND created_at >= $1::timestamptz AND created_at < ($2::date + 1)`,
+      [from, to],
+    );
+    return rows[0].n;
+  });
+}
+
 /** Historial de una conversación. */
 export async function conversation(context: CopilotContext, conversationId: string) {
   return withTenantTx(context, async (tx) => {

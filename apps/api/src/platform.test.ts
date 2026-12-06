@@ -357,6 +357,107 @@ describe("el administrador creado desde la consola puede usar el sistema (HU-005
   });
 });
 
+describe("uso y métricas por negocio, por período (PLT-09, HU-090)", () => {
+  let tenantIdPropio = "";
+  // la bitácora es de solo inserción (no se puede "backdatear" un registro para la prueba, ni
+  // debería poderse): se compara una ventana que cubre "ahora" contra una que quedó en el
+  // pasado, en vez de fabricar fechas.
+  const HOY = new Date().toISOString().slice(0, 10);
+  const MANIANA = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const PERIODO_VIEJO = { from: "2000-01-01", to: "2000-01-02" };
+
+  afterAll(async () => {
+    if (!tenantIdPropio) return;
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant_module WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdPropio]);
+    }).catch(() => undefined);
+  });
+
+  it("coincide con contar directo logins, envíos y consultas de copiloto del período", async () => {
+    const sub = `uso-${Date.now().toString(36)}`;
+    const adminEmail = `admin-${sub}@aurea.local`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/platform/tenants",
+      headers: auth,
+      payload: { name: "Negocio Uso", subdomain: sub, adminEmail, adminName: "Admin Uso" },
+    });
+    expect(alta.statusCode, JSON.stringify(alta.json())).toBe(201);
+    tenantIdPropio = alta.json().tenantId;
+
+    const { withTenantTx } = await import("@aurea/db");
+    const { record } = await import("@aurea/module-audit");
+    const ctxSinUsuario = { tenantId: tenantIdPropio as never };
+    const admin = await withTenantTx(ctxSinUsuario, (tx) =>
+      tx.query("SELECT id FROM iam.app_user WHERE email = $1", [adminEmail]),
+    );
+    const userId = admin.rows[0].id;
+    const ctx = { tenantId: tenantIdPropio as never, userId: userId as never };
+
+    // dos logins del mismo usuario cuentan una vez como "activo"
+    await withTenantTx(ctx, (tx) =>
+      record(tx, ctx, {
+        action: "iam.user.logged_in",
+        entityType: "iam.user",
+        entityId: userId,
+        detail: {},
+      }),
+    );
+    await withTenantTx(ctx, (tx) =>
+      record(tx, ctx, {
+        action: "iam.user.logged_in",
+        entityType: "iam.user",
+        entityId: userId,
+        detail: {},
+      }),
+    );
+
+    await withTenantTx(ctx, async (tx) => {
+      await tx.query(
+        `INSERT INTO comms.message (tenant_id, channel, kind, to_address, body)
+         VALUES ($1, 'email', 'transactional', 'alguien@demo.test', 'hola'),
+                ($1, 'sms', 'transactional', '+5491100000000', 'hola')`,
+        [tenantIdPropio],
+      );
+      const conv = await tx.query(
+        `INSERT INTO copilot.conversation (tenant_id, id, user_id)
+         VALUES ($1, gen_random_uuid(), $2) RETURNING id`,
+        [tenantIdPropio, userId],
+      );
+      await tx.query(
+        `INSERT INTO copilot.message (tenant_id, conversation_id, role, content)
+         VALUES ($1, $2, 'user', '¿agenda de hoy?'),
+                ($1, $2, 'user', '¿stock bajo?')`,
+        [tenantIdPropio, conv.rows[0].id],
+      );
+    });
+
+    const dentro = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${tenantIdPropio}/usage?from=${HOY}&to=${MANIANA}`,
+      headers: auth,
+    });
+    expect(dentro.statusCode, JSON.stringify(dentro.json())).toBe(200);
+    expect(dentro.json()).toMatchObject({
+      activeUsers: 1,
+      messagesSent: 2,
+      copilotQueries: 2,
+    });
+    expect(typeof dentro.json().storageMb).toBe("number");
+
+    const fuera = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${tenantIdPropio}/usage?from=${PERIODO_VIEJO.from}&to=${PERIODO_VIEJO.to}`,
+      headers: auth,
+    });
+    expect(fuera.statusCode).toBe(200);
+    expect(fuera.json()).toMatchObject({ activeUsers: 0, messagesSent: 0, copilotQueries: 0 });
+  });
+});
+
 describe("listado de centros con plan y último acceso (HU-005.1)", () => {
   let tenantIdPropio = "";
 

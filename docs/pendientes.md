@@ -3160,3 +3160,27 @@ no en un valor fijo, para no chocar con `patient_document_unique` si se anonimiz
 cliente) sin tocar ninguna otra tabla — la historia económica queda intacta porque nada más
 referencia esos campos, solo el `id`. La bitácora registra que pasó (`anonymized_at`), nunca los
 valores borrados.
+
+**✅ 2026-12-06 · `HU-090` — `PLT-09` parcial (uso y métricas por negocio, por período)**
+`platform.usageReport` combina `audit.countDistinctActors` (usuarios activos = quién inició
+sesión en el período, dato que existe desde `HU-085`), `comms.countMessagesSent`,
+`copilot.countQueries` y `billing.usage` (almacenamiento, que sigue siendo una foto del momento).
+`GET /v1/platform/tenants/:id/usage?from=&to=`, gateada por `requireOperator`.
+
+**2026-12-06 · "Errores" de `PLT-09` no se construyó — no hay dónde contarlos**
+No existe ningún registro de errores por negocio en todo el proyecto: ni una tabla, ni un log
+estructurado por tenant. Qué cuenta como "error" (¿un 5xx?, ¿un `DomainError`?, ¿una excepción no
+capturada?) es una decisión de producto, no algo que se pueda inventar conectando algo que ya
+existe.
+→ Lo destraba: decidir la definición y, recién ahí, construir el mecanismo de registro — es
+trabajo nuevo, no una conexión.
+
+**2026-12-06 · Prueba pre-existente intermitente en `copilot.test.ts`, no causada por nada de hoy**
+`apps/api/src/copilot.test.ts > copiloto: más intenciones (HU-050) > responde la agenda de
+mañana, no la de hoy` falló al correr la suite completa después de `HU-090`. Verificado contra
+`main` antes de este bloque (`33208b8`, sin ninguno de los cambios de hoy): falla igual. Crea un
+turno a `Date.now() + 25 horas` esperando que caiga en "mañana" para el copiloto — probablemente
+sensible a la hora del día en que corre la prueba (zona horaria o límite de "mañana" calculado
+distinto al de la prueba). No se investigó a fondo ni se tocó, no es de este bloque.
+→ Lo destraba: revisar cómo calcula `turnos_manana` el dominio del copiloto contra qué zona
+horaria, y si la prueba debería fijar una fecha en vez de depender de `Date.now()`.

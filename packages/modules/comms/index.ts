@@ -6,6 +6,7 @@ export { conversationThread, handleTwilioInboundMessage } from "./src/applicatio
 export {
   type CommsContext,
   cancelAppointmentReminders,
+  countMessagesSent,
   createTemplate,
   dispatchDue,
   enqueueMessage,

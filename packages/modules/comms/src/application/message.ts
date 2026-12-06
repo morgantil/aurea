@@ -391,6 +391,22 @@ export async function cancelAppointmentReminders(
   });
 }
 
+/** Mensajes creados en un período, de cualquier canal (PLT-09, HU-090). */
+export async function countMessagesSent(
+  context: CommsContext,
+  from: string,
+  to: string,
+): Promise<number> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT count(*)::int AS n FROM comms.message
+        WHERE created_at >= $1::timestamptz AND created_at < ($2::date + 1)`,
+      [from, to],
+    );
+    return rows[0].n;
+  });
+}
+
 /** Historial de mensajes de un cliente. */
 export async function messageHistory(context: CommsContext, patientId: string, limit = 50) {
   return withTenantTx(context, async (tx) => {

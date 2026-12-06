@@ -6,7 +6,7 @@
  */
 
 import { withPlatformTx } from "@aurea/db";
-import { DomainError, toProblem } from "@aurea/kernel";
+import { DomainError, type TenantId, toProblem } from "@aurea/kernel";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { cancelClosure, requestClosure } from "../application/closure.ts";
 import { exportTenantData } from "../application/export-tenant.ts";
@@ -29,6 +29,7 @@ import { changeTenantStatus, resolveTenantByHost } from "../application/resolve-
 import { resumenNegocio } from "../application/summary.ts";
 import { abrirSoporte, cerrarSoporte } from "../application/support.ts";
 import { listarCentros, type OrdenCentros } from "../application/tenant-listing.ts";
+import { usageReport } from "../application/usage-report.ts";
 import type { TenantStatus } from "../domain/tenant.ts";
 
 /**
@@ -293,6 +294,23 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
       });
       if (!tenant) throw new DomainError("NOT_FOUND", "el negocio no existe", { id });
       reply.send({ tenant, modules: await enabledModules(id) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Uso y métricas por negocio, por período (PLT-09, HU-090). Sin fechas, usa el mes en curso. */
+  app.get("/v1/platform/tenants/:id/usage", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      const { id } = request.params as { id: string };
+      const query = request.query as { from?: string; to?: string };
+      reply.send(
+        await usageReport(id as TenantId, {
+          ...(query.from ? { from: query.from } : {}),
+          ...(query.to ? { to: query.to } : {}),
+        }),
+      );
     } catch (error) {
       fail(reply, error);
     }

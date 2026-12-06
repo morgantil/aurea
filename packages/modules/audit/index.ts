@@ -9,6 +9,7 @@ export {
   activityForUser,
   closeSupportSession,
   consumeQuota,
+  countDistinctActors,
   historyForEntity,
   openSupportSession,
   type QuotaStatus,

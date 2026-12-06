@@ -679,6 +679,12 @@ importers:
       '@aurea/module-billing':
         specifier: workspace:*
         version: link:../billing
+      '@aurea/module-comms':
+        specifier: workspace:*
+        version: link:../comms
+      '@aurea/module-copilot':
+        specifier: workspace:*
+        version: link:../copilot
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam

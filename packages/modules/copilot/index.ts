@@ -2,7 +2,13 @@
  * Módulo copiloto: consultas cerradas sobre datos reales, redactadas por un modelo opcional.
  */
 
-export { type Answer, ask, type CopilotContext, conversation } from "./src/application/copilot.ts";
+export {
+  type Answer,
+  ask,
+  type CopilotContext,
+  conversation,
+  countQueries,
+} from "./src/application/copilot.ts";
 export { DeterministicModel, getModel, setModel } from "./src/application/port.ts";
 export {
   assertAllowedQuestion,
