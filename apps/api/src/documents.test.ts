@@ -3,11 +3,16 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
-import { crearSesionDePrueba } from "./test-helpers.ts";
+import {
+  crearSesionDePrueba,
+  crearUsuarioSinPermisos,
+  type SesionDePrueba,
+} from "./test-helpers.ts";
 
 const app = buildServer();
 const tenantId = `d0c00000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
 let headers: Record<string, string>;
+let sesionAdmin: SesionDePrueba;
 
 let patientId = "";
 let documentId = "";
@@ -16,7 +21,8 @@ const CONTENIDO_PDF = Buffer.from("%PDF-1.4 contenido de prueba").toString("base
 
 beforeAll(async () => {
   await app.ready();
-  headers = (await crearSesionDePrueba(app, tenantId)).headers;
+  sesionAdmin = await crearSesionDePrueba(app, tenantId);
+  headers = sesionAdmin.headers;
   const paciente = await app.inject({
     method: "POST",
     url: "/v1/crm/patients",
@@ -451,5 +457,80 @@ describe("versionado de archivos (DOC-05, HU-036)", () => {
       },
     });
     expect(response.statusCode).toBe(400);
+  });
+});
+
+describe("alcance de cartera en documentos (HU-093)", () => {
+  it("con alcance de cartera, no puede subir, ver ni listar archivos de un cliente ajeno", async () => {
+    const rep = await crearUsuarioSinPermisos(app, tenantId, sesionAdmin);
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: `con-cartera-${Date.now()}`,
+        name: "Con cartera",
+        permissions: [
+          { permission: "documents.document.write", scope: "cartera" },
+          { permission: "documents.document.read", scope: "cartera" },
+        ],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: rep.userId, roleId: rol.json().roleId },
+    });
+
+    const ajeno = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Cliente Ajeno Documentos" },
+    });
+    const ajenoId = ajeno.json().patientId;
+
+    const intentoSubir = await app.inject({
+      method: "POST",
+      url: "/v1/documents",
+      headers: rep.headers,
+      payload: {
+        ownerType: "patient",
+        ownerId: ajenoId,
+        filename: "informe.pdf",
+        contentType: "application/pdf",
+        content: CONTENIDO_PDF,
+      },
+    });
+    expect(intentoSubir.statusCode).toBe(404);
+
+    const intentoListar = await app.inject({
+      method: "GET",
+      url: `/v1/documents?ownerType=patient&ownerId=${ajenoId}`,
+      headers: rep.headers,
+    });
+    expect(intentoListar.statusCode).toBe(404);
+
+    // asignado como propio, sí puede
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${ajenoId}/owner`,
+      headers,
+      payload: { ownerUserId: rep.userId },
+    });
+    const ahoraPropio = await app.inject({
+      method: "POST",
+      url: "/v1/documents",
+      headers: rep.headers,
+      payload: {
+        ownerType: "patient",
+        ownerId: ajenoId,
+        filename: "informe.pdf",
+        contentType: "application/pdf",
+        content: CONTENIDO_PDF,
+      },
+    });
+    expect(ahoraPropio.statusCode, JSON.stringify(ahoraPropio.json())).toBe(201);
   });
 });

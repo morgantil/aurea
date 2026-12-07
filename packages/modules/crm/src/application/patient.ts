@@ -154,6 +154,28 @@ export async function searchPatients(context: CrmContext, input: SearchInput = {
   });
 }
 
+/**
+ * Exige que el cliente sea del responsable indicado, o no exista ningún `restrictToOwner`
+ * (alcance de tenant/sucursal). Pensada para que otros módulos (`sales`, `documents`, ...)
+ * hagan cumplir su propio alcance `"cartera"` sin reimplementar el chequeo (HU-087/HU-093).
+ */
+export async function assertPatientInCartera(
+  context: CrmContext,
+  patientId: string,
+  restrictToOwner?: string,
+): Promise<void> {
+  if (!restrictToOwner) return;
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query("SELECT owner_user_id FROM crm.patient WHERE id = $1", [
+      patientId,
+    ]);
+    const fila = rows[0];
+    if (!fila || fila.owner_user_id !== restrictToOwner) {
+      throw new DomainError("NOT_FOUND", "el cliente no existe", { patientId });
+    }
+  });
+}
+
 export async function getPatient(context: CrmContext, patientId: string, restrictToOwner?: string) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(

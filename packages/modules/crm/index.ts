@@ -12,6 +12,7 @@ export {
 export {
   anonymizePatient,
   assertCanBook,
+  assertPatientInCartera,
   assignOwner,
   assignOwnerBulk,
   assignTag,

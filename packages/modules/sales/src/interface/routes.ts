@@ -40,16 +40,22 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/sales/quotes", async (request, reply) => {
     try {
       await requirePermission("sales.quote.create")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
       const body = request.body as { branchId?: string; patientId?: string; validUntil?: string };
       if (!body?.branchId || !body?.patientId) {
         throw new DomainError("VALIDATION_FAILED", "branchId y patientId son obligatorios");
       }
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.code(201).send(
-        await createQuote(contexto(request), {
-          branchId: body.branchId,
-          patientId: body.patientId,
-          ...(body.validUntil ? { validUntil: body.validUntil } : {}),
-        }),
+        await createQuote(
+          contexto(request),
+          {
+            branchId: body.branchId,
+            patientId: body.patientId,
+            ...(body.validUntil ? { validUntil: body.validUntil } : {}),
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);
@@ -59,6 +65,7 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/sales/quotes/:id/lines", async (request, reply) => {
     try {
       await requirePermission("sales.quote.create")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
       const { id } = request.params as { id: string };
       const body = request.body as {
         kind?: QuoteLine["kind"];
@@ -71,7 +78,8 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
       if (!body?.description || !body?.unitPrice) {
         throw new DomainError("VALIDATION_FAILED", "description y unitPrice son obligatorios");
       }
-      const iamUserId = (request as AuthedRequest).iamUserId;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      const iamUserId = authed.iamUserId;
       // CA-03: la excepción al tope se verifica como un hecho, no como un gate de toda la ruta —
       // solo importa si la línea es un descuento que de verdad lo supera.
       const hasOverride = iamUserId
@@ -96,6 +104,7 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
             ...(body.reason ? { reason: body.reason } : {}),
           },
           { hasOverride },
+          restrictToOwner,
         ),
       );
     } catch (error) {
@@ -148,8 +157,10 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/sales/quotes/:id/convert", async (request, reply) => {
     try {
       await requirePermission("sales.quote.convert")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
       const { id } = request.params as { id: string };
-      reply.code(201).send(await convertQuote(contexto(request), id));
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.code(201).send(await convertQuote(contexto(request), id, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }
@@ -158,9 +169,11 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/sales/sales/:id/cancel", async (request, reply) => {
     try {
       await requirePermission("sales.sale.cancel")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
       const { id } = request.params as { id: string };
       const body = request.body as { reason?: string };
-      reply.send(await cancelSale(contexto(request), id, body?.reason ?? ""));
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await cancelSale(contexto(request), id, body?.reason ?? "", restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }

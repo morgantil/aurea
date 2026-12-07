@@ -91,6 +91,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-090 | Uso y métricas por negocio, por período (PLT-09)                           | PLT       | Should        | lista    |
 | HU-091 | Políticas de cancelación (AGE-15)                                          | AGE       | Should        | lista    |
 | HU-092 | Automatizaciones por evento (COM-03)                                       | COM       | Must          | lista    |
+| HU-093 | Alcance "cartera" real en ventas y documentos                              | VTA/DOC   | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

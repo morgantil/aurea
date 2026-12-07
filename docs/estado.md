@@ -513,6 +513,31 @@ anotado en `pendientes.md`, a la espera de que el usuario decida el próximo pas
 `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` y las pruebas
 intermitentes ya anotadas, ninguna relacionada con esto).
 
+## HU-093 — alcance "cartera" real en ventas y documentos
+
+Siguiendo con el hueco de seguridad que encontró `HU-087`: una revisión exhaustiva del catálogo
+completo de permisos (no solo los cuatro módulos que se habían nombrado de memoria) encontró
+**14 permisos con `scope: "cartera"` en 9 módulos**. `sales` (crear/convertir presupuesto,
+anular venta) y `documents` (subir/ver/listar/borrar) ya quedan resueltos, mismo patrón que
+`crm`: `assertPatientInCartera` (exportada por `crm` desde `HU-087`) y `iamEffectiveScope` en la
+ruta. En `documents`, solo aplica cuando el dueño del archivo es un paciente — un documento de
+proveedor o del propio negocio no tiene cliente al que anclar la regla.
+
+Al implementarlo apareció una falla real: una prueba preexistente de `sales.test.ts` (CA-03,
+tope de descuento) usaba un rol con alcance `"cartera"` para operar sobre un paciente que nunca
+le había sido asignado — antes no importaba porque "cartera" no se hacía cumplir; ahora sí, y la
+prueba daba 500 (`invalid input syntax for type uuid: "undefined"`, porque el presupuesto nunca
+se llegaba a crear y la prueba seguía con un id vacío). Se corrigió asignándole el paciente antes,
+no bajando la restricción nueva.
+
+**Quedan, de los 14**: cinco más resolubles con el mismo patrón (`scheduling.appointment.write`,
+`records.record.*`, `comms.message.send`, `portal.token.write`, `finance.account.read`) y nueve
+de `engagement` más `copilot.ask`, que no tienen un único cliente al que anclar "cartera" —
+necesitan decidir qué significa ahí antes de construir nada. Todo detallado en `pendientes.md`.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` y las pruebas
+intermitentes ya anotadas, ninguna relacionada con esto).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

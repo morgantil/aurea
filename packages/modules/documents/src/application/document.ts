@@ -5,6 +5,7 @@
 import { publishEvent, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
 import { assertCanAdd } from "@aurea/module-billing";
+import { assertPatientInCartera } from "@aurea/module-crm";
 import { canServe, checkUpload, storageKey } from "../domain/document.ts";
 import { getStorage, sha256Hex } from "./storage.ts";
 
@@ -109,7 +110,11 @@ export async function uploadDocument(
     professionalId?: string;
     treatmentId?: string;
   },
+  restrictToOwner?: string,
 ): Promise<{ documentId: string; sha256: string; sizeBytes: number }> {
+  if (input.ownerType === "patient") {
+    await assertPatientInCartera(context, input.ownerId, restrictToOwner);
+  }
   const subida = await prepareUpload(context, input);
 
   return withTenantTx(context, async (tx) => {
@@ -293,6 +298,7 @@ export async function getDocument(
   context: DocumentsContext,
   documentId: string,
   options: { expiresSeconds?: number } = {},
+  restrictToOwner?: string,
 ) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
@@ -304,6 +310,9 @@ export async function getDocument(
     if (!fila) throw new DomainError("NOT_FOUND", "el archivo no existe", { documentId });
     if (!canServe(fila.status)) {
       throw new DomainError("NOT_FOUND", "el archivo no está disponible", { status: fila.status });
+    }
+    if (fila.owner_type === "patient") {
+      await assertPatientInCartera(context, fila.owner_id, restrictToOwner);
     }
 
     const url = await getStorage().signedUrl(fila.storage_key, options.expiresSeconds ?? 300);
@@ -319,7 +328,11 @@ export async function getDocument(
 export async function listDocuments(
   context: DocumentsContext,
   input: { ownerType: string; ownerId: string; docType?: string },
+  restrictToOwner?: string,
 ) {
+  if (input.ownerType === "patient") {
+    await assertPatientInCartera(context, input.ownerId, restrictToOwner);
+  }
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT id, filename, content_type, size_bytes, sha256, doc_type, created_at
@@ -450,6 +463,7 @@ export async function deleteDocument(
   context: DocumentsContext,
   documentId: string,
   reason: string,
+  restrictToOwner?: string,
 ): Promise<{ documentId: string; status: "deleted" }> {
   if (!reason?.trim()) {
     throw new DomainError("VALIDATION_FAILED", "eliminar un archivo necesita un motivo");
@@ -457,11 +471,14 @@ export async function deleteDocument(
 
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      "SELECT storage_key, status FROM documents.document WHERE id = $1",
+      "SELECT storage_key, status, owner_type, owner_id FROM documents.document WHERE id = $1",
       [documentId],
     );
     const fila = rows[0];
     if (!fila) throw new DomainError("NOT_FOUND", "el archivo no existe", { documentId });
+    if (fila.owner_type === "patient") {
+      await assertPatientInCartera(context, fila.owner_id, restrictToOwner);
+    }
     if (fila.status === "deleted") return { documentId, status: "deleted" as const };
 
     await tx.query(

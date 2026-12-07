@@ -3205,5 +3205,28 @@ Con esto se cierra el bloque "acotado" completo de la auditoría del 2026-12-06 
 `HU-092`, nueve historias). Quedan de esa auditoría, todavía sin encarar y cada una con su propia
 nota más arriba en este archivo: `CLI-09` (timeline, riesgo arquitectónico), `RT-11`, `RT-14`,
 `CAT` (sin historia propia), `PLN` (épica nueva), `ORG-08` (necesita tocar la resolución de
-permisos de `iam`), y el hueco de `"cartera"` sin filtrar en `sales`/`documents`/`engagement`/
-`copilot`.
+permisos de `iam`), y el hueco de `"cartera"` sin filtrar — ver la corrección de abajo, la lista
+real es más larga de lo que se dijo acá.
+
+**✅ 2026-12-06 · `HU-093` — alcance `"cartera"` real en `sales` y `documents`; corrección de la lista completa**
+La entrada de arriba (2026-12-06, "El mismo hueco...") decía "cuatro módulos" — una revisión
+exhaustiva del catálogo completo encontró **14 permisos con `scope: "cartera"` en 9 módulos**,
+no 4:
+
+- **Resueltos**: `crm.patient.read`/`write` (`HU-087`), `sales.quote.create`/`convert`,
+  `sales.sale.cancel`, `documents.document.read`/`write`/`delete` (`HU-093`, esta entrada).
+- **Sin resolver, mismo patrón aplicable (por `patientId`)**: `scheduling.appointment.write`,
+  `records.record.write`/`sign`/`amend`/`read`, `comms.message.send`, `portal.token.write`,
+  `finance.account.read`.
+- **Sin resolver, no aplicable sin decidir qué significa "cartera" ahí**:
+  `engagement.segment.read`/`write`, `engagement.follow_up.read`/`write`,
+  `engagement.campaign.read`/`write`, `engagement.loyalty.read`/`write`,
+  `engagement.membership.read`/`write`, `engagement.survey.read`/`write`,
+  `engagement.dashboard.read`, `copilot.ask` — ninguna de estas acciones es sobre un único
+  cliente (una campaña toca un segmento, el copiloto responde preguntas agregadas).
+
+En `documents`, la restricción solo aplica cuando `owner_type = 'patient'` — un documento de
+`record`/`appointment`/`sale`/`supplier`/`tenant` no tiene cliente al que anclarla.
+→ Lo destraba para el segundo grupo: repetir el patrón de `HU-087`/`HU-093` módulo por módulo.
+Para el tercer grupo, decidir primero qué es "cartera" para una acción que no es sobre un
+cliente — no se inventa, queda pendiente de esa decisión.

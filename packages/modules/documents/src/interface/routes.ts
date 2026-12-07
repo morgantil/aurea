@@ -49,6 +49,7 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/documents", async (request, reply) => {
     try {
       await requirePermission("documents.document.write")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
       const body = request.body as {
         ownerType?: "patient" | "record" | "appointment" | "sale" | "supplier" | "tenant";
         ownerId?: string;
@@ -69,18 +70,23 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
       ) {
         throw new DomainError("VALIDATION_FAILED", "faltan datos del archivo");
       }
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.code(201).send(
-        await uploadDocument(contexto(request), {
-          ownerType: body.ownerType,
-          ownerId: body.ownerId,
-          ...(body.branchId ? { branchId: body.branchId } : {}),
-          filename: body.filename,
-          contentType: body.contentType,
-          content: body.content,
-          ...(body.docType ? { docType: body.docType } : {}),
-          ...(body.professionalId ? { professionalId: body.professionalId } : {}),
-          ...(body.treatmentId ? { treatmentId: body.treatmentId } : {}),
-        }),
+        await uploadDocument(
+          contexto(request),
+          {
+            ownerType: body.ownerType,
+            ownerId: body.ownerId,
+            ...(body.branchId ? { branchId: body.branchId } : {}),
+            filename: body.filename,
+            contentType: body.contentType,
+            content: body.content,
+            ...(body.docType ? { docType: body.docType } : {}),
+            ...(body.professionalId ? { professionalId: body.professionalId } : {}),
+            ...(body.treatmentId ? { treatmentId: body.treatmentId } : {}),
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);
@@ -90,11 +96,18 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/documents/:id", async (request, reply) => {
     try {
       await requirePermission("documents.document.read")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
       const { id } = request.params as { id: string };
       const query = request.query as { expires?: string };
-      const resultado = await getDocument(contexto(request), id, {
-        ...(query.expires ? { expiresSeconds: Number(query.expires) } : {}),
-      });
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      const resultado = await getDocument(
+        contexto(request),
+        id,
+        {
+          ...(query.expires ? { expiresSeconds: Number(query.expires) } : {}),
+        },
+        restrictToOwner,
+      );
       // DOC-07: pedir el enlace de descarga es el hecho auditable — la descarga en sí (el
       // enlace firmado) es deliberadamente anónima, sin sesión.
       await recordAccess(contexto(request), {
@@ -111,16 +124,22 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/documents", async (request, reply) => {
     try {
       await requirePermission("documents.document.read")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
       const query = request.query as { ownerType?: string; ownerId?: string; docType?: string };
       if (!query.ownerType || !query.ownerId) {
         throw new DomainError("VALIDATION_FAILED", "ownerType y ownerId son obligatorios");
       }
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.send({
-        documents: await listDocuments(contexto(request), {
-          ownerType: query.ownerType,
-          ownerId: query.ownerId,
-          ...(query.docType ? { docType: query.docType } : {}),
-        }),
+        documents: await listDocuments(
+          contexto(request),
+          {
+            ownerType: query.ownerType,
+            ownerId: query.ownerId,
+            ...(query.docType ? { docType: query.docType } : {}),
+          },
+          restrictToOwner,
+        ),
       });
     } catch (error) {
       fallo(reply, error);
@@ -213,9 +232,11 @@ export async function documentsRoutes(app: FastifyInstance): Promise<void> {
   app.delete("/v1/documents/:id", async (request, reply) => {
     try {
       await requirePermission("documents.document.delete")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
       const { id } = request.params as { id: string };
       const body = request.body as { reason?: string };
-      reply.send(await deleteDocument(contexto(request), id, body?.reason ?? ""));
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await deleteDocument(contexto(request), id, body?.reason ?? "", restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }

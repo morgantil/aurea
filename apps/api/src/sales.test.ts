@@ -3,11 +3,16 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
-import { crearSesionDePrueba } from "./test-helpers.ts";
+import {
+  crearSesionDePrueba,
+  crearUsuarioSinPermisos,
+  type SesionDePrueba,
+} from "./test-helpers.ts";
 
 const app = buildServer();
 const tenantId = `5a1e5000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
 let headers: Record<string, string>;
+let sesionAdmin: SesionDePrueba;
 const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
 
 let patientId = "";
@@ -15,7 +20,8 @@ let quoteId = "";
 
 beforeAll(async () => {
   await app.ready();
-  headers = (await crearSesionDePrueba(app, tenantId)).headers;
+  sesionAdmin = await crearSesionDePrueba(app, tenantId);
+  headers = sesionAdmin.headers;
   const paciente = await app.inject({
     method: "POST",
     url: "/v1/crm/patients",
@@ -162,6 +168,14 @@ describe("ventas", () => {
       "x-user-id": alta.json().userId,
       authorization: `Bearer ${login.json().token}`,
     };
+
+    // su rol tiene alcance "cartera" (HU-093): sin esto, crear el presupuesto daría 404.
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientId}/owner`,
+      headers,
+      payload: { ownerUserId: alta.json().userId },
+    });
 
     const presupuesto = await app.inject({
       method: "POST",
@@ -317,5 +331,62 @@ describe("ventas", () => {
     });
     expect(conMotivo.statusCode).toBe(200);
     expect(conMotivo.json().status).toBe("cancelled");
+  });
+});
+
+describe("alcance de cartera en ventas (HU-093)", () => {
+  it("con alcance de cartera, no puede crear ni convertir presupuestos de un cliente ajeno", async () => {
+    const rep = await crearUsuarioSinPermisos(app, tenantId, sesionAdmin);
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: `vendedor-${Date.now()}`,
+        name: "Vendedor con cartera",
+        permissions: [
+          { permission: "sales.quote.create", scope: "cartera" },
+          { permission: "sales.quote.convert", scope: "cartera" },
+          { permission: "sales.sale.cancel", scope: "cartera" },
+        ],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: rep.userId, roleId: rol.json().roleId },
+    });
+
+    const ajeno = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Cliente Ajeno Ventas" },
+    });
+    const ajenoId = ajeno.json().patientId;
+
+    const intentoCrear = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers: rep.headers,
+      payload: { branchId: BRANCH, patientId: ajenoId },
+    });
+    expect(intentoCrear.statusCode).toBe(404);
+
+    // asignado como propio, sí puede
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${ajenoId}/owner`,
+      headers,
+      payload: { ownerUserId: rep.userId },
+    });
+    const ahoraPropio = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers: rep.headers,
+      payload: { branchId: BRANCH, patientId: ajenoId },
+    });
+    expect(ahoraPropio.statusCode, JSON.stringify(ahoraPropio.json())).toBe(201);
   });
 });

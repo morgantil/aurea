@@ -4,6 +4,7 @@
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { assertPatientInCartera } from "@aurea/module-crm";
 import {
   assertCanAuthorize,
   assertCanConvert,
@@ -26,7 +27,9 @@ export interface SalesContext {
 export async function createQuote(
   context: SalesContext,
   input: { branchId: string; patientId: string; validUntil?: string; notes?: string },
+  restrictToOwner?: string,
 ): Promise<{ quoteId: string }> {
+  await assertPatientInCartera(context, input.patientId, restrictToOwner);
   return withTenantTx(context, async (tx) => {
     const quoteId = uuidv7();
     await tx.query(
@@ -94,6 +97,7 @@ export async function addQuoteLine(
     reason?: string;
   },
   options: { hasOverride?: boolean } = {},
+  restrictToOwner?: string,
 ): Promise<{ lineId: string; totalMinor: string; status: QuoteStatus }> {
   const totalMinor =
     input.kind === "discount"
@@ -108,9 +112,12 @@ export async function addQuoteLine(
   });
 
   return withTenantTx(context, async (tx) => {
-    const estado = await tx.query("SELECT status FROM sales.quote WHERE id = $1", [quoteId]);
+    const estado = await tx.query("SELECT status, patient_id FROM sales.quote WHERE id = $1", [
+      quoteId,
+    ]);
     const fila = estado.rows[0];
     if (!fila) throw new DomainError("NOT_FOUND", "el presupuesto no existe", { quoteId });
+    await assertPatientInCartera(context, fila.patient_id, restrictToOwner);
     if (fila.status !== "draft" && fila.status !== "sent") {
       throw new DomainError("PRECONDITION_FAILED", "el presupuesto ya no admite cambios", {
         status: fila.status,
@@ -257,6 +264,7 @@ export async function getQuote(context: SalesContext, quoteId: string) {
 export async function convertQuote(
   context: SalesContext,
   quoteId: string,
+  restrictToOwner?: string,
 ): Promise<{ saleId: string; totalMinor: string; lines: number }> {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
@@ -266,6 +274,7 @@ export async function convertQuote(
     );
     const quote = rows[0];
     if (!quote) throw new DomainError("NOT_FOUND", "el presupuesto no existe", { quoteId });
+    await assertPatientInCartera(context, quote.patient_id, restrictToOwner);
     assertCanConvert(quote.status as QuoteStatus, quote.valid_until);
 
     const { rows: lineas } = await tx.query(
@@ -361,17 +370,20 @@ export async function cancelSale(
   context: SalesContext,
   saleId: string,
   reason: string,
+  restrictToOwner?: string,
 ): Promise<{ saleId: string; status: "cancelled" }> {
   if (!reason?.trim()) {
     throw new DomainError("VALIDATION_FAILED", "anular una venta necesita un motivo");
   }
 
   return withTenantTx(context, async (tx) => {
-    const { rows } = await tx.query("SELECT status, total_minor FROM sales.sale WHERE id = $1", [
-      saleId,
-    ]);
+    const { rows } = await tx.query(
+      "SELECT status, total_minor, patient_id FROM sales.sale WHERE id = $1",
+      [saleId],
+    );
     const venta = rows[0];
     if (!venta) throw new DomainError("NOT_FOUND", "la venta no existe", { saleId });
+    await assertPatientInCartera(context, venta.patient_id, restrictToOwner);
     if (venta.status === "cancelled") return { saleId, status: "cancelled" as const };
 
     await tx.query(
