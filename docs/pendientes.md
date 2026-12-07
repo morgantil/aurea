@@ -2944,7 +2944,12 @@ tenía ya una entrada en este archivo — varios de los huecos encontrados (lote
 tope de descuento por rol, cierre de período, conciliación de medios de pago, costos de
 catálogo, unificación de duplicados de clientes) ya estaban documentados arriba y no se repiten.
 
-**2026-12-06 · `RT-11`: el núcleo no es agnóstico de rubro, habla "paciente" hardcodeado**
+**✅ 2026-12-07 · `RT-11`: el núcleo no es agnóstico de rubro, habla "paciente" hardcodeado**
+**Resuelto por decisión de producto, no por código** (`ADR-013`, confirmado explícitamente por el
+usuario): AUREA se vende solo para estética por ahora, así que el núcleo agnóstico de rubro no es
+un objetivo activo. No se refactoriza. Revisar esta decisión el día que se venda un segundo rubro
+— antes de escribir la primera línea de ese pack, no después.
+
 El requisito exige que `packages/modules/*` no tenga la palabra "paciente" en el núcleo — debería
 decir `party` y mostrarse como "paciente" solo a través del diccionario de terminología de `org`.
 En los hechos, `patient`/`paciente` está hardcodeado en `crm` (el dominio se llama `patient.ts`,
@@ -3033,7 +3038,12 @@ Lo único que existe es un resumen agregado para el superadmin (cuántos tenants
 un reporte de consumo por negocio y período (usuarios activos, almacenamiento, envíos, consultas
 de copiloto, errores). No estaba anotado en ningún lado, ni siquiera como pendiente.
 
-**2026-12-06 · `CAT`: el módulo no tiene historia propia, viola la regla 12 de `AGENTS.md`**
+**✅ 2026-12-07 · `CAT`: el módulo no tiene historia propia, viola la regla 12 de `AGENTS.md`**
+**Resuelto (`HU-094`)**: historia retroactiva escrita, documenta lo que ya existe
+(`createService`/`setPrice`/`priceFor`/`listServices`/`createPackage`). No se decidió construir
+el resto (`CAT-02`/`08`/`09`/`10`) — queda como estaba, cada uno necesita su propia historia si se
+decide hacerlo.
+
 Catálogo y precios nunca tuvo una `HU-###` escrita — `docs/historias/indice.md` lo lista como
 épica "sin desglosar todavía". Lo que funciona (servicios, precio con vigencia) se construyó sin
 pasar por el proceso de historia. `CAT-02` (productos vendibles), `CAT-08` (reglas impositivas),

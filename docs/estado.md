@@ -3,7 +3,7 @@
 > Único tablero. Se actualiza en cada commit que avance trabajo.
 > Si algo no está acá, no está pasando.
 
-**Última actualización**: 2026-12-06
+**Última actualización**: 2026-12-07
 
 ## Dónde estamos
 
@@ -378,7 +378,7 @@ trabajador los consume y llama `recordAccess`.
 
 `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`, 3 de siempre, por
 versión de Node) — y un hallazgo nuevo, sin relación con este trabajo: `pnpm lint` ya fallaba
-contra `main` *antes* de esta sesión (verificado contra el commit previo a la auditoría de
+contra `main` _antes_ de esta sesión (verificado contra el commit previo a la auditoría de
 cobertura) por formato de Markdown en ~20 historias viejas (`HU-002`, `HU-027`, `HU-029`,
 `HU-030`, entre otras) — tablas y énfasis que el formateador actual reescribiría distinto. No es
 nada de este trabajo ni de la auditoría; quedó anotado en `pendientes.md` para resolverlo aparte,
@@ -537,6 +537,30 @@ necesitan decidir qué significa ahí antes de construir nada. Todo detallado en
 
 `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` y las pruebas
 intermitentes ya anotadas, ninguna relacionada con esto).
+
+## ADR-013 y HU-094 — AUREA se vende solo para estética, `RT-11` resuelto por decisión, `CAT` en regla
+
+De los ítems que quedaron sin decisión tras el cierre del bloque "acotado" (`HU-092`), el usuario
+confirmó explícitamente: **AUREA se vende solo para centros de estética por ahora** (`ADR-013`).
+Con esto, `RT-11` (núcleo no agnóstico de rubro) queda **resuelto por decisión, no pendiente** —
+no se refactoriza el vocabulario hardcodeado mientras esta decisión esté vigente. Se revisa el día
+que el negocio decida vender a un segundo rubro, antes de escribir la primera línea de ese pack.
+
+`HU-094` escribe la historia retroactiva de `CAT` que pedía la regla 12 de `AGENTS.md`: documenta
+lo que ya existe (`createService`/`setPrice`/`priceFor`/`listServices`/`createPackage`, precio con
+vigencia por sucursal) sin agregar código. Los 6 requisitos restantes de `CAT` (productos
+vendibles, actualización masiva de precios, costos/márgenes, reglas impositivas, disponibilidad
+por sucursal, categorías) siguen sin construir, cada uno con su propia historia si se decide
+hacerlo — no se construyeron "de paso".
+
+Confirmado en la misma conversación: `ORG-08` y `CLI-09` quedan postergados (deuda inerte, sin
+costo mientras nadie los use); `PLN` se construye como épica nueva, empezando por su historia;
+`RT-14` se encara con el mismo mecanismo de cifrado que ya existe para credenciales de pago
+(AES-256-GCM), con un plan concreto a confirmar antes de tocar datos reales; los cinco permisos
+de "cartera" restantes (`scheduling.appointment.write`, `records.record.*`,
+`comms.message.send`, `portal.token.write`, `finance.account.read`) se cierran con el mismo patrón
+de `HU-093`; y en `engagement`, con alcance "cartera" el segmento/resultado se filtra para incluir
+solo clientes propios, en vez de no restringir nada o postergar la decisión.
 
 ## Interfaz
 
