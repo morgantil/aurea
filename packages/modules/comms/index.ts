@@ -2,6 +2,13 @@
  * Módulo de comunicación: plantillas, cola de mensajes y bitácora de entrega.
  */
 
+export {
+  type AutomationRuleSummary,
+  createAutomationRule,
+  listAutomationRules,
+  runAutomations,
+  setAutomationRuleActive,
+} from "./src/application/automation.ts";
 export { conversationThread, handleTwilioInboundMessage } from "./src/application/inbox.ts";
 export {
   type CommsContext,

@@ -3194,3 +3194,16 @@ No se investigó a fondo ninguna, no se tocaron.
 → Lo destraba: revisar cómo cada prueba calcula sus fechas de turno contra `Date.now()`, y si
 conviene fijar una fecha en vez de depender de la hora real de la corrida — probablemente la
 misma causa de fondo en las cuatro.
+
+**✅ 2026-12-06 · `HU-092` — `COM-03` resuelto (automatizaciones por evento), último de este bloque**
+`comms.automation_rule`: evento, condición simple (un campo del payload = un valor, opcional) y
+acción (plantilla + canal), activable. `runAutomations` se reparte vía `onEveryEvent`, el mismo
+mecanismo que ya usaba `INT-02` para los webhooks salientes — ningún código nuevo de
+idempotencia, el despachador ya la da por el índice del manejador. "Activarla no dispara
+retroactivamente" queda satisfecho por construcción: el despachador solo mira eventos nuevos.
+Con esto se cierra el bloque "acotado" completo de la auditoría del 2026-12-06 (`HU-084` a
+`HU-092`, nueve historias). Quedan de esa auditoría, todavía sin encarar y cada una con su propia
+nota más arriba en este archivo: `CLI-09` (timeline, riesgo arquitectónico), `RT-11`, `RT-14`,
+`CAT` (sin historia propia), `PLN` (épica nueva), `ORG-08` (necesita tocar la resolución de
+permisos de `iam`), y el hueco de `"cartera"` sin filtrar en `sales`/`documents`/`engagement`/
+`copilot`.

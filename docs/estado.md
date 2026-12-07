@@ -491,6 +491,28 @@ no se tocó.
 `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` y las cuatro pruebas
 intermitentes, no relacionadas con nada de esta racha).
 
+## HU-092 — automatizaciones por evento (COM-03), cierre del bloque "acotado"
+
+Último de la racha de nueve historias (`HU-084` a `HU-092`) que arrancó con la auditoría de
+cobertura del 2026-12-06. `COM-03` pedía un motor genérico; lo que había eran automatismos fijos.
+`comms.automation_rule` guarda evento + condición simple (un campo del payload = un valor,
+deliberadamente no una expresión arbitraria — no hay segundo caso de uso que la pida) + acción
+(plantilla y canal). `runAutomations` se reparte con `onEveryEvent`, el mismo mecanismo que ya
+usaba `INT-02` para los webhooks salientes: ningún código nuevo de idempotencia, el despachador
+ya la garantiza por el índice del manejador. "Activarla no dispara retroactivamente" queda
+satisfecho por construcción, sin lógica extra: el despachador solo mira eventos nuevos del
+outbox, nunca reprocesa el pasado.
+
+**Con esto se cierra el bloque "acotado"** que el usuario pidió seguir tras la auditoría. Lo que
+queda de esa auditoría son los ítems que necesitan una decisión o son más grandes de lo
+originalmente estimado: `CLI-09` (timeline, riesgo arquitectónico real), `RT-11`/`RT-14`, `CAT`
+(sin historia propia), `PLN` (épica nueva completa), `ORG-08` (toca la resolución de permisos de
+`iam`), y el alcance `"cartera"` sin filtrar en `sales`/`documents`/`engagement`/`copilot` — todo
+anotado en `pendientes.md`, a la espera de que el usuario decida el próximo paso.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` y las pruebas
+intermitentes ya anotadas, ninguna relacionada con esto).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

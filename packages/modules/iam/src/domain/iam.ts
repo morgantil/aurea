@@ -271,6 +271,10 @@ export const PERMISSIONS: Record<
     description: "Enviar un mensaje o recordatorio",
     scope: "cartera",
   },
+  "comms.automation_rule.write": {
+    description: "Configurar automatizaciones por evento",
+    scope: "tenant",
+  },
 
   "catalog.service.write": { description: "Crear y editar servicios", scope: "tenant" },
   "catalog.price.write": {

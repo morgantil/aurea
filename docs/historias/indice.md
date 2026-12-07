@@ -90,6 +90,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-089 | Anonimización de clientes (CLI-17)                                         | CLI       | Must          | lista    |
 | HU-090 | Uso y métricas por negocio, por período (PLT-09)                           | PLT       | Should        | lista    |
 | HU-091 | Políticas de cancelación (AGE-15)                                          | AGE       | Should        | lista    |
+| HU-092 | Automatizaciones por evento (COM-03)                                       | COM       | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

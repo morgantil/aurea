@@ -5,6 +5,11 @@
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import {
+  createAutomationRule,
+  listAutomationRules,
+  setAutomationRuleActive,
+} from "../application/automation.ts";
 import { conversationThread, handleTwilioInboundMessage } from "../application/inbox.ts";
 import {
   type CommsContext,
@@ -235,6 +240,62 @@ export async function commsRoutes(app: FastifyInstance): Promise<void> {
     try {
       const { id } = request.params as { id: string };
       reply.send({ events: await messageTrail(contexto(request), id) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Automatizaciones por evento (COM-03, HU-092): regla compuesta por evento, condición y acción. */
+  app.post("/v1/comms/automation-rules", async (request, reply) => {
+    try {
+      await requirePermission("comms.automation_rule.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        name?: string;
+        eventType?: string;
+        channel?: Channel;
+        templateCode?: string;
+        conditionField?: string;
+        conditionEquals?: string;
+      };
+      if (!body?.name || !body?.eventType || !body?.channel || !body?.templateCode) {
+        throw new DomainError(
+          "VALIDATION_FAILED",
+          "name, eventType, channel y templateCode son obligatorios",
+        );
+      }
+      reply.code(201).send(
+        await createAutomationRule(contexto(request), {
+          name: body.name,
+          eventType: body.eventType,
+          channel: body.channel,
+          templateCode: body.templateCode,
+          ...(body.conditionField ? { conditionField: body.conditionField } : {}),
+          ...(body.conditionEquals ? { conditionEquals: body.conditionEquals } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/comms/automation-rules", async (request, reply) => {
+    try {
+      await requirePermission("comms.automation_rule.write")(request as AuthedRequest, reply);
+      reply.send({ rules: await listAutomationRules(contexto(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/comms/automation-rules/:id/active", async (request, reply) => {
+    try {
+      await requirePermission("comms.automation_rule.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { active?: boolean };
+      if (typeof body?.active !== "boolean") {
+        throw new DomainError("VALIDATION_FAILED", "active debe ser true o false");
+      }
+      reply.send(await setAutomationRuleActive(contexto(request), id, body.active));
     } catch (error) {
       fallo(reply, error);
     }

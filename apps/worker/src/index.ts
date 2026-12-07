@@ -5,7 +5,7 @@
  * proceso muere después de procesar y antes de marcar, el registro en `inbox_event` evita repetir.
  */
 import type { TenantId } from "@aurea/kernel";
-import { dispatchDue } from "@aurea/module-comms";
+import { dispatchDue, runAutomations } from "@aurea/module-comms";
 import { dispatchDueWebhooks, enqueueWebhookDeliveries } from "@aurea/module-integrations";
 import { expirePendingDeposits } from "@aurea/module-payments";
 import { finalizeClosures, listActiveTenantIds } from "@aurea/module-platform";
@@ -64,6 +64,18 @@ onEveryEvent(async (payload, eventId, tenantId, type) => {
   await enqueueWebhookDeliveries(
     { tenantId: tenantId as TenantId },
     { type, id: eventId, payload },
+  );
+});
+
+/**
+ * Automatizaciones por evento (COM-03, HU-092): mismo criterio que el reparto a webhooks de
+ * arriba — cualquier evento, de cualquier tipo, sin depender de los `on(...)` por tipo.
+ */
+onEveryEvent(async (payload, _eventId, tenantId, type) => {
+  await runAutomations(
+    { tenantId: tenantId as TenantId },
+    type,
+    payload as Record<string, unknown>,
   );
 });
 

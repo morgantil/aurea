@@ -790,3 +790,117 @@ describe("bandeja de conversaciones (COM-08, HU-061)", () => {
     expect(respuesta.json().status).toBe("suppressed");
   });
 });
+
+describe("automatizaciones por evento (COM-03, HU-092)", () => {
+  const TIPO_EVENTO = "test.automation.event";
+  let pacienteAutoId = "";
+
+  beforeAll(async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Paciente Automatización", email: "auto@demo.test" },
+    });
+    pacienteAutoId = paciente.json().patientId;
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: {
+        code: "auto-evento-prueba",
+        channel: "email",
+        kind: "transactional",
+        subject: "Aviso automático",
+        body: "Esto es automático.",
+      },
+    });
+  });
+
+  it("sin condición que coincida, no encola nada; cumpliendo la condición, sí", async () => {
+    const regla = await app.inject({
+      method: "POST",
+      url: "/v1/comms/automation-rules",
+      headers,
+      payload: {
+        name: "Prueba con condición",
+        eventType: TIPO_EVENTO,
+        conditionField: "to",
+        conditionEquals: "attended",
+        channel: "email",
+        templateCode: "auto-evento-prueba",
+      },
+    });
+    expect(regla.statusCode, JSON.stringify(regla.json())).toBe(201);
+
+    const { runAutomations } = await import("@aurea/module-comms");
+    const ctx = { tenantId: tenantId as never };
+
+    await runAutomations(ctx, TIPO_EVENTO, { patientId: pacienteAutoId, to: "cancelled" });
+    const sinCoincidir = await app.inject({
+      method: "GET",
+      url: `/v1/comms/patients/${pacienteAutoId}/messages`,
+      headers,
+    });
+    expect(
+      sinCoincidir
+        .json()
+        .messages.some((m: { template_code: string }) => m.template_code === "auto-evento-prueba"),
+    ).toBe(false);
+
+    await runAutomations(ctx, TIPO_EVENTO, { patientId: pacienteAutoId, to: "attended" });
+    const coincidiendo = await app.inject({
+      method: "GET",
+      url: `/v1/comms/patients/${pacienteAutoId}/messages`,
+      headers,
+    });
+    expect(
+      coincidiendo
+        .json()
+        .messages.some((m: { template_code: string }) => m.template_code === "auto-evento-prueba"),
+    ).toBe(true);
+  });
+
+  it("una automatización desactivada no encola nada", async () => {
+    const regla = await app.inject({
+      method: "POST",
+      url: "/v1/comms/automation-rules",
+      headers,
+      payload: {
+        name: "Prueba desactivable",
+        eventType: `${TIPO_EVENTO}.otro`,
+        channel: "email",
+        templateCode: "auto-evento-prueba",
+      },
+    });
+    const id = regla.json().id;
+
+    const desactivada = await app.inject({
+      method: "POST",
+      url: `/v1/comms/automation-rules/${id}/active`,
+      headers,
+      payload: { active: false },
+    });
+    expect(desactivada.statusCode, JSON.stringify(desactivada.json())).toBe(200);
+
+    const { runAutomations } = await import("@aurea/module-comms");
+    const ctx = { tenantId: tenantId as never };
+
+    const antesDeActivar = await app.inject({
+      method: "GET",
+      url: `/v1/comms/patients/${pacienteAutoId}/messages`,
+      headers,
+    });
+    const cantidadAntes = antesDeActivar.json().messages.length;
+
+    await runAutomations(ctx, `${TIPO_EVENTO}.otro`, { patientId: pacienteAutoId });
+
+    const despues = await app.inject({
+      method: "GET",
+      url: `/v1/comms/patients/${pacienteAutoId}/messages`,
+      headers,
+    });
+    expect(despues.json().messages.length).toBe(cantidadAntes);
+  });
+});
