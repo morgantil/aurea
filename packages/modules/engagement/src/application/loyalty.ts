@@ -7,6 +7,7 @@
  */
 import { type Tx, withTenantTx } from "@aurea/db";
 import { DomainError, uuidv7 } from "@aurea/kernel";
+import { assertPatientInCartera } from "@aurea/module-crm";
 import {
   assertConcept,
   assertKind,
@@ -92,7 +93,9 @@ async function saldoActual(tx: Tx, patientId: string): Promise<number> {
 export async function applyLoyaltyRule(
   context: EngagementContext,
   input: { patientId: string; ruleId: string; reference?: string },
+  restrictToOwner?: string,
 ): Promise<{ movementId: string; points: number; balance: number }> {
+  await assertPatientInCartera(context, input.patientId, restrictToOwner);
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT id, concept, kind, points, active, valid_from, valid_until
@@ -143,7 +146,9 @@ export async function applyLoyaltyRule(
 export async function loyaltyBalance(
   context: EngagementContext,
   patientId: string,
+  restrictToOwner?: string,
 ): Promise<{ patientId: string; balance: number }> {
+  await assertPatientInCartera(context, patientId, restrictToOwner);
   return withTenantTx(context, async (tx) => {
     const balance = await saldoActual(tx, patientId);
     return { patientId, balance };
@@ -162,7 +167,9 @@ export async function loyaltyMovements(
   context: EngagementContext,
   patientId: string,
   limit = 50,
+  restrictToOwner?: string,
 ): Promise<LoyaltyMovement[]> {
+  await assertPatientInCartera(context, patientId, restrictToOwner);
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT id, concept, points, reference, created_at

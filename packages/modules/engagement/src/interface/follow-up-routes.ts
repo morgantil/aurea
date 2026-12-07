@@ -34,11 +34,17 @@ export async function followUpRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("engagement.follow_up.read")(request as AuthedRequest, reply);
       const query = request.query as { patientId?: string; responsibleUserId?: string };
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.send({
-        followUps: await listFollowUps(contexto(request), {
-          ...(query.patientId ? { patientId: query.patientId } : {}),
-          ...(query.responsibleUserId ? { responsibleUserId: query.responsibleUserId } : {}),
-        }),
+        followUps: await listFollowUps(
+          contexto(request),
+          {
+            ...(query.patientId ? { patientId: query.patientId } : {}),
+            ...(query.responsibleUserId ? { responsibleUserId: query.responsibleUserId } : {}),
+          },
+          restrictToOwner,
+        ),
       });
     } catch (error) {
       fallo(reply, error);
@@ -61,14 +67,20 @@ export async function followUpRoutes(app: FastifyInstance): Promise<void> {
           "patientId, type y responsibleUserId son obligatorios",
         );
       }
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.code(201).send(
-        await createFollowUp(contexto(request), {
-          patientId: body.patientId,
-          type: body.type,
-          responsibleUserId: body.responsibleUserId,
-          ...(body.nextStep ? { nextStep: body.nextStep } : {}),
-          ...(body.nextStepAt ? { nextStepAt: body.nextStepAt } : {}),
-        }),
+        await createFollowUp(
+          contexto(request),
+          {
+            patientId: body.patientId,
+            type: body.type,
+            responsibleUserId: body.responsibleUserId,
+            ...(body.nextStep ? { nextStep: body.nextStep } : {}),
+            ...(body.nextStepAt ? { nextStepAt: body.nextStepAt } : {}),
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);
@@ -80,7 +92,9 @@ export async function followUpRoutes(app: FastifyInstance): Promise<void> {
       await requirePermission("engagement.follow_up.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { result?: string };
-      reply.send(await closeFollowUp(contexto(request), id, body?.result));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await closeFollowUp(contexto(request), id, body?.result, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }
@@ -89,7 +103,9 @@ export async function followUpRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/engagement/alerts", async (request, reply) => {
     try {
       await requirePermission("engagement.follow_up.read")(request as AuthedRequest, reply);
-      reply.send({ alerts: await listAlerts(contexto(request)) });
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send({ alerts: await listAlerts(contexto(request), restrictToOwner) });
     } catch (error) {
       fallo(reply, error);
     }

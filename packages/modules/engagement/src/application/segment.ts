@@ -283,6 +283,7 @@ export async function segmentMembers(
   context: EngagementContext,
   id: string,
   options: { limit?: number; offset?: number } = {},
+  restrictToOwner?: string,
 ): Promise<{ members: SegmentMember[]; total: number }> {
   const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
   const offset = Math.max(options.offset ?? 0, 0);
@@ -290,17 +291,20 @@ export async function segmentMembers(
   return withTenantTx(context, async (tx) => {
     const fila = await segmentRow(tx, id);
     const { where, params } = buildWhere(fila.criteria as SegmentCriterion[]);
+    const dueñoParam = params.length + 1;
+    const whereConDueño = `${where} AND ($${dueñoParam}::uuid IS NULL OR p.owner_user_id = $${dueñoParam})`;
+    const paramsConDueño = [...params, restrictToOwner ?? null];
 
     const { rows: total } = await tx.query(
-      `SELECT count(*)::int AS n FROM crm.patient p WHERE ${where}`,
-      params,
+      `SELECT count(*)::int AS n FROM crm.patient p WHERE ${whereConDueño}`,
+      paramsConDueño,
     );
     const { rows } = await tx.query(
       `SELECT p.id, p.full_name, p.document, p.phone, p.email
-         FROM crm.patient p WHERE ${where}
+         FROM crm.patient p WHERE ${whereConDueño}
         ORDER BY p.full_name
-        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-      [...params, limit, offset],
+        LIMIT $${paramsConDueño.length + 1} OFFSET $${paramsConDueño.length + 2}`,
+      [...paramsConDueño, limit, offset],
     );
 
     return {

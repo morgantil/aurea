@@ -3312,3 +3312,19 @@ historia (confirmado corriéndolas sobre `main` limpio, antes de estos cambios):
 agenda de mañana, no la de hoy". Las tres dependen del reloj real del entorno (mes en curso, "hoy"
 vs. "mañana") en vez de fijar una fecha de referencia. No se tocan en esta historia — quedan
 anotadas para quien las escribió o las retome.
+
+**✅ 2026-12-07 · `HU-097` — alcance "cartera" real en `engagement` (retención y fidelización)**
+`HU-093` dejó `engagement` (y `copilot`) afuera: "decidir primero qué es 'cartera' para una acción
+que no es sobre un único cliente". Resuelto módulo por módulo (ver la historia para el detalle
+completo de la decisión): `follow-up` (seguimientos y las tres alertas), `loyalty` (aplicar una
+regla, saldo, movimientos), `membership` (estado, recálculo, historial) y `survey` (ver/responder
+una encuesta) restringen por `patientId` igual que el resto de los módulos desde `HU-087`;
+`segment.segmentMembers` filtra la lista y el conteo por `owner_user_id` (precedente:
+`crm.searchPatients`); el tablero de retención (`RET-09`) hereda el mismo filtro solo para la
+lista de "en riesgo", el resto de sus cifras (recurrencia, frecuencia, cohortes) siguen siendo del
+negocio completo. `campaign` queda sin tocar: una campaña apunta a un segmento completo, no a un
+cliente — mismo motivo que excluyó `comms.dispatchDue` en `HU-095`. Definiciones compartidas
+(reglas de puntos, niveles de membresía, segmentos como concepto) y agregados (resultados de
+encuestas, conteo de segmentos) tampoco cambian con ningún alcance, por diseño.
+
+`copilot` sigue sin resolver, mismo motivo que `HU-093`/`HU-095`.

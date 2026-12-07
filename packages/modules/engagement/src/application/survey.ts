@@ -7,6 +7,7 @@
 import { withTenantTx } from "@aurea/db";
 import { DomainError, isDomainError, uuidv7 } from "@aurea/kernel";
 import { enqueueMessage } from "@aurea/module-comms";
+import { assertPatientInCartera } from "@aurea/module-crm";
 import { assertNotResponded, assertScore } from "../domain/survey.ts";
 import type { EngagementContext } from "./segment.ts";
 
@@ -58,6 +59,7 @@ export async function sendSatisfactionSurvey(
 export async function surveyByAppointment(
   context: EngagementContext,
   appointmentId: string,
+  restrictToOwner?: string,
 ): Promise<{
   id: string;
   patientId: string;
@@ -78,6 +80,7 @@ export async function surveyByAppointment(
         appointmentId,
       });
     }
+    await assertPatientInCartera(context, fila.patient_id, restrictToOwner);
     return {
       id: fila.id,
       patientId: fila.patient_id,
@@ -93,18 +96,20 @@ export async function respondSurvey(
   context: EngagementContext,
   surveyId: string,
   input: { score: number; comment?: string },
+  restrictToOwner?: string,
 ): Promise<{ surveyId: string }> {
   assertScore(input.score);
 
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      "SELECT responded_at FROM engagement.survey_response WHERE id = $1 FOR UPDATE",
+      "SELECT responded_at, patient_id FROM engagement.survey_response WHERE id = $1 FOR UPDATE",
       [surveyId],
     );
     const fila = rows[0];
     if (!fila) {
       throw new DomainError("NOT_FOUND", "la encuesta no existe", { surveyId });
     }
+    await assertPatientInCartera(context, fila.patient_id, restrictToOwner);
     assertNotResponded(fila.responded_at ? new Date(fila.responded_at).toISOString() : null);
 
     await tx.query(

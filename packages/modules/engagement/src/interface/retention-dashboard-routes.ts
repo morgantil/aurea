@@ -37,7 +37,9 @@ export async function retentionDashboardRoutes(app: FastifyInstance): Promise<vo
     try {
       await requirePermission("engagement.dashboard.read")(request as AuthedRequest, reply);
       const query = request.query as { from?: string; to?: string; month?: string };
-      reply.send(await retentionDashboard(contexto(request), periodo(query)));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await retentionDashboard(contexto(request), periodo(query), restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }

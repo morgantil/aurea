@@ -29,7 +29,9 @@ export async function surveyRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("engagement.survey.read")(request as AuthedRequest, reply);
       const { appointmentId } = request.params as { appointmentId: string };
-      reply.send(await surveyByAppointment(contexto(request), appointmentId));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await surveyByAppointment(contexto(request), appointmentId, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }
@@ -43,11 +45,18 @@ export async function surveyRoutes(app: FastifyInstance): Promise<void> {
       if (body?.score === undefined) {
         throw new DomainError("VALIDATION_FAILED", "score es obligatorio");
       }
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.send(
-        await respondSurvey(contexto(request), id, {
-          score: body.score,
-          ...(body.comment ? { comment: body.comment } : {}),
-        }),
+        await respondSurvey(
+          contexto(request),
+          id,
+          {
+            score: body.score,
+            ...(body.comment ? { comment: body.comment } : {}),
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);

@@ -7,6 +7,7 @@
  */
 import { type Tx, withTenantTx } from "@aurea/db";
 import { uuidv7 } from "@aurea/kernel";
+import { assertPatientInCartera } from "@aurea/module-crm";
 import {
   assertMinPoints,
   assertTierName,
@@ -104,7 +105,9 @@ export interface MembershipStatus {
 export async function membershipStatus(
   context: EngagementContext,
   patientId: string,
+  restrictToOwner?: string,
 ): Promise<MembershipStatus> {
+  await assertPatientInCartera(context, patientId, restrictToOwner);
   return withTenantTx(context, async (tx) => {
     const balance = await saldoDePuntos(tx, patientId);
     const actual = await nivelActual(tx, patientId);
@@ -119,7 +122,9 @@ export async function membershipStatus(
 export async function recalculateMembership(
   context: EngagementContext,
   patientId: string,
+  restrictToOwner?: string,
 ): Promise<{ changed: boolean; tierId: string | null; tierName: string | null; balance: number }> {
+  await assertPatientInCartera(context, patientId, restrictToOwner);
   return withTenantTx(context, async (tx) => {
     const balance = await saldoDePuntos(tx, patientId);
 
@@ -176,7 +181,9 @@ export async function membershipHistory(
   context: EngagementContext,
   patientId: string,
   limit = 50,
+  restrictToOwner?: string,
 ): Promise<MembershipHistoryEntry[]> {
+  await assertPatientInCartera(context, patientId, restrictToOwner);
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT id, previous_tier_id, new_tier_id, balance_at_change, reason, changed_at

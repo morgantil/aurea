@@ -609,6 +609,23 @@ del entorno (no por esta historia, confirmado contra `main` limpio): la de carte
 versión de Node, el lint de Markdown de ~20 historias viejas, y las 3 pruebas dependientes del
 reloj recién anotadas — ninguna relacionada con esta historia).
 
+## HU-097 — alcance "cartera" real en `engagement` (retención y fidelización)
+
+Cierra el tercer grupo que `HU-093` había dejado explícitamente afuera. A diferencia de
+`scheduling`/`records`/etc., los 13 permisos de `engagement` declaran `"cartera"` como su alcance
+**por defecto** en el catálogo, no como una opción más — así que el hueco pesaba más acá.
+
+Resuelto por submódulo (detalle completo en la historia y en `pendientes.md`): `follow_up`,
+`loyalty`, `membership` y `survey` restringen por `patientId`, mismo patrón que el resto desde
+`HU-087`; `segment.segmentMembers` filtra lista y conteo por `owner_user_id` (mismo precedente que
+`crm.searchPatients`); el tablero de retención hereda ese filtro solo para "en riesgo", el resto
+de sus cifras no cambia. `campaign` queda sin tocar (una campaña apunta a un segmento completo,
+no a un cliente). `copilot` sigue pendiente, mismo motivo que antes.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`/`boundaries.test.ts` por
+versión de Node, el lint de Markdown de historias viejas, y las mismas pruebas dependientes del
+reloj de `HU-096` — ninguna relacionada con esta historia).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

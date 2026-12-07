@@ -7,6 +7,7 @@
  */
 import { withTenantTx } from "@aurea/db";
 import { DomainError, uuidv7 } from "@aurea/kernel";
+import { assertPatientInCartera } from "@aurea/module-crm";
 import {
   type Alert,
   assertCanClose,
@@ -56,12 +57,14 @@ export async function createFollowUp(
     nextStep?: string;
     nextStepAt?: string;
   },
+  restrictToOwner?: string,
 ): Promise<{ followUpId: string }> {
   assertType(input.type);
   if (!input.patientId) throw new DomainError("VALIDATION_FAILED", "patientId es obligatorio");
   if (!input.responsibleUserId) {
     throw new DomainError("VALIDATION_FAILED", "responsibleUserId es obligatorio");
   }
+  await assertPatientInCartera(context, input.patientId, restrictToOwner);
 
   return withTenantTx(context, async (tx) => {
     const id = uuidv7();
@@ -88,16 +91,18 @@ export async function closeFollowUp(
   context: EngagementContext,
   id: string,
   result: unknown,
+  restrictToOwner?: string,
 ): Promise<{ followUpId: string }> {
   assertCanClose(result);
 
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      "SELECT status FROM engagement.follow_up WHERE id = $1 FOR UPDATE",
+      "SELECT status, patient_id FROM engagement.follow_up WHERE id = $1 FOR UPDATE",
       [id],
     );
     const fila = rows[0];
     if (!fila) throw new DomainError("NOT_FOUND", "el seguimiento no existe", { followUpId: id });
+    await assertPatientInCartera(context, fila.patient_id, restrictToOwner);
     assertNotClosed(fila.status);
 
     await tx.query(
@@ -115,22 +120,19 @@ export async function closeFollowUp(
 export async function listFollowUps(
   context: EngagementContext,
   filter: { patientId?: string; responsibleUserId?: string } = {},
+  restrictToOwner?: string,
 ): Promise<FollowUp[]> {
+  if (filter.patientId) {
+    await assertPatientInCartera(context, filter.patientId, restrictToOwner);
+  }
   return withTenantTx(context, async (tx) => {
-    const condiciones: string[] = [];
-    const params: unknown[] = [];
-    if (filter.patientId) {
-      params.push(filter.patientId);
-      condiciones.push(`patient_id = $${params.length}`);
-    }
-    if (filter.responsibleUserId) {
-      params.push(filter.responsibleUserId);
-      condiciones.push(`responsible_user_id = $${params.length}`);
-    }
-    const where = condiciones.length > 0 ? `WHERE ${condiciones.join(" AND ")}` : "";
     const { rows } = await tx.query(
-      `SELECT * FROM engagement.follow_up ${where} ORDER BY occurred_at DESC LIMIT 200`,
-      params,
+      `SELECT f.* FROM engagement.follow_up f JOIN crm.patient p ON p.id = f.patient_id
+        WHERE ($1::uuid IS NULL OR f.patient_id = $1)
+          AND ($2::uuid IS NULL OR f.responsible_user_id = $2)
+          AND ($3::uuid IS NULL OR p.owner_user_id = $3)
+        ORDER BY f.occurred_at DESC LIMIT 200`,
+      [filter.patientId ?? null, filter.responsibleUserId ?? null, restrictToOwner ?? null],
     );
     return rows.map(mapRow);
   });
@@ -140,7 +142,10 @@ export async function listFollowUps(
  * Las tres alertas de RET-04, calculadas en el momento — nunca guardadas, nunca "cerradas" a
  * mano: dejan de aparecer solas apenas se registra el seguimiento que las originó.
  */
-export async function listAlerts(context: EngagementContext): Promise<Alert[]> {
+export async function listAlerts(
+  context: EngagementContext,
+  restrictToOwner?: string,
+): Promise<Alert[]> {
   return withTenantTx(context, async (tx) => {
     const alertas: Alert[] = [];
 
@@ -155,6 +160,7 @@ export async function listAlerts(context: EngagementContext): Promise<Alert[]> {
               ) AS ultimo_contacto
          FROM crm.patient p
         WHERE p.status = 'active'
+          AND ($2::uuid IS NULL OR p.owner_user_id = $2)
           AND COALESCE(
                 greatest(
                   (SELECT max(occurred_at) FROM engagement.follow_up WHERE patient_id = p.id),
@@ -162,7 +168,7 @@ export async function listAlerts(context: EngagementContext): Promise<Alert[]> {
                 ),
                 p.created_at
               ) < now() - ($1 || ' days')::interval`,
-      [INACTIVIDAD_DIAS],
+      [INACTIVIDAD_DIAS, restrictToOwner ?? null],
     );
     for (const fila of inactivos) {
       alertas.push({
@@ -178,12 +184,13 @@ export async function listAlerts(context: EngagementContext): Promise<Alert[]> {
       `SELECT q.id, q.patient_id, p.full_name, q.created_at
          FROM sales.quote q JOIN crm.patient p ON p.id = q.patient_id
         WHERE q.status IN ('draft', 'sent', 'accepted', 'pending_authorization')
+          AND ($2::uuid IS NULL OR p.owner_user_id = $2)
           AND q.created_at < now() - ($1 || ' days')::interval
           AND NOT EXISTS (
             SELECT 1 FROM engagement.follow_up f
              WHERE f.patient_id = q.patient_id AND f.occurred_at > q.created_at
           )`,
-      [PRESUPUESTO_SIN_SEGUIMIENTO_DIAS],
+      [PRESUPUESTO_SIN_SEGUIMIENTO_DIAS, restrictToOwner ?? null],
     );
     for (const fila of presupuestos) {
       alertas.push({
@@ -198,7 +205,9 @@ export async function listAlerts(context: EngagementContext): Promise<Alert[]> {
     const { rows: reclamos } = await tx.query(
       `SELECT f.id, f.patient_id, p.full_name, f.occurred_at
          FROM engagement.follow_up f JOIN crm.patient p ON p.id = f.patient_id
-        WHERE f.type = 'complaint' AND f.status = 'open'`,
+        WHERE f.type = 'complaint' AND f.status = 'open'
+          AND ($1::uuid IS NULL OR p.owner_user_id = $1)`,
+      [restrictToOwner ?? null],
     );
     for (const fila of reclamos) {
       alertas.push({

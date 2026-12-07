@@ -549,6 +549,9 @@ importers:
       '@aurea/module-comms':
         specifier: workspace:*
         version: link:../comms
+      '@aurea/module-crm':
+        specifier: workspace:*
+        version: link:../crm
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam

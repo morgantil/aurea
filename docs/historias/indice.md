@@ -95,6 +95,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-094 | Catálogo de servicios y precios (retroactiva)                              | CAT                | Must          | lista    |
 | HU-095 | Cartera en agenda, fichas, mensajería, portal y cuenta corriente           | AGE/HC/COM/POR/FIN | Must          | lista    |
 | HU-096 | Cifrado de campo del contenido clínico (RT-14)                             | HC/RET             | Must          | lista    |
+| HU-097 | Alcance "cartera" real en retención y fidelización (`engagement`)          | RET                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

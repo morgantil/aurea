@@ -109,11 +109,18 @@ export async function engagementRoutes(app: FastifyInstance): Promise<void> {
       await requirePermission("engagement.segment.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const query = request.query as { limit?: string; offset?: string };
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.send(
-        await segmentMembers(contexto(request), id, {
-          ...(query.limit ? { limit: Number(query.limit) } : {}),
-          ...(query.offset ? { offset: Number(query.offset) } : {}),
-        }),
+        await segmentMembers(
+          contexto(request),
+          id,
+          {
+            ...(query.limit ? { limit: Number(query.limit) } : {}),
+            ...(query.offset ? { offset: Number(query.offset) } : {}),
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);

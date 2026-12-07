@@ -63,7 +63,9 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("engagement.membership.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      reply.send(await membershipStatus(contexto(request), id));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await membershipStatus(contexto(request), id, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }
@@ -73,7 +75,9 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("engagement.membership.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      reply.send(await recalculateMembership(contexto(request), id));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await recalculateMembership(contexto(request), id, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }
@@ -83,7 +87,11 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("engagement.membership.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      reply.send({ history: await membershipHistory(contexto(request), id) });
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send({
+        history: await membershipHistory(contexto(request), id, 50, restrictToOwner),
+      });
     } catch (error) {
       fallo(reply, error);
     }

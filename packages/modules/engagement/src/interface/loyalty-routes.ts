@@ -74,12 +74,18 @@ export async function loyaltyRoutes(app: FastifyInstance): Promise<void> {
       if (!body?.patientId || !body?.ruleId) {
         throw new DomainError("VALIDATION_FAILED", "patientId y ruleId son obligatorios");
       }
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.send(
-        await applyLoyaltyRule(contexto(request), {
-          patientId: body.patientId,
-          ruleId: body.ruleId,
-          ...(body.reference ? { reference: body.reference } : {}),
-        }),
+        await applyLoyaltyRule(
+          contexto(request),
+          {
+            patientId: body.patientId,
+            ruleId: body.ruleId,
+            ...(body.reference ? { reference: body.reference } : {}),
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);
@@ -90,7 +96,9 @@ export async function loyaltyRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("engagement.loyalty.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      reply.send(await loyaltyBalance(contexto(request), id));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await loyaltyBalance(contexto(request), id, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }
@@ -100,7 +108,11 @@ export async function loyaltyRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("engagement.loyalty.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      reply.send({ movements: await loyaltyMovements(contexto(request), id) });
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send({
+        movements: await loyaltyMovements(contexto(request), id, 50, restrictToOwner),
+      });
     } catch (error) {
       fallo(reply, error);
     }

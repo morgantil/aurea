@@ -91,8 +91,11 @@ async function cohorts(context: EngagementContext, period: Period): Promise<Coho
   });
 }
 
-async function atRiskPatients(context: EngagementContext): Promise<AtRiskPatient[]> {
-  const alertas = await listAlerts(context);
+async function atRiskPatients(
+  context: EngagementContext,
+  restrictToOwner?: string,
+): Promise<AtRiskPatient[]> {
+  const alertas = await listAlerts(context, restrictToOwner);
   return alertas
     .filter((alerta) => alerta.kind === "inactividad")
     .map((alerta) => ({
@@ -105,6 +108,7 @@ async function atRiskPatients(context: EngagementContext): Promise<AtRiskPatient
 export async function retentionDashboard(
   context: EngagementContext,
   period: Period,
+  restrictToOwner?: string,
 ): Promise<RetentionDashboard> {
   assertPeriod(period);
 
@@ -112,7 +116,7 @@ export async function retentionDashboard(
     retention(context, period),
     visitFrequency(context, period),
     cohorts(context, period),
-    atRiskPatients(context),
+    atRiskPatients(context, restrictToOwner),
   ]);
 
   return {

@@ -1546,3 +1546,561 @@ describe("tablero de retención (RET-09)", () => {
     expect(lectura.statusCode).toBe(403);
   });
 });
+
+describe("alcance de cartera en retención y fidelización (HU-097)", () => {
+  // tenant propio: aísla el conteo de segmentos, alertas y el tablero de todo el resto de este
+  // archivo.
+  const tenantIdCartera = `3e946000-9999-4999-8999-${Date.now().toString().slice(-12)}`;
+  let headersAdmin: Record<string, string>;
+  let headersCartera: Record<string, string>;
+  let userIdCartera = "";
+  let branchCartera = "";
+  const professionalCartera = "3e946000-aaaa-4aaa-8aaa-394600001473";
+  let serviceIdCartera = "";
+  let patientPropio = "";
+  let patientAjeno = "";
+  let patientRiesgoPropio = "";
+  let patientRiesgoAjeno = "";
+  let followUpAjenoId = "";
+  let followUpPropioId = "";
+  let loyaltyRuleId = "";
+  let surveyAjenoId = "";
+  let surveyPropioId = "";
+  let turnoAjenoId = "";
+  let turnoPropioId = "";
+  let segmentoId = "";
+
+  beforeAll(async () => {
+    headersAdmin = (await crearSesionDePrueba(app, tenantIdCartera)).headers;
+
+    const entidad = await app.inject({
+      method: "POST",
+      url: "/v1/org/legal-entities",
+      headers: headersAdmin,
+      payload: {
+        legalName: "Cartera Engagement SRL",
+        taxId: `30-${Date.now().toString().slice(-8)}-9`,
+        taxCondition: "responsable_inscripto",
+      },
+    });
+    const sucursal = await app.inject({
+      method: "POST",
+      url: "/v1/org/branches",
+      headers: headersAdmin,
+      payload: {
+        name: "Sede Cartera Engagement",
+        legalEntityId: entidad.json().id,
+        timeZone: "America/Argentina/Buenos_Aires",
+      },
+    });
+    branchCartera = sucursal.json().id;
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantIdCartera as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1,$2,$3,'Dr. Cartera Engagement') ON CONFLICT DO NOTHING`,
+        [tenantIdCartera, professionalCartera, branchCartera],
+      );
+    });
+
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers: headersAdmin,
+      payload: {
+        code: "cartera-eng-serv",
+        name: "Tratamiento Cartera",
+        durationMinutes: 30,
+        price: "100.00",
+      },
+    });
+    serviceIdCartera = servicio.json().serviceId;
+
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const rep = await crearUsuarioSinPermisos(app, tenantIdCartera, {
+      tenantId: tenantIdCartera,
+      userId: "",
+      token: "",
+      headers: headersAdmin as {
+        "x-tenant-id": string;
+        "x-user-id": string;
+        authorization: string;
+      },
+    });
+    headersCartera = rep.headers;
+    userIdCartera = rep.userId;
+
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers: headersAdmin,
+      payload: {
+        key: `retencion-cartera-${Date.now()}`,
+        name: "Retención con cartera",
+        permissions: [
+          { permission: "engagement.follow_up.read", scope: "cartera" },
+          { permission: "engagement.follow_up.write", scope: "cartera" },
+          { permission: "engagement.loyalty.read", scope: "cartera" },
+          { permission: "engagement.loyalty.write", scope: "cartera" },
+          { permission: "engagement.membership.read", scope: "cartera" },
+          { permission: "engagement.membership.write", scope: "cartera" },
+          { permission: "engagement.survey.read", scope: "cartera" },
+          { permission: "engagement.survey.write", scope: "cartera" },
+          { permission: "engagement.segment.read", scope: "cartera" },
+          { permission: "engagement.dashboard.read", scope: "cartera" },
+        ],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers: headersAdmin,
+      payload: { userId: userIdCartera, roleId: rol.json().roleId },
+    });
+
+    const propio = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersAdmin,
+      payload: {
+        fullName: "Cliente Propio Cartera",
+        document: `CP${Date.now().toString().slice(-6)}`,
+      },
+    });
+    patientPropio = propio.json().patientId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientPropio}/owner`,
+      headers: headersAdmin,
+      payload: { ownerUserId: userIdCartera },
+    });
+
+    const ajeno = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersAdmin,
+      payload: {
+        fullName: "Cliente Ajeno Cartera",
+        document: `CA${Date.now().toString().slice(-6)}`,
+      },
+    });
+    patientAjeno = ajeno.json().patientId;
+
+    // un seguimiento (tipo "reclamo abierto": también dispara una alerta, RET-04) por cliente
+    const seguimientoAjeno = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/follow-ups",
+      headers: headersAdmin,
+      payload: {
+        patientId: patientAjeno,
+        type: "complaint",
+        responsibleUserId: headersAdmin["x-user-id"],
+      },
+    });
+    followUpAjenoId = seguimientoAjeno.json().followUpId;
+    const seguimientoPropio = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/follow-ups",
+      headers: headersAdmin,
+      payload: {
+        patientId: patientPropio,
+        type: "complaint",
+        responsibleUserId: headersAdmin["x-user-id"],
+      },
+    });
+    followUpPropioId = seguimientoPropio.json().followUpId;
+
+    // un segundo reclamo por cliente, dedicado a la prueba de alertas: el de arriba se cierra en
+    // la prueba de seguimientos y dejaría de generar alerta.
+    await app.inject({
+      method: "POST",
+      url: "/v1/engagement/follow-ups",
+      headers: headersAdmin,
+      payload: {
+        patientId: patientAjeno,
+        type: "complaint",
+        responsibleUserId: headersAdmin["x-user-id"],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/engagement/follow-ups",
+      headers: headersAdmin,
+      payload: {
+        patientId: patientPropio,
+        type: "complaint",
+        responsibleUserId: headersAdmin["x-user-id"],
+      },
+    });
+
+    // una regla de puntos (definición, no cambia con el alcance)
+    const regla = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/rules",
+      headers: headersAdmin,
+      payload: { concept: "promo-cartera-097", kind: "earn", points: 50 },
+    });
+    loyaltyRuleId = regla.json().ruleId;
+
+    // un nivel de membresía alcanzable con los puntos de arriba
+    await app.inject({
+      method: "POST",
+      url: "/v1/engagement/membership/tiers",
+      headers: headersAdmin,
+      payload: { name: "Bronce Cartera", minPoints: 10 },
+    });
+
+    // una etiqueta y un segmento dinámico que atrapa a los dos clientes
+    const nombreTag = `cartera-097-${Date.now()}`;
+    const tag = await app.inject({
+      method: "POST",
+      url: "/v1/crm/tags",
+      headers: headersAdmin,
+      payload: { name: nombreTag, color: "#111111" },
+    });
+    for (const id of [patientPropio, patientAjeno]) {
+      await app.inject({
+        method: "POST",
+        url: `/v1/crm/patients/${id}/tags`,
+        headers: headersAdmin,
+        payload: { tagId: tag.json().tagId },
+      });
+    }
+    const segmento = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/segments",
+      headers: headersAdmin,
+      payload: {
+        name: "Segmento cartera 097",
+        criteria: [{ field: "tag", op: "=", value: nombreTag }],
+      },
+    });
+    segmentoId = segmento.json().segmentId;
+
+    // un turno atendido por cliente, para poder generar una encuesta de satisfacción
+    async function turnoAtendido(patientId: string): Promise<string> {
+      const turno = await app.inject({
+        method: "POST",
+        url: "/v1/scheduling/appointments",
+        headers: headersAdmin,
+        payload: {
+          branchId: branchCartera,
+          patientId,
+          serviceId: serviceIdCartera,
+          professionalId: professionalCartera,
+          startsAt: new Date(
+            Date.now() + (patientId === patientAjeno ? 2 : 4) * 3_600_000,
+          ).toISOString(),
+          durationMinutes: 30,
+        },
+      });
+      const appointmentId = turno.json().appointmentId;
+      await app.inject({
+        method: "POST",
+        url: `/v1/scheduling/appointments/${appointmentId}/status`,
+        headers: headersAdmin,
+        payload: { status: "in_room" },
+      });
+      await app.inject({
+        method: "POST",
+        url: `/v1/scheduling/appointments/${appointmentId}/status`,
+        headers: headersAdmin,
+        payload: { status: "attended" },
+      });
+      return appointmentId;
+    }
+    const { sendSatisfactionSurvey } = await import("@aurea/module-engagement");
+    turnoAjenoId = await turnoAtendido(patientAjeno);
+    turnoPropioId = await turnoAtendido(patientPropio);
+    surveyAjenoId = (
+      await sendSatisfactionSurvey({ tenantId: tenantIdCartera as never }, turnoAjenoId)
+    ).surveyId as string;
+    surveyPropioId = (
+      await sendSatisfactionSurvey({ tenantId: tenantIdCartera as never }, turnoPropioId)
+    ).surveyId as string;
+
+    // dos clientes "en riesgo" hace rato (sin turno ni seguimiento, a diferencia de los de
+    // arriba, que sí tuvieron contacto hoy) — mismo truco que RET-04/RET-09, uno propio y uno
+    // ajeno, para probar que el filtro de verdad distingue y no solo da todo vacío.
+    const riesgoPropio = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersAdmin,
+      payload: {
+        fullName: "Riesgo Propio Cartera",
+        document: `RP${Date.now().toString().slice(-6)}`,
+      },
+    });
+    patientRiesgoPropio = riesgoPropio.json().patientId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientRiesgoPropio}/owner`,
+      headers: headersAdmin,
+      payload: { ownerUserId: userIdCartera },
+    });
+
+    const riesgoAjeno = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersAdmin,
+      payload: {
+        fullName: "Riesgo Ajeno Cartera",
+        document: `RA${Date.now().toString().slice(-6)}`,
+      },
+    });
+    patientRiesgoAjeno = riesgoAjeno.json().patientId;
+
+    await withTenantTx({ tenantId: tenantIdCartera as never }, (tx) =>
+      tx.query(
+        "UPDATE crm.patient SET created_at = now() - interval '90 days' WHERE id = ANY($1)",
+        [[patientRiesgoPropio, patientRiesgoAjeno]],
+      ),
+    );
+  });
+
+  it("seguimientos: crear, cerrar y listar el de un cliente ajeno se rechaza o lo excluye", async () => {
+    const crearAjeno = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/follow-ups",
+      headers: headersCartera,
+      payload: {
+        patientId: patientAjeno,
+        type: "call",
+        responsibleUserId: headersAdmin["x-user-id"],
+      },
+    });
+    expect(crearAjeno.statusCode).toBe(404);
+
+    const cerrarAjeno = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/follow-ups/${followUpAjenoId}/close`,
+      headers: headersCartera,
+      payload: { result: "no corresponde" },
+    });
+    expect(cerrarAjeno.statusCode).toBe(404);
+
+    const lista = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/follow-ups",
+      headers: headersCartera,
+    });
+    const idsListados = (lista.json().followUps as { id: string }[]).map((f) => f.id);
+    expect(idsListados).toContain(followUpPropioId);
+    expect(idsListados).not.toContain(followUpAjenoId);
+
+    const crearPropio = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/follow-ups",
+      headers: headersCartera,
+      payload: {
+        patientId: patientPropio,
+        type: "call",
+        responsibleUserId: headersAdmin["x-user-id"],
+      },
+    });
+    expect(crearPropio.statusCode, JSON.stringify(crearPropio.json())).toBe(201);
+
+    const cerrarPropio = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/follow-ups/${followUpPropioId}/close`,
+      headers: headersCartera,
+      payload: { result: "resuelto" },
+    });
+    expect(cerrarPropio.statusCode, JSON.stringify(cerrarPropio.json())).toBe(200);
+  });
+
+  it("alertas: solo aparece el reclamo abierto del cliente propio", async () => {
+    const alertas = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/alerts",
+      headers: headersCartera,
+    });
+    const idsPropios = (alertas.json().alerts as { patientId: string }[]).map((a) => a.patientId);
+    expect(idsPropios).toContain(patientPropio);
+    expect(idsPropios).not.toContain(patientAjeno);
+  });
+
+  it("puntos de fidelización: aplicar, ver saldo y movimientos de un cliente ajeno se rechaza", async () => {
+    const aplicarAjeno = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/apply",
+      headers: headersCartera,
+      payload: { patientId: patientAjeno, ruleId: loyaltyRuleId },
+    });
+    expect(aplicarAjeno.statusCode).toBe(404);
+
+    const saldoAjeno = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/loyalty/patients/${patientAjeno}/balance`,
+      headers: headersCartera,
+    });
+    expect(saldoAjeno.statusCode).toBe(404);
+
+    const movimientosAjeno = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/loyalty/patients/${patientAjeno}/movements`,
+      headers: headersCartera,
+    });
+    expect(movimientosAjeno.statusCode).toBe(404);
+
+    const aplicarPropio = await app.inject({
+      method: "POST",
+      url: "/v1/engagement/loyalty/apply",
+      headers: headersCartera,
+      payload: { patientId: patientPropio, ruleId: loyaltyRuleId },
+    });
+    expect(aplicarPropio.statusCode, JSON.stringify(aplicarPropio.json())).toBe(200);
+
+    const saldoPropio = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/loyalty/patients/${patientPropio}/balance`,
+      headers: headersCartera,
+    });
+    expect(saldoPropio.statusCode).toBe(200);
+    expect(saldoPropio.json().balance).toBe(50);
+
+    const movimientosPropio = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/loyalty/patients/${patientPropio}/movements`,
+      headers: headersCartera,
+    });
+    expect(movimientosPropio.statusCode).toBe(200);
+    expect(movimientosPropio.json().movements.length).toBeGreaterThan(0);
+  });
+
+  it("membresía: ver y recalcular la de un cliente ajeno se rechaza", async () => {
+    const estadoAjeno = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/membership/patients/${patientAjeno}`,
+      headers: headersCartera,
+    });
+    expect(estadoAjeno.statusCode).toBe(404);
+
+    const recalcularAjeno = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/membership/patients/${patientAjeno}/recalculate`,
+      headers: headersCartera,
+    });
+    expect(recalcularAjeno.statusCode).toBe(404);
+
+    const historialAjeno = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/membership/patients/${patientAjeno}/history`,
+      headers: headersCartera,
+    });
+    expect(historialAjeno.statusCode).toBe(404);
+
+    const estadoPropio = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/membership/patients/${patientPropio}`,
+      headers: headersCartera,
+    });
+    expect(estadoPropio.statusCode, JSON.stringify(estadoPropio.json())).toBe(200);
+
+    const recalcularPropio = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/membership/patients/${patientPropio}/recalculate`,
+      headers: headersCartera,
+    });
+    expect(recalcularPropio.statusCode, JSON.stringify(recalcularPropio.json())).toBe(200);
+
+    const historialPropio = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/membership/patients/${patientPropio}/history`,
+      headers: headersCartera,
+    });
+    expect(historialPropio.statusCode).toBe(200);
+    expect(historialPropio.json().history.length).toBeGreaterThan(0);
+  });
+
+  it("encuestas: ver o responder la de un cliente ajeno se rechaza", async () => {
+    const verAjena = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/surveys/appointment/${turnoAjenoId}`,
+      headers: headersCartera,
+    });
+    expect(verAjena.statusCode).toBe(404);
+
+    const responderAjena = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/surveys/${surveyAjenoId}/respond`,
+      headers: headersCartera,
+      payload: { score: 5 },
+    });
+    expect(responderAjena.statusCode).toBe(404);
+
+    const responderPropia = await app.inject({
+      method: "POST",
+      url: `/v1/engagement/surveys/${surveyPropioId}/respond`,
+      headers: headersCartera,
+      payload: { score: 5 },
+    });
+    expect(responderPropia.statusCode, JSON.stringify(responderPropia.json())).toBe(200);
+  });
+
+  it("segmento: los miembros se filtran a los clientes propios, el total también", async () => {
+    const miembros = await app.inject({
+      method: "GET",
+      url: `/v1/engagement/segments/${segmentoId}/members`,
+      headers: headersCartera,
+    });
+    expect(miembros.statusCode, JSON.stringify(miembros.json())).toBe(200);
+    const ids = (miembros.json().members as { patientId: string }[]).map((m) => m.patientId);
+    expect(ids).toContain(patientPropio);
+    expect(ids).not.toContain(patientAjeno);
+    expect(miembros.json().total).toBe(1);
+  });
+
+  it("tablero de retención: solo la lista de en riesgo se filtra, el resto no cambia", async () => {
+    const comoAdmin = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/retention-dashboard",
+      headers: headersAdmin,
+    });
+    const comoCartera = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/retention-dashboard",
+      headers: headersCartera,
+    });
+    expect(comoCartera.statusCode, JSON.stringify(comoCartera.json())).toBe(200);
+    expect(comoCartera.json().recurrence).toEqual(comoAdmin.json().recurrence);
+    expect(comoCartera.json().visitFrequency).toEqual(comoAdmin.json().visitFrequency);
+    expect(comoCartera.json().cohorts).toEqual(comoAdmin.json().cohorts);
+
+    const idsEnRiesgoCartera = (comoCartera.json().atRisk.patients as { patientId: string }[]).map(
+      (p) => p.patientId,
+    );
+    expect(idsEnRiesgoCartera).toContain(patientRiesgoPropio);
+    expect(idsEnRiesgoCartera).not.toContain(patientRiesgoAjeno);
+
+    const idsEnRiesgoAdmin = (comoAdmin.json().atRisk.patients as { patientId: string }[]).map(
+      (p) => p.patientId,
+    );
+    expect(idsEnRiesgoAdmin).toContain(patientRiesgoPropio);
+    expect(idsEnRiesgoAdmin).toContain(patientRiesgoAjeno);
+  });
+
+  it("definiciones y agregados no cambian con el alcance de cartera", async () => {
+    const reglas = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/loyalty/rules",
+      headers: headersCartera,
+    });
+    expect(reglas.statusCode).toBe(200);
+
+    const niveles = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/membership/tiers",
+      headers: headersCartera,
+    });
+    expect(niveles.statusCode).toBe(200);
+
+    const resultados = await app.inject({
+      method: "GET",
+      url: "/v1/engagement/surveys/results",
+      headers: headersCartera,
+    });
+    expect(resultados.statusCode).toBe(200);
+  });
+});
