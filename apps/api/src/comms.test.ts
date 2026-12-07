@@ -904,3 +904,73 @@ describe("automatizaciones por evento (COM-03, HU-092)", () => {
     expect(despues.json().messages.length).toBe(cantidadAntes);
   });
 });
+
+describe("alcance de cartera en mensajería (HU-095)", () => {
+  it("con alcance de cartera, no puede mandar un mensaje a un cliente ajeno", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const rep = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: `mensajero-${Date.now()}`,
+        name: "Mensajero con cartera",
+        permissions: [{ permission: "comms.message.send", scope: "cartera" }],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: rep.userId, roleId: rol.json().roleId },
+    });
+
+    const templateCode = `cartera-${Date.now()}`;
+    await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: {
+        code: templateCode,
+        channel: "email",
+        body: "Hola, este es un mensaje de prueba.",
+      },
+    });
+
+    const ajeno = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Cliente Ajeno Mensajería", email: "ajeno-comms@ejemplo.test" },
+    });
+    const ajenoId = ajeno.json().patientId;
+
+    const intento = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers: rep.headers,
+      payload: { patientId: ajenoId, channel: "email", templateCode },
+    });
+    expect(intento.statusCode).toBe(404);
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${ajenoId}/owner`,
+      headers,
+      payload: { ownerUserId: rep.userId },
+    });
+    const ahoraPropio = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers: rep.headers,
+      payload: { patientId: ajenoId, channel: "email", templateCode },
+    });
+    expect(ahoraPropio.statusCode, JSON.stringify(ahoraPropio.json())).toBe(201);
+  });
+});

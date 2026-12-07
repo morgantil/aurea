@@ -12,6 +12,7 @@ import type { ConsentKind } from "@aurea/module-crm";
 import {
   activeConsentDocument,
   activeConsentDocuments,
+  assertPatientInCartera,
   setConsent,
   signConsentDocument,
 } from "@aurea/module-crm";
@@ -42,7 +43,9 @@ function hashToken(token: string): string {
 export async function issueToken(
   context: { tenantId: TenantId; userId?: UserId },
   input: { patientId: string; purpose?: "session" | "booking" | "payment" },
+  restrictToOwner?: string,
 ): Promise<{ token: string; expiresAt: string }> {
+  await assertPatientInCartera(context, input.patientId, restrictToOwner);
   const purpose = input.purpose ?? "session";
   const token = randomBytes(32).toString("base64url");
   const expira = expiryFor(purpose);
@@ -468,8 +471,15 @@ export async function reschedule(
 export async function revokeToken(
   context: { tenantId: TenantId; userId?: UserId },
   tokenId: string,
+  restrictToOwner?: string,
 ) {
   return withTenantTx(context, async (tx) => {
+    const previo = await tx.query("SELECT patient_id FROM portal.access_token WHERE id = $1", [
+      tokenId,
+    ]);
+    if (!previo.rows[0]) throw new DomainError("NOT_FOUND", "el enlace no existe", { tokenId });
+    await assertPatientInCartera(context, previo.rows[0].patient_id, restrictToOwner);
+
     const { rows } = await tx.query(
       "UPDATE portal.access_token SET revoked_at = now(), updated_at = now(), version = version + 1 WHERE id = $1 RETURNING id",
       [tokenId],

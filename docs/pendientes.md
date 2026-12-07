@@ -3240,3 +3240,47 @@ En `documents`, la restricción solo aplica cuando `owner_type = 'patient'` — 
 → Lo destraba para el segundo grupo: repetir el patrón de `HU-087`/`HU-093` módulo por módulo.
 Para el tercer grupo, decidir primero qué es "cartera" para una acción que no es sobre un
 cliente — no se inventa, queda pendiente de esa decisión.
+
+---
+
+**✅ 2026-12-07 · `HU-095` — alcance `"cartera"` real en `scheduling`, `records`, `comms`, `portal` y `finance`: cierra el segundo grupo de `HU-093`**
+Los 5 permisos que la entrada de arriba dejó "sin resolver, mismo patrón aplicable" quedan
+resueltos, mismo patrón que `HU-087`/`HU-093` (`assertPatientInCartera` antes de escribir o leer,
+`restrictToOwner` solo cuando `iamEffectiveScope === "cartera"`):
+
+- `scheduling.appointment.write`: `createAppointment`, `createAppointmentSeries`, `joinWaitlist`
+  (reciben `patientId` directo); `changeAppointmentStatus`, `rescheduleAppointment`,
+  `cancelWaitlistEntry` (suman `patient_id` a su `SELECT` antes de escribir, no lo traían);
+  `cancelSeries` hereda el chequeo de `changeAppointmentStatus`, que llama por cada ocurrencia.
+- `records.record.write`/`sign`/`amend`/`read`: `startRecord` (directo); `saveDraft`,
+  `signRecord` (suman `patient_id` a su `SELECT ... FOR UPDATE`, no lo traían); `amendRecord`,
+  `openRecord` (ya lo traían); `recordHistory` (no tenía ningún chequeo de existencia, ahora
+  resuelve `patient_id` con una consulta a `records.record` antes de devolver el historial);
+  `accessTrail` (directo). También la ruta `GET /v1/records/patients/:id/records` (consulta en
+  línea, no tenía función propia).
+- `comms.message.send`: `enqueueMessage` (directo, cubre encolar y responder un hilo);
+  `scheduleAppointmentReminder` (ya resolvía `patient_id` del turno, se lo pasa a
+  `enqueueMessage`). `dispatchDue` queda fuera — no decide sobre un `patientId` puntual, solo
+  envía lo que ya fue encolado y restringido al encolar.
+- `portal.token.write`: `issueToken` (directo); `revokeToken` (suma `patient_id` a su `SELECT`
+  previo al `UPDATE`, no lo traía).
+- `finance.account.read`: `accountStatement` (directo, único uso del permiso).
+
+**Encontrado y corregido en el camino, dos casos de "revisar después de escribir" (`portal`,
+`scheduling`)**: tanto `revokeToken` como `cancelWaitlistEntry` hacían el `UPDATE` primero y
+recién después chequeaban si existía la fila — con el chequeo de cartera agregado _después_ del
+`UPDATE` hubieran revocado/cancelado la fila de un cliente ajeno antes de rechazar la respuesta.
+Se reordenó: primero `SELECT` para resolver el dueño y validar cartera, recién después el
+`UPDATE`. Ninguna de las dos llegó a producción de test con el orden incorrecto — se encontró
+escribiendo el código, no en una prueba que fallara.
+
+**De paso**: tres pruebas de `scheduling.test.ts` ya existentes declaraban roles con
+`scope: "cartera"` para probar _otra cosa_ (sobrecupo, excepción de servicio) sobre el paciente
+de prueba del archivo, que no era suyo — nunca fallaban porque el alcance no se hacía cumplir.
+Con `HU-095` sí se hace cumplir, así que esas pruebas necesitaron asignar el paciente como propio
+del usuario de prueba antes de ejercitar lo que en realidad querían probar. No es un cambio de
+alcance de esta historia, es destrabar pruebas que quedaron escritas sobre un supuesto que ya no
+es cierto.
+
+`engagement`/`copilot` (el tercer grupo de `HU-093`) siguen sin resolver — decidir primero qué es
+"cartera" para una acción que no es sobre un único cliente. `dispatchDue` queda igual, ver arriba.

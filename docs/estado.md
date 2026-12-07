@@ -562,6 +562,29 @@ de "cartera" restantes (`scheduling.appointment.write`, `records.record.*`,
 de `HU-093`; y en `engagement`, con alcance "cartera" el segmento/resultado se filtra para incluir
 solo clientes propios, en vez de no restringir nada o postergar la decisión.
 
+## HU-095 — alcance "cartera" real en agenda, fichas, mensajería, portal y cuenta corriente
+
+Cierra el segundo grupo que dejó pendiente `HU-093`: los 5 permisos restantes con
+`scope: "cartera"` resolubles por `patientId` (`scheduling.appointment.write`,
+`records.record.write`/`sign`/`amend`/`read`, `comms.message.send`, `portal.token.write`,
+`finance.account.read`) ya hacen cumplir el alcance, mismo patrón que `crm`/`sales`/`documents`:
+`assertPatientInCartera` antes de escribir o leer, `restrictToOwner` solo cuando
+`iamEffectiveScope === "cartera"`. `scheduling`, `records` y `finance` ganaron `@aurea/module-crm`
+como dependencia (no la tenían).
+
+Al implementarlo aparecieron dos casos de "revisar después de escribir" (`portal.revokeToken`,
+`scheduling.cancelWaitlistEntry`): hacían el `UPDATE` antes de chequear si la fila existía: con el
+chequeo de cartera agregado después del `UPDATE`, hubieran mutado la fila de un cliente ajeno
+antes de rechazar la respuesta. Se reordenó a `SELECT` primero, `UPDATE` después — ninguno llegó a
+producción de test con el orden incorrecto, se encontró escribiendo el código.
+
+`dispatchDue` (el barrido de mensajes ya encolados) y `engagement`/`copilot` quedan fuera, mismo
+motivo que en `HU-093`: no hay un único `patientId` al que anclar la regla. Detalle completo en
+`pendientes.md`.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` por versión de Node y las
+3 pruebas de `boundaries.test.ts` que dependen del mismo binario, ninguna relacionada con esto).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

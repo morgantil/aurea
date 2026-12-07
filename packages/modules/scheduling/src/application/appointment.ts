@@ -7,6 +7,7 @@
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { assertPatientInCartera } from "@aurea/module-crm";
 import {
   type AppointmentStatus,
   assertAppointmentInput,
@@ -248,7 +249,9 @@ export async function createAppointment(
   context: SchedulingContext,
   input: CreateAppointmentInput,
   options?: { allowOverbook?: boolean; allowServiceOverride?: boolean },
+  restrictToOwner?: string,
 ): Promise<{ appointmentId: string; endsAt: string }> {
+  await assertPatientInCartera(context, input.patientId, restrictToOwner);
   assertAppointmentInput({ startsAt: input.startsAt, durationMinutes: input.durationMinutes });
   const fin = endsAt(input.startsAt, input.durationMinutes);
   const resourceIds = resolveResourceIds(input);
@@ -377,13 +380,16 @@ export async function changeAppointmentStatus(
   appointmentId: string,
   status: AppointmentStatus,
   reason?: string,
+  restrictToOwner?: string,
 ) {
   return withTenantTx(context, async (tx) => {
-    const { rows } = await tx.query("SELECT status FROM scheduling.appointment WHERE id = $1", [
-      appointmentId,
-    ]);
+    const { rows } = await tx.query(
+      "SELECT status, patient_id FROM scheduling.appointment WHERE id = $1",
+      [appointmentId],
+    );
     const actual = rows[0]?.status as AppointmentStatus | undefined;
     if (!actual) throw new DomainError("NOT_FOUND", "el turno no existe", { appointmentId });
+    await assertPatientInCartera(context, rows[0].patient_id, restrictToOwner);
     assertTransition(actual, status);
 
     await tx.query(
@@ -533,6 +539,7 @@ export async function rescheduleAppointment(
   appointmentId: string,
   input: { startsAt: string; durationMinutes: number; reason?: string; overbookReason?: string },
   options?: { allowOverbook?: boolean },
+  restrictToOwner?: string,
 ) {
   const fin = endsAt(input.startsAt, input.durationMinutes);
   try {
@@ -545,6 +552,7 @@ export async function rescheduleAppointment(
       );
       const original = rows[0];
       if (!original) throw new DomainError("NOT_FOUND", "el turno no existe", { appointmentId });
+      await assertPatientInCartera(context, original.patient_id, restrictToOwner);
 
       // los recursos del turno original son los que figuran en `appointment_resource`, no solo
       // el primero que quedó en `appointment.resource_id` (AGE-04): reprogramar debe arrastrarlos
@@ -998,11 +1006,13 @@ export interface CreateAppointmentSeriesInput {
 export async function createAppointmentSeries(
   context: SchedulingContext,
   input: CreateAppointmentSeriesInput,
+  restrictToOwner?: string,
 ): Promise<{
   seriesId: string;
   created: { appointmentId: string; startsAt: string }[];
   skipped: { startsAt: string; reason: string }[];
 }> {
+  await assertPatientInCartera(context, input.patientId, restrictToOwner);
   if (!Number.isInteger(input.intervalWeeks) || input.intervalWeeks <= 0) {
     throw new DomainError("VALIDATION_FAILED", "intervalWeeks debe ser un entero positivo");
   }
@@ -1042,17 +1052,22 @@ export async function createAppointmentSeries(
   for (let indice = 0; indice < input.occurrences; indice += 1) {
     const startsAt = new Date(inicio + indice * pasoMs).toISOString();
     try {
-      const resultado = await createAppointment(context, {
-        branchId: input.branchId,
-        patientId: input.patientId,
-        serviceId: input.serviceId,
-        professionalId: input.professionalId,
-        ...(input.resourceId ? { resourceId: input.resourceId } : {}),
-        startsAt,
-        durationMinutes: input.durationMinutes,
-        seriesId,
-        seriesIndex: indice,
-      });
+      const resultado = await createAppointment(
+        context,
+        {
+          branchId: input.branchId,
+          patientId: input.patientId,
+          serviceId: input.serviceId,
+          professionalId: input.professionalId,
+          ...(input.resourceId ? { resourceId: input.resourceId } : {}),
+          startsAt,
+          durationMinutes: input.durationMinutes,
+          seriesId,
+          seriesIndex: indice,
+        },
+        undefined,
+        restrictToOwner,
+      );
       created.push({ appointmentId: resultado.appointmentId, startsAt });
     } catch (error) {
       if (error instanceof DomainError) {
@@ -1084,6 +1099,7 @@ export async function cancelSeries(
   context: SchedulingContext,
   seriesId: string,
   reason?: string,
+  restrictToOwner?: string,
 ): Promise<{ cancelled: number }> {
   const ocurrencias = await withTenantTx(context, (tx) =>
     tx.query(
@@ -1100,7 +1116,7 @@ export async function cancelSeries(
 
   let cancelled = 0;
   for (const fila of ocurrencias.rows as { id: string }[]) {
-    await changeAppointmentStatus(context, fila.id, "cancelled", reason);
+    await changeAppointmentStatus(context, fila.id, "cancelled", reason, restrictToOwner);
     cancelled += 1;
   }
   return { cancelled };
@@ -1136,7 +1152,9 @@ function assertWaitlistInput(input: JoinWaitlistInput): void {
 export async function joinWaitlist(
   context: SchedulingContext,
   input: JoinWaitlistInput,
+  restrictToOwner?: string,
 ): Promise<{ id: string }> {
+  await assertPatientInCartera(context, input.patientId, restrictToOwner);
   assertWaitlistInput(input);
   return withTenantTx(context, async (tx) => {
     const id = uuidv7();
@@ -1181,8 +1199,16 @@ export async function listWaitlist(context: SchedulingContext, branchId: string)
 export async function cancelWaitlistEntry(
   context: SchedulingContext,
   entryId: string,
+  restrictToOwner?: string,
 ): Promise<{ id: string; status: "cancelled" }> {
   return withTenantTx(context, async (tx) => {
+    const previa = await tx.query(
+      "SELECT patient_id FROM scheduling.waitlist_entry WHERE id = $1 AND status = 'open'",
+      [entryId],
+    );
+    if (!previa.rows[0]) throw new DomainError("NOT_FOUND", "la anotación no existe", { entryId });
+    await assertPatientInCartera(context, previa.rows[0].patient_id, restrictToOwner);
+
     const { rowCount } = await tx.query(
       `UPDATE scheduling.waitlist_entry SET status = 'cancelled', updated_at = now(), version = version + 1
         WHERE id = $1 AND status = 'open'`,

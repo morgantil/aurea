@@ -179,3 +179,116 @@ describe("fichas", () => {
     expect(conMotivo.json().breakGlass).toBe(true);
   });
 });
+
+describe("alcance de cartera en fichas clínicas (HU-095)", () => {
+  it("con alcance de cartera, no puede crear, firmar, enmendar ni leer la ficha de un cliente ajeno", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const rep = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: `profesional-${Date.now()}`,
+        name: "Profesional con cartera",
+        permissions: [
+          { permission: "records.record.write", scope: "cartera" },
+          { permission: "records.record.sign", scope: "cartera" },
+          { permission: "records.record.amend", scope: "cartera" },
+          { permission: "records.record.read", scope: "cartera" },
+        ],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: rep.userId, roleId: rol.json().roleId },
+    });
+
+    const ajeno = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Cliente Ajeno Fichas" },
+    });
+    const ajenoId = ajeno.json().patientId;
+
+    const intentoCrear = await app.inject({
+      method: "POST",
+      url: "/v1/records",
+      headers: rep.headers,
+      payload: {
+        patientId: ajenoId,
+        branchId: BRANCH,
+        templateId,
+        professionalId: PROFESSIONAL,
+        content: { motivo: "control", alergias: "ninguna" },
+      },
+    });
+    expect(intentoCrear.statusCode).toBe(404);
+
+    // una ficha de otro cliente, creada por el admin, tampoco se puede editar/firmar/leer
+    const fichaAjena = await app.inject({
+      method: "POST",
+      url: "/v1/records",
+      headers,
+      payload: {
+        patientId: ajenoId,
+        branchId: BRANCH,
+        templateId,
+        professionalId: PROFESSIONAL,
+        content: { motivo: "control", alergias: "ninguna" },
+      },
+    });
+    const fichaAjenaId = fichaAjena.json().recordId;
+
+    const intentoEditar = await app.inject({
+      method: "PUT",
+      url: `/v1/records/${fichaAjenaId}`,
+      headers: rep.headers,
+      payload: { content: { motivo: "control", alergias: "ninguna", notas: "cambio" } },
+    });
+    expect(intentoEditar.statusCode).toBe(404);
+
+    const intentoLeer = await app.inject({
+      method: "GET",
+      url: `/v1/records/${fichaAjenaId}?sameBranch=true`,
+      headers: rep.headers,
+    });
+    expect(intentoLeer.statusCode).toBe(404);
+
+    const intentoFirmar = await app.inject({
+      method: "POST",
+      url: `/v1/records/${fichaAjenaId}/sign`,
+      headers: rep.headers,
+    });
+    expect(intentoFirmar.statusCode).toBe(404);
+
+    // asignado como propio, sí puede
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${ajenoId}/owner`,
+      headers,
+      payload: { ownerUserId: rep.userId },
+    });
+    const ahoraPropio = await app.inject({
+      method: "POST",
+      url: "/v1/records",
+      headers: rep.headers,
+      payload: {
+        patientId: ajenoId,
+        branchId: BRANCH,
+        templateId,
+        professionalId: PROFESSIONAL,
+        content: { motivo: "control", alergias: "ninguna" },
+      },
+    });
+    expect(ahoraPropio.statusCode, JSON.stringify(ahoraPropio.json())).toBe(201);
+  });
+});

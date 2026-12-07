@@ -5,6 +5,7 @@
 import { publishEvent, type Tx, withPlatformTx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
 import { assertCanAdd } from "@aurea/module-billing";
+import { assertPatientInCartera } from "@aurea/module-crm";
 import {
   adjustForQuietHours,
   type Channel,
@@ -86,10 +87,12 @@ export async function enqueueMessage(
     scheduledAt?: string;
     appointmentId?: string;
   },
+  restrictToOwner?: string,
 ): Promise<{ messageId: string; status: string; reason?: string | undefined }> {
   if (!input.templateCode && !input.body?.trim()) {
     throw new DomainError("VALIDATION_FAILED", "hace falta templateCode o body");
   }
+  await assertPatientInCartera(context, input.patientId, restrictToOwner);
   await assertCanAdd(context, "messages_month");
   return withTenantTx(context, async (tx) => {
     let kindElegido: MessageKind;
@@ -326,6 +329,7 @@ export async function dispatchDue(context: CommsContext, limit = 20) {
 export async function scheduleAppointmentReminder(
   context: CommsContext,
   input: { appointmentId: string; templateCode?: string; hoursBefore?: number },
+  restrictToOwner?: string,
 ): Promise<{ messageId: string; status: string }> {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
@@ -348,19 +352,23 @@ export async function scheduleAppointmentReminder(
       timeZone: "America/Argentina/Buenos_Aires",
     });
 
-    return enqueueMessage(context, {
-      patientId: turno.patient_id,
-      channel: "email",
-      templateCode: input.templateCode ?? "recordatorio-turno",
-      vars: {
-        nombre: String(turno.full_name).split(" ")[0] ?? "",
-        fecha,
-        tratamiento: turno.service_name,
+    return enqueueMessage(
+      context,
+      {
+        patientId: turno.patient_id,
+        channel: "email",
+        templateCode: input.templateCode ?? "recordatorio-turno",
+        vars: {
+          nombre: String(turno.full_name).split(" ")[0] ?? "",
+          fecha,
+          tratamiento: turno.service_name,
+        },
+        kind: "transactional",
+        scheduledAt: cuando.toISOString(),
+        appointmentId: input.appointmentId,
       },
-      kind: "transactional",
-      scheduledAt: cuando.toISOString(),
-      appointmentId: input.appointmentId,
-    });
+      restrictToOwner,
+    );
   });
 }
 

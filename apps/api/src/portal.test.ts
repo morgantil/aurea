@@ -794,3 +794,61 @@ describe("seña al reservar (COB-03, HU-063)", () => {
     expect(respuesta.statusCode).toBe(403);
   });
 });
+
+describe("alcance de cartera en el portal (HU-095)", () => {
+  it("con alcance de cartera, no puede emitir ni revocar el enlace de un cliente ajeno", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const rep = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: `recepcion-${Date.now()}`,
+        name: "Recepción con cartera",
+        permissions: [{ permission: "portal.token.write", scope: "cartera" }],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: rep.userId, roleId: rol.json().roleId },
+    });
+
+    const ajeno = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Cliente Ajeno Portal" },
+    });
+    const ajenoId = ajeno.json().patientId;
+
+    const intentoEmitir = await app.inject({
+      method: "POST",
+      url: "/v1/portal/tokens",
+      headers: rep.headers,
+      payload: { patientId: ajenoId },
+    });
+    expect(intentoEmitir.statusCode).toBe(404);
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${ajenoId}/owner`,
+      headers,
+      payload: { ownerUserId: rep.userId },
+    });
+    const ahoraPropio = await app.inject({
+      method: "POST",
+      url: "/v1/portal/tokens",
+      headers: rep.headers,
+      payload: { patientId: ajenoId },
+    });
+    expect(ahoraPropio.statusCode, JSON.stringify(ahoraPropio.json())).toBe(201);
+  });
+});

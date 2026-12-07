@@ -60,6 +60,8 @@ export async function portalRoutes(app: FastifyInstance): Promise<void> {
       };
       if (!body?.patientId) throw new DomainError("VALIDATION_FAILED", "patientId es obligatorio");
       const userId = request.headers["x-user-id"];
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.code(201).send(
         await issueToken(
           {
@@ -70,6 +72,7 @@ export async function portalRoutes(app: FastifyInstance): Promise<void> {
             patientId: body.patientId,
             ...(body.purpose ? { purpose: body.purpose } : {}),
           },
+          restrictToOwner,
         ),
       );
     } catch (error) {
@@ -85,7 +88,9 @@ export async function portalRoutes(app: FastifyInstance): Promise<void> {
         throw new DomainError("UNAUTHENTICATED", "falta x-tenant-id");
       }
       const { id } = request.params as { id: string };
-      reply.send(await revokeToken({ tenantId: tenantId as never }, id));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await revokeToken({ tenantId: tenantId as never }, id, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }

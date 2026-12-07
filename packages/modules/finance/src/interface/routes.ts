@@ -62,7 +62,9 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("finance.account.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      reply.send(await accountStatement(contexto(request), id));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await accountStatement(contexto(request), id, undefined, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }

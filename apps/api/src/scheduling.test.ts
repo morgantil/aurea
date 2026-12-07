@@ -270,6 +270,14 @@ describe("horarios, bloqueos, feriados y sobrecupo (HU-027)", () => {
       headers,
       payload: { userId: alta.json().userId, roleId },
     });
+    // el rol es de alcance "cartera" (HU-095): sin esto, agendar daría 404 por cliente ajeno,
+    // no por el sobrecupo que esta prueba quiere ejercitar.
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientId}/owner`,
+      headers,
+      payload: { ownerUserId: alta.json().userId },
+    });
     const login = await app.inject({
       method: "POST",
       url: "/v1/auth/login",
@@ -452,6 +460,14 @@ describe("servicios habilitados por profesional (HU-030)", () => {
       url: "/v1/iam/assignments",
       headers,
       payload: { userId: alta.json().userId, roleId },
+    });
+    // el rol es de alcance "cartera" (HU-095): sin esto, agendar daría 404 por cliente ajeno,
+    // no por la excepción de servicio que esta prueba quiere ejercitar.
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientId}/owner`,
+      headers,
+      payload: { ownerUserId: alta.json().userId },
     });
     const login = await app.inject({
       method: "POST",
@@ -1653,5 +1669,124 @@ describe("política de cancelación (AGE-15, HU-091)", () => {
       payload: { minimumNoticeHours: -1, penalty: "1000.00" },
     });
     expect(plazoNegativo.statusCode).toBe(400);
+  });
+});
+
+describe("alcance de cartera en agenda (HU-095)", () => {
+  it("con alcance de cartera, no puede agendar, reprogramar, cancelar ni anotar en lista de espera a un cliente ajeno", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const rep = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: `recepcion-agenda-${Date.now()}`,
+        name: "Recepción con cartera",
+        permissions: [{ permission: "scheduling.appointment.write", scope: "cartera" }],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: rep.userId, roleId: rol.json().roleId },
+    });
+
+    const ajeno = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Cliente Ajeno Agenda" },
+    });
+    const ajenoId = ajeno.json().patientId;
+    const horaAjena = new Date(manana.getTime() + 3 * 3_600_000).toISOString();
+
+    const intentoCrear = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers: rep.headers,
+      payload: {
+        branchId: BRANCH,
+        patientId: ajenoId,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        resourceId: RESOURCE,
+        startsAt: horaAjena,
+        durationMinutes: 60,
+      },
+    });
+    expect(intentoCrear.statusCode).toBe(404);
+
+    const intentoAnotar = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/waitlist",
+      headers: rep.headers,
+      payload: {
+        branchId: BRANCH,
+        patientId: ajenoId,
+        serviceId,
+        preferredWeekdays: [1, 2, 3],
+        preferredFrom: "09:00",
+        preferredTo: "12:00",
+      },
+    });
+    expect(intentoAnotar.statusCode).toBe(404);
+
+    // un turno ya existente del cliente ajeno (creado por el admin) tampoco se puede tocar
+    const turnoAjeno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId: ajenoId,
+        serviceId,
+        professionalId: PROFESSIONAL,
+        resourceId: RESOURCE,
+        startsAt: horaAjena,
+        durationMinutes: 60,
+      },
+    });
+    const turnoAjenoId = turnoAjeno.json().appointmentId;
+
+    const intentoCambiarEstado = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${turnoAjenoId}/status`,
+      headers: rep.headers,
+      payload: { status: "confirmed" },
+    });
+    expect(intentoCambiarEstado.statusCode).toBe(404);
+
+    const intentoReprogramar = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${turnoAjenoId}/reschedule`,
+      headers: rep.headers,
+      payload: {
+        startsAt: new Date(new Date(horaAjena).getTime() + 3_600_000).toISOString(),
+        durationMinutes: 60,
+      },
+    });
+    expect(intentoReprogramar.statusCode).toBe(404);
+
+    // asignado como propio, sí puede
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${ajenoId}/owner`,
+      headers,
+      payload: { ownerUserId: rep.userId },
+    });
+    const ahoraPropio = await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${turnoAjenoId}/status`,
+      headers: rep.headers,
+      payload: { status: "confirmed" },
+    });
+    expect(ahoraPropio.statusCode, JSON.stringify(ahoraPropio.json())).toBe(200);
   });
 });

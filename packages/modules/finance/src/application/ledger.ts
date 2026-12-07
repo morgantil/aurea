@@ -4,6 +4,7 @@
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { assertPatientInCartera } from "@aurea/module-crm";
 import {
   assertBalanced,
   assertCashOpen,
@@ -351,7 +352,13 @@ export async function refundPayment(
 }
 
 /** Saldo del cliente y sus últimos movimientos. */
-export async function accountStatement(context: FinanceContext, patientId: string, limit = 50) {
+export async function accountStatement(
+  context: FinanceContext,
+  patientId: string,
+  limit = 50,
+  restrictToOwner?: string,
+) {
+  await assertPatientInCartera(context, patientId, restrictToOwner);
   return withTenantTx(context, async (tx) => {
     const cuenta = await tx.query(
       "SELECT id FROM finance.account WHERE kind = 'patient' AND patient_id = $1",

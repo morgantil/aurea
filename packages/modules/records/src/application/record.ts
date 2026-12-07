@@ -4,6 +4,7 @@
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { assertPatientInCartera } from "@aurea/module-crm";
 import {
   type AccessAction,
   assertContentValid,
@@ -65,7 +66,9 @@ export async function startRecord(
     appointmentId?: string;
     content?: Record<string, unknown>;
   },
+  restrictToOwner?: string,
 ): Promise<{ recordId: string }> {
+  await assertPatientInCartera(context, input.patientId, restrictToOwner);
   return withTenantTx(context, async (tx) => {
     const plantilla = await tx.query("SELECT fields FROM records.template WHERE id = $1", [
       input.templateId,
@@ -105,16 +108,18 @@ export async function saveDraft(
   context: RecordsContext,
   recordId: string,
   content: Record<string, unknown>,
+  restrictToOwner?: string,
 ): Promise<{ recordId: string; versionNumber: number }> {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT r.id, r.status, r.version_number, t.fields
+      `SELECT r.id, r.status, r.patient_id, r.version_number, t.fields
          FROM records.record r JOIN records.template t ON t.tenant_id = r.tenant_id AND t.id = r.template_id
         WHERE r.id = $1 FOR UPDATE`,
       [recordId],
     );
     const ficha = rows[0];
     if (!ficha) throw new DomainError("NOT_FOUND", "la ficha no existe", { recordId });
+    await assertPatientInCartera(context, ficha.patient_id, restrictToOwner);
     assertEditable(ficha.status as RecordStatus);
     assertContentValid(ficha.fields as TemplateDefinition, content);
 
@@ -134,16 +139,18 @@ export async function saveDraft(
 export async function signRecord(
   context: RecordsContext,
   recordId: string,
+  restrictToOwner?: string,
 ): Promise<{ recordId: string; signedAt: string }> {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT r.id, r.status, r.content, r.version_number, r.professional_id, t.fields
+      `SELECT r.id, r.status, r.patient_id, r.content, r.version_number, r.professional_id, t.fields
          FROM records.record r JOIN records.template t ON t.tenant_id = r.tenant_id AND t.id = r.template_id
         WHERE r.id = $1 FOR UPDATE`,
       [recordId],
     );
     const ficha = rows[0];
     if (!ficha) throw new DomainError("NOT_FOUND", "la ficha no existe", { recordId });
+    await assertPatientInCartera(context, ficha.patient_id, restrictToOwner);
     assertSignable(ficha.status as RecordStatus, context.userId);
 
     assertContentValid(
@@ -195,6 +202,7 @@ export async function amendRecord(
   context: RecordsContext,
   recordId: string,
   input: { content: Record<string, unknown>; reason: string },
+  restrictToOwner?: string,
 ): Promise<{ recordId: string; versionNumber: number }> {
   if (!input.reason?.trim()) {
     throw new DomainError("VALIDATION_FAILED", "una enmienda necesita motivo");
@@ -210,6 +218,7 @@ export async function amendRecord(
     );
     const original = rows[0];
     if (!original) throw new DomainError("NOT_FOUND", "la ficha no existe", { recordId });
+    await assertPatientInCartera(context, original.patient_id, restrictToOwner);
     if (original.status === "draft") {
       throw new DomainError(
         "PRECONDITION_FAILED",
@@ -266,6 +275,7 @@ export async function openRecord(
   context: RecordsContext,
   recordId: string,
   input: { action?: AccessAction; sameBranch?: boolean; reason?: string },
+  restrictToOwner?: string,
 ) {
   if (!context.userId) {
     throw new DomainError("UNAUTHENTICATED", "abrir una ficha requiere usuario identificado");
@@ -279,6 +289,7 @@ export async function openRecord(
     );
     const ficha = rows[0];
     if (!ficha) throw new DomainError("NOT_FOUND", "la ficha no existe", { recordId });
+    await assertPatientInCartera(context, ficha.patient_id, restrictToOwner);
 
     const turno = await tx.query(
       `SELECT 1 FROM scheduling.appointment
@@ -334,8 +345,16 @@ export async function openRecord(
 }
 
 /** Historial de versiones de una ficha. */
-export async function recordHistory(context: RecordsContext, recordId: string) {
+export async function recordHistory(
+  context: RecordsContext,
+  recordId: string,
+  restrictToOwner?: string,
+) {
   return withTenantTx(context, async (tx) => {
+    const ficha = await tx.query("SELECT patient_id FROM records.record WHERE id = $1", [recordId]);
+    if (!ficha.rows[0]) throw new DomainError("NOT_FOUND", "la ficha no existe", { recordId });
+    await assertPatientInCartera(context, ficha.rows[0].patient_id, restrictToOwner);
+
     const { rows } = await tx.query(
       `SELECT version_number, status, signed_at, signed_by, created_at
          FROM records.record_version WHERE record_id = $1 ORDER BY version_number`,
@@ -346,7 +365,13 @@ export async function recordHistory(context: RecordsContext, recordId: string) {
 }
 
 /** Quién accedió a la historia de un cliente. */
-export async function accessTrail(context: RecordsContext, patientId: string, limit = 100) {
+export async function accessTrail(
+  context: RecordsContext,
+  patientId: string,
+  limit = 100,
+  restrictToOwner?: string,
+) {
+  await assertPatientInCartera(context, patientId, restrictToOwner);
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT record_id, user_id, action, reason, break_glass, created_at

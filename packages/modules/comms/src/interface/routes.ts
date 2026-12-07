@@ -124,9 +124,17 @@ export async function commsRoutes(app: FastifyInstance): Promise<void> {
       if (!body?.body?.trim()) {
         throw new DomainError("VALIDATION_FAILED", "body es obligatorio");
       }
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply
         .code(201)
-        .send(await enqueueMessage(contexto(request), { patientId, channel, body: body.body }));
+        .send(
+          await enqueueMessage(
+            contexto(request),
+            { patientId, channel, body: body.body },
+            restrictToOwner,
+          ),
+        );
     } catch (error) {
       fallo(reply, error);
     }
@@ -185,15 +193,21 @@ export async function commsRoutes(app: FastifyInstance): Promise<void> {
           "patientId, channel y templateCode son obligatorios",
         );
       }
-      const resultado = await enqueueMessage(contexto(request), {
-        patientId: body.patientId,
-        channel: body.channel,
-        templateCode: body.templateCode,
-        ...(body.vars ? { vars: body.vars } : {}),
-        ...(body.kind ? { kind: body.kind } : {}),
-        ...(body.to ? { to: body.to } : {}),
-        ...(body.scheduledAt ? { scheduledAt: body.scheduledAt } : {}),
-      });
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      const resultado = await enqueueMessage(
+        contexto(request),
+        {
+          patientId: body.patientId,
+          channel: body.channel,
+          templateCode: body.templateCode,
+          ...(body.vars ? { vars: body.vars } : {}),
+          ...(body.kind ? { kind: body.kind } : {}),
+          ...(body.to ? { to: body.to } : {}),
+          ...(body.scheduledAt ? { scheduledAt: body.scheduledAt } : {}),
+        },
+        restrictToOwner,
+      );
       reply.code(201).send(resultado);
     } catch (error) {
       fallo(reply, error);
@@ -215,12 +229,18 @@ export async function commsRoutes(app: FastifyInstance): Promise<void> {
       await requirePermission("comms.message.send")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { templateCode?: string; hoursBefore?: number };
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.code(201).send(
-        await scheduleAppointmentReminder(contexto(request), {
-          appointmentId: id,
-          ...(body?.templateCode ? { templateCode: body.templateCode } : {}),
-          ...(body?.hoursBefore !== undefined ? { hoursBefore: body.hoursBefore } : {}),
-        }),
+        await scheduleAppointmentReminder(
+          contexto(request),
+          {
+            appointmentId: id,
+            ...(body?.templateCode ? { templateCode: body.templateCode } : {}),
+            ...(body?.hoursBefore !== undefined ? { hoursBefore: body.hoursBefore } : {}),
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);

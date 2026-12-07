@@ -197,6 +197,62 @@ describe("finanzas", () => {
       payload: { reason: "faltaba registrar un cobro tardío" },
     });
     expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+  });
+});
+
+describe("alcance de cartera en finanzas (HU-095)", () => {
+  it("con alcance de cartera, no puede ver la cuenta corriente de un cliente ajeno", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const rep = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: `cobrador-${Date.now()}`,
+        name: "Cobrador con cartera",
+        permissions: [{ permission: "finance.account.read", scope: "cartera" }],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: rep.userId, roleId: rol.json().roleId },
+    });
+
+    const ajeno = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Cliente Ajeno Finanzas" },
+    });
+    const ajenoId = ajeno.json().patientId;
+
+    const intento = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${ajenoId}/account`,
+      headers: rep.headers,
+    });
+    expect(intento.statusCode).toBe(404);
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${ajenoId}/owner`,
+      headers,
+      payload: { ownerUserId: rep.userId },
+    });
+    const ahoraPropio = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${ajenoId}/account`,
+      headers: rep.headers,
+    });
+    expect(ahoraPropio.statusCode, JSON.stringify(ahoraPropio.json())).toBe(200);
 
     const cobro = await app.inject({
       method: "POST",

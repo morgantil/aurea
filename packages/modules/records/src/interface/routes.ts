@@ -3,6 +3,7 @@
  */
 
 import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { assertPatientInCartera } from "@aurea/module-crm";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -84,15 +85,21 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
       if (!body?.patientId || !body?.branchId || !body?.templateId || !body?.professionalId) {
         throw new DomainError("VALIDATION_FAILED", "faltan datos de la ficha");
       }
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.code(201).send(
-        await startRecord(contexto(request), {
-          patientId: body.patientId,
-          branchId: body.branchId,
-          templateId: body.templateId,
-          professionalId: body.professionalId,
-          ...(body.appointmentId ? { appointmentId: body.appointmentId } : {}),
-          ...(body.content ? { content: body.content } : {}),
-        }),
+        await startRecord(
+          contexto(request),
+          {
+            patientId: body.patientId,
+            branchId: body.branchId,
+            templateId: body.templateId,
+            professionalId: body.professionalId,
+            ...(body.appointmentId ? { appointmentId: body.appointmentId } : {}),
+            ...(body.content ? { content: body.content } : {}),
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);
@@ -105,7 +112,9 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { content?: Record<string, unknown> };
       if (!body?.content) throw new DomainError("VALIDATION_FAILED", "content es obligatorio");
-      reply.send(await saveDraft(contexto(request), id, body.content));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await saveDraft(contexto(request), id, body.content, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }
@@ -115,7 +124,9 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("records.record.sign")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      reply.send(await signRecord(contexto(request), id));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await signRecord(contexto(request), id, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }
@@ -129,10 +140,17 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
       if (!body?.content || !body?.reason) {
         throw new DomainError("VALIDATION_FAILED", "content y reason son obligatorios");
       }
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply
         .code(201)
         .send(
-          await amendRecord(contexto(request), id, { content: body.content, reason: body.reason }),
+          await amendRecord(
+            contexto(request),
+            id,
+            { content: body.content, reason: body.reason },
+            restrictToOwner,
+          ),
         );
     } catch (error) {
       fallo(reply, error);
@@ -148,12 +166,19 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
         reason?: string;
         action?: AccessAction;
       };
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.send(
-        await openRecord(contexto(request), id, {
-          ...(query.sameBranch === "true" ? { sameBranch: true } : {}),
-          ...(query.reason ? { reason: query.reason } : {}),
-          ...(query.action ? { action: query.action } : {}),
-        }),
+        await openRecord(
+          contexto(request),
+          id,
+          {
+            ...(query.sameBranch === "true" ? { sameBranch: true } : {}),
+            ...(query.reason ? { reason: query.reason } : {}),
+            ...(query.action ? { action: query.action } : {}),
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);
@@ -165,6 +190,9 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("records.record.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      await assertPatientInCartera(contexto(request), id, restrictToOwner);
       const { withTenantTx } = await import("@aurea/db");
       const filas = await withTenantTx(contexto(request), async (tx) => {
         const { rows } = await tx.query(
@@ -188,7 +216,9 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("records.record.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      reply.send({ versions: await recordHistory(contexto(request), id) });
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send({ versions: await recordHistory(contexto(request), id, restrictToOwner) });
     } catch (error) {
       fallo(reply, error);
     }
@@ -198,7 +228,11 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("records.record.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      reply.send({ accesses: await accessTrail(contexto(request), id) });
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send({
+        accesses: await accessTrail(contexto(request), id, undefined, restrictToOwner),
+      });
     } catch (error) {
       fallo(reply, error);
     }

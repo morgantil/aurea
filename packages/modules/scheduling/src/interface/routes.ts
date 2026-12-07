@@ -167,6 +167,8 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
             ),
           ])
         : [{ allowed: false }, { allowed: false }];
+      const restrictToOwner =
+        (request as AuthedRequest).iamEffectiveScope === "cartera" ? iamUserId : undefined;
       reply.code(201).send(
         await createAppointment(
           contexto_,
@@ -182,6 +184,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
             ...(body.overbookReason ? { overbookReason: body.overbookReason } : {}),
           },
           { allowOverbook: sobrecupo.allowed, allowServiceOverride: excepcionServicio.allowed },
+          restrictToOwner,
         ),
       );
     } catch (error) {
@@ -215,18 +218,24 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       ) {
         throw new DomainError("VALIDATION_FAILED", "faltan datos de la serie");
       }
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.code(201).send(
-        await createAppointmentSeries(contexto(request), {
-          branchId: body.branchId,
-          patientId: body.patientId,
-          serviceId: body.serviceId,
-          professionalId: body.professionalId,
-          ...(body.resourceId ? { resourceId: body.resourceId } : {}),
-          startsAt: body.startsAt,
-          durationMinutes: Number(body.durationMinutes ?? 60),
-          intervalWeeks: Number(body.intervalWeeks ?? 1),
-          occurrences: Number(body.occurrences),
-        }),
+        await createAppointmentSeries(
+          contexto(request),
+          {
+            branchId: body.branchId,
+            patientId: body.patientId,
+            serviceId: body.serviceId,
+            professionalId: body.professionalId,
+            ...(body.resourceId ? { resourceId: body.resourceId } : {}),
+            startsAt: body.startsAt,
+            durationMinutes: Number(body.durationMinutes ?? 60),
+            intervalWeeks: Number(body.intervalWeeks ?? 1),
+            occurrences: Number(body.occurrences),
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);
@@ -247,7 +256,9 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       await requirePermission("scheduling.appointment.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       const body = request.body as { reason?: string };
-      reply.send(await cancelSeries(contexto(request), id, body?.reason));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await cancelSeries(contexto(request), id, body?.reason, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }
@@ -277,16 +288,22 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       ) {
         throw new DomainError("VALIDATION_FAILED", "faltan datos de la anotación");
       }
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.code(201).send(
-        await joinWaitlist(contexto(request), {
-          branchId: body.branchId,
-          patientId: body.patientId,
-          serviceId: body.serviceId,
-          ...(body.professionalId ? { professionalId: body.professionalId } : {}),
-          preferredWeekdays: body.preferredWeekdays,
-          preferredFrom: body.preferredFrom,
-          preferredTo: body.preferredTo,
-        }),
+        await joinWaitlist(
+          contexto(request),
+          {
+            branchId: body.branchId,
+            patientId: body.patientId,
+            serviceId: body.serviceId,
+            ...(body.professionalId ? { professionalId: body.professionalId } : {}),
+            preferredWeekdays: body.preferredWeekdays,
+            preferredFrom: body.preferredFrom,
+            preferredTo: body.preferredTo,
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);
@@ -331,7 +348,9 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("scheduling.appointment.write")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      reply.send(await cancelWaitlistEntry(contexto(request), id));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await cancelWaitlistEntry(contexto(request), id, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }
@@ -458,7 +477,17 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { status?: AppointmentStatus; reason?: string };
       if (!body?.status) throw new DomainError("VALIDATION_FAILED", "status es obligatorio");
-      reply.send(await changeAppointmentStatus(contexto(request), id, body.status, body.reason));
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(
+        await changeAppointmentStatus(
+          contexto(request),
+          id,
+          body.status,
+          body.reason,
+          restrictToOwner,
+        ),
+      );
     } catch (error) {
       fallo(reply, error);
     }
@@ -480,6 +509,8 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       const sobrecupo = iamUserId
         ? await authorizeForUser({ tenantId: contexto_.tenantId }, iamUserId, "scheduling.overbook")
         : { allowed: false };
+      const restrictToOwner =
+        (request as AuthedRequest).iamEffectiveScope === "cartera" ? iamUserId : undefined;
       reply.send(
         await rescheduleAppointment(
           contexto_,
@@ -491,6 +522,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
             ...(body.overbookReason ? { overbookReason: body.overbookReason } : {}),
           },
           { allowOverbook: sobrecupo.allowed },
+          restrictToOwner,
         ),
       );
     } catch (error) {
