@@ -9,6 +9,7 @@ export * from "./clock.ts";
 export * from "./config.ts";
 export * from "./context.ts";
 export * from "./events.ts";
+export * from "./field-encryption.ts";
 export * from "./idempotency.ts";
 export * from "./ids.ts";
 export * from "./logger.ts";

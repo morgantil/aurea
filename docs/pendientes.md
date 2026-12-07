@@ -3284,3 +3284,31 @@ es cierto.
 
 `engagement`/`copilot` (el tercer grupo de `HU-093`) siguen sin resolver — decidir primero qué es
 "cartera" para una acción que no es sobre un único cliente. `dispatchDue` queda igual, ver arriba.
+
+**✅ 2026-12-07 · `RT-14` (`HU-096`) — cifrado de campo del contenido clínico**
+Generalizado el cifrado de `payments/credential-encryption.ts` (AES-256-GCM) en
+`packages/kernel/src/field-encryption.ts`, recibiendo el nombre de la variable de entorno como
+parámetro en vez de tenerlo hardcodeado — así no acopla `kernel` a ningún nombre de negocio.
+Nueva variable `RECORDS_ENCRYPTION_KEY`, propia y distinta de `CREDENTIALS_ENCRYPTION_KEY`.
+
+`records.record.content` y `records.record_version.content` pasan de `jsonb` a `text` cifrado,
+en dos migraciones (`0064` agrega una columna nueva nullable, `0065` verifica que no quede ninguna
+fila sin cifrar y recién ahí borra la vieja y renombra) con un script de backfill en el medio
+(`tools/db/cifrar-fichas-clinicas.mjs`, idempotente). No fue solo teórico: el entorno de
+desarrollo ya tenía 339 fichas y 349 versiones de prueba, y el backfill tuvo que correr contra
+eso de verdad. Al firmar o enmendar, `record_version` copia el mismo texto cifrado de `record` en
+vez de cifrar una segunda vez. `retention.exportPatient` descifra antes de devolver el export.
+
+Decisión explícita del usuario: clave simple, sin versionado/rotación por ahora ("arrancamos con
+la simple"). `decryptField` no asume ningún prefijo en el valor guardado, así que agregar
+versionado después no exige re-cifrar lo que ya existe. Rotación y el refactor de `payments` para
+reusar esta primitiva quedan fuera de alcance, ver la historia.
+
+**Encontrado de paso, sin relación con esta historia, no documentado hasta ahora**: tres pruebas
+fallan de forma intermitente según la hora/fecha real en que se corren, no por nada de esta
+historia (confirmado corriéndolas sobre `main` limpio, antes de estos cambios):
+`scheduling.test.ts` → "con alcance de cartera, no puede agendar..." (`HU-095`),
+`platform.test.ts` → "trae el consumo del mes..." (`HU-076`), `copilot.test.ts` → "responde la
+agenda de mañana, no la de hoy". Las tres dependen del reloj real del entorno (mes en curso, "hoy"
+vs. "mañana") en vez de fijar una fecha de referencia. No se tocan en esta historia — quedan
+anotadas para quien las escribió o las retome.

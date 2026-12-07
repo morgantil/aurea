@@ -3,7 +3,14 @@
  */
 
 import { publishEvent, withTenantTx } from "@aurea/db";
-import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  createEvent,
+  DomainError,
+  decryptField,
+  type TenantId,
+  type UserId,
+  uuidv7,
+} from "@aurea/kernel";
 import { patientMessages, purgeMessage } from "@aurea/module-comms";
 import { deleteDocument, patientOwnedDocuments } from "@aurea/module-documents";
 import {
@@ -426,7 +433,11 @@ export async function exportPatient(context: RetentionContext, patientId: string
         ...row,
         amountMinor: String(row.amount_minor),
       })),
-      records: fichas.rows,
+      // el contenido se guarda cifrado (RT-14, HU-096): se descifra para que el export sea legible.
+      records: fichas.rows.map((row: { content: string }) => ({
+        ...row,
+        content: JSON.parse(decryptField(row.content, "RECORDS_ENCRYPTION_KEY")),
+      })),
     };
   });
 }

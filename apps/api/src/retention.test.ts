@@ -11,7 +11,11 @@ let headers: Record<string, string>;
 
 let patientId = "";
 
+const ORIGINAL_ENCRYPTION_KEY = process.env.RECORDS_ENCRYPTION_KEY;
+
 beforeAll(async () => {
+  // antes que nada: la ficha de más abajo necesita la clave para cifrar su contenido (HU-096).
+  process.env.RECORDS_ENCRYPTION_KEY = Buffer.alloc(32, 6).toString("base64");
   await app.ready();
   headers = (await crearSesionDePrueba(app, tenantId)).headers;
   const paciente = await app.inject({
@@ -26,12 +30,38 @@ beforeAll(async () => {
     },
   });
   patientId = paciente.json().patientId;
+
+  // una ficha con contenido clínico real, para poder comprobar que el export la devuelve
+  // descifrada (HU-096, RT-14) — sin esto, `records` siempre llega vacío y no prueba nada.
+  const plantilla = await app.inject({
+    method: "POST",
+    url: "/v1/records/templates",
+    headers,
+    payload: {
+      code: "evolucion-retencion",
+      name: "Evolución",
+      fields: [{ key: "motivo", label: "Motivo", type: "text", required: true }],
+    },
+  });
+  await app.inject({
+    method: "POST",
+    url: "/v1/records",
+    headers,
+    payload: {
+      patientId,
+      branchId: "aaaaaaaa-0000-4000-8000-00000000000a",
+      templateId: plantilla.json().templateId,
+      professionalId: "4e7e0000-3333-4333-8333-4e7e00004e7e",
+      content: { motivo: "control de retención" },
+    },
+  });
 });
 
 afterAll(async () => {
   await app.close();
   const { closePools } = await import("@aurea/db");
   await closePools();
+  process.env.RECORDS_ENCRYPTION_KEY = ORIGINAL_ENCRYPTION_KEY;
 });
 
 describe("retención", () => {
@@ -145,6 +175,8 @@ describe("retención", () => {
     expect(response.json().patient).toBeDefined();
     expect(Array.isArray(response.json().appointments)).toBe(true);
     expect(Array.isArray(response.json().records)).toBe(true);
+    expect(response.json().records.length).toBeGreaterThan(0);
+    expect(response.json().records[0].content).toEqual({ motivo: "control de retención" });
 
     const bitacora = await app.inject({ method: "GET", url: "/v1/retention/log", headers });
     const acciones = (bitacora.json().entries as { action: string }[]).map((e) => e.action);

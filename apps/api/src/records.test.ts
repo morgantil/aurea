@@ -1,7 +1,7 @@
 /**
  * Pruebas de aceptación de fichas clínicas: firma inmutable, enmienda versionada y acceso auditado.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
 import { crearSesionDePrueba } from "./test-helpers.ts";
 
@@ -15,6 +15,17 @@ const PROFESSIONAL = "4ec0d500-3333-4333-8333-4ec0d5004ec0";
 let patientId = "";
 let templateId = "";
 let recordId = "";
+
+const CLAVE_DE_PRUEBA = Buffer.alloc(32, 5).toString("base64");
+const ORIGINAL_ENCRYPTION_KEY = process.env.RECORDS_ENCRYPTION_KEY;
+
+beforeEach(() => {
+  process.env.RECORDS_ENCRYPTION_KEY = CLAVE_DE_PRUEBA;
+});
+
+afterEach(() => {
+  process.env.RECORDS_ENCRYPTION_KEY = ORIGINAL_ENCRYPTION_KEY;
+});
 
 beforeAll(async () => {
   await app.ready();
@@ -108,19 +119,46 @@ describe("fichas", () => {
   });
 
   it("la base también impide editar el contenido firmado", async () => {
+    // `content` es `text` desde HU-096 (cifrado de campo, RT-14): el disparador compara el valor
+    // guardado, no le importa que ya no sea `jsonb`.
     const { withTenantTx } = await import("@aurea/db");
     const error = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
       try {
-        await tx.query(
-          'UPDATE records.record SET content = \'{"motivo":"otro"}\'::jsonb WHERE id = $1',
-          [recordId],
-        );
+        await tx.query("UPDATE records.record SET content = 'cualquier-texto' WHERE id = $1", [
+          recordId,
+        ]);
         return null;
       } catch (caught) {
         return caught as Error;
       }
     });
     expect(error, "el disparador debe rechazar la edición").not.toBeNull();
+  });
+
+  it("el contenido se guarda cifrado, no en texto plano (HU-096, RT-14)", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    const fila = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query("SELECT content FROM records.record WHERE id = $1", [
+        recordId,
+      ]);
+      return rows[0];
+    });
+    expect(fila.content).not.toContain("motivo");
+    expect(fila.content).not.toContain("control");
+    expect(() => JSON.parse(fila.content)).toThrow();
+  });
+
+  it("al firmar, la versión guarda el mismo texto cifrado, no uno nuevo (HU-096)", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    const fila = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const record = await tx.query("SELECT content FROM records.record WHERE id = $1", [recordId]);
+      const version = await tx.query(
+        "SELECT content FROM records.record_version WHERE record_id = $1",
+        [recordId],
+      );
+      return { record: record.rows[0].content, version: version.rows[0].content };
+    });
+    expect(fila.version).toBe(fila.record);
   });
 
   it("enmienda con una versión nueva sin tocar la anterior", async () => {

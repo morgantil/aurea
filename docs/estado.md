@@ -585,6 +585,30 @@ motivo que en `HU-093`: no hay un único `patientId` al que anclar la regla. Det
 `pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries` por versión de Node y las
 3 pruebas de `boundaries.test.ts` que dependen del mismo binario, ninguna relacionada con esto).
 
+## HU-096 — cifrado de campo del contenido clínico (RT-14)
+
+`records.record.content` y `records.record_version.content` ya no se guardan como `jsonb` plano:
+se cifran con AES-256-GCM, generalizando `payments/credential-encryption.ts` en una primitiva
+nueva de `@aurea/kernel` (`field-encryption.ts`, recibe el nombre de la variable de entorno como
+parámetro) con clave propia (`RECORDS_ENCRYPTION_KEY`). Decisión explícita del usuario: clave
+simple, sin rotación por ahora.
+
+Migración en dos pasos con un backfill en el medio (`0064` agrega la columna nueva, el script
+`tools/db/cifrar-fichas-clinicas.mjs` cifra lo que ya existía, `0065` verifica que no quede nada
+sin cifrar y recién ahí cierra el esquema) — no fue teórico, el entorno de desarrollo ya tenía 339
+fichas y 349 versiones de prueba reales que tuvieron que migrarse. Al firmar o enmendar, la
+versión copia el mismo texto cifrado en vez de cifrar de nuevo. `retention.exportPatient` descifra
+antes de entregar el export.
+
+De paso, corriendo la suite completa, aparecieron 3 pruebas que fallan según la hora/fecha real
+del entorno (no por esta historia, confirmado contra `main` limpio): la de cartera en agenda
+(`HU-095`), la de consumo del mes (`HU-076`) y la del copiloto sobre "mañana". Quedan anotadas en
+`pendientes.md`, no se tocan acá.
+
+`pnpm verify` completo en verde salvo lo ya conocido (`check:boundaries`/`boundaries.test.ts` por
+versión de Node, el lint de Markdown de ~20 historias viejas, y las 3 pruebas dependientes del
+reloj recién anotadas — ninguna relacionada con esta historia).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

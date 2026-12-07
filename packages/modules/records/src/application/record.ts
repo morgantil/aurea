@@ -3,7 +3,15 @@
  */
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
-import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  createEvent,
+  DomainError,
+  decryptField,
+  encryptField,
+  type TenantId,
+  type UserId,
+  uuidv7,
+} from "@aurea/kernel";
 import { assertPatientInCartera } from "@aurea/module-crm";
 import {
   type AccessAction,
@@ -14,6 +22,17 @@ import {
   type RecordStatus,
   type TemplateDefinition,
 } from "../domain/record.ts";
+
+/** Variable de entorno con la clave de cifrado del contenido clínico (RT-14, HU-096). */
+const RECORDS_ENCRYPTION_KEY = "RECORDS_ENCRYPTION_KEY";
+
+function cifrarContenido(content: Record<string, unknown>): string {
+  return encryptField(JSON.stringify(content), RECORDS_ENCRYPTION_KEY);
+}
+
+function descifrarContenido(cifrado: string): Record<string, unknown> {
+  return JSON.parse(decryptField(cifrado, RECORDS_ENCRYPTION_KEY)) as Record<string, unknown>;
+}
 
 export interface RecordsContext {
   tenantId: TenantId;
@@ -95,7 +114,7 @@ export async function startRecord(
         input.templateId,
         input.professionalId,
         input.appointmentId ?? null,
-        JSON.stringify(contenido),
+        cifrarContenido(contenido),
         context.userId ?? null,
       ],
     );
@@ -125,7 +144,7 @@ export async function saveDraft(
 
     await tx.query(
       "UPDATE records.record SET content = $2, updated_at = now(), updated_by = $3, version = version + 1 WHERE id = $1",
-      [recordId, JSON.stringify(content), context.userId ?? null],
+      [recordId, cifrarContenido(content), context.userId ?? null],
     );
 
     return { recordId, versionNumber: ficha.version_number as number };
@@ -155,7 +174,7 @@ export async function signRecord(
 
     assertContentValid(
       ficha.fields as TemplateDefinition,
-      ficha.content as Record<string, unknown>,
+      descifrarContenido(ficha.content as string),
     );
 
     const ahora = new Date().toISOString();
@@ -174,7 +193,8 @@ export async function signRecord(
         context.tenantId,
         recordId,
         ficha.version_number,
-        JSON.stringify(ficha.content),
+        // mismo texto cifrado que record.content en este momento: no se vuelve a cifrar (HU-096).
+        ficha.content,
         ahora,
         context.userId,
         context.userId,
@@ -226,6 +246,7 @@ export async function amendRecord(
       );
     }
     assertContentValid(original.fields as TemplateDefinition, input.content);
+    const contenidoCifrado = cifrarContenido(input.content);
 
     const nuevoId = uuidv7();
     const version = Number(original.version_number) + 1;
@@ -241,7 +262,7 @@ export async function amendRecord(
         original.branch_id,
         original.template_id,
         original.professional_id,
-        JSON.stringify(input.content),
+        contenidoCifrado,
         version,
         context.userId,
         recordId,
@@ -254,7 +275,7 @@ export async function amendRecord(
       `INSERT INTO records.record_version
          (tenant_id, record_id, version_number, content, status, signed_at, signed_by, created_by)
        VALUES ($1,$2,$3,$4,'amended',now(),$5,$5)`,
-      [context.tenantId, nuevoId, version, JSON.stringify(input.content), context.userId],
+      [context.tenantId, nuevoId, version, contenidoCifrado, context.userId],
     );
 
     await publishEvent(
@@ -340,7 +361,11 @@ export async function openRecord(
       }),
     );
 
-    return { ...ficha, breakGlass: decision.breakGlass };
+    return {
+      ...ficha,
+      content: descifrarContenido(ficha.content as string),
+      breakGlass: decision.breakGlass,
+    };
   });
 }
 
