@@ -3684,3 +3684,28 @@ necesitan inventar un diseño que el análisis no especifica — quedan document
 como deuda silenciosa.
 
 `pnpm verify` completo en verde. `check-rls`/`check-authz` sin cambios (solo pruebas).
+
+**✅ 2026-12-08 · `HU-111` — un insumo inactivo no interrumpe el consumo automático al atender
+(regresión de `HU-109`)**
+Un segundo repaso, lanzado después de cerrar `HU-107` a `HU-110`, encontró que el bloqueo de
+`moveInTx` agregado en `HU-109` rompía el contrato de `consumeForAppointment`: esa función está
+deliberadamente diseñada para nunca interrumpir la atención de un paciente ("si un insumo no
+alcanza, se informa y se sigue"), pero un insumo inactivo en la receta hacía que `moveInTx`
+lanzara en vez de ser tratado como el stock insuficiente. `apps/worker/src/handlers.ts` llama a
+`consumeForAppointment` sin try/catch, después de ya haber devengado la comisión del
+profesional — un turno atendido con un insumo desactivado hubiera roto todo el manejador del
+evento a mitad de camino, con la comisión ya acreditada pero el consumo y la encuesta de
+satisfacción sin ejecutarse.
+
+**Fix**: mismo tratamiento que el stock insuficiente — se chequea `active` antes de intentar el
+movimiento; inactivo se agrega a `missing`, no interrumpe el resto de la receta. El bloqueo de
+`moveInTx` para llamadas directas (`HU-109`) sigue intacto.
+
+**Otro hallazgo del mismo repaso, confirmado como pieza real y buildable, no una decisión de
+producto**: `COB-07` (conciliación con Mercado Pago) solo conciliaba la cuenta compartida de la
+plataforma — `reconcilePayments` llamaba únicamente al puerto de pago con el token global, nunca
+al de la credencial propia de cada negocio, aunque esa fábrica (`paymentPortForToken`, de
+`COB-01`/`HU-062`) ya existe y ya se usa en otro lado. Queda anotado para una historia aparte,
+no para esta.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios.

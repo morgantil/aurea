@@ -863,6 +863,24 @@ tenía ningún archivo de prueba de dominio. Se agregó, centrado en los tres me
 
 `pnpm verify` completo en verde. `check-rls`/`check-authz` sin cambios (solo pruebas).
 
+## HU-111 — un insumo inactivo no interrumpe el consumo automático al atender
+
+Regresión encontrada en un repaso posterior a `HU-109`: el bloqueo que esa historia agregó en
+`moveInTx` rompía el contrato de `consumeForAppointment` (el consumo automático de insumos al
+marcar un turno como atendido, `HU-055`), que está deliberadamente diseñado para nunca
+interrumpir la atención de un paciente — "si un insumo no alcanza, se informa y se sigue". Un
+insumo inactivo en la receta de un tratamiento hacía que `moveInTx` lanzara un error, y
+`apps/worker/src/handlers.ts` llama a esa función sin try/catch, después de ya haber devengado
+la comisión del profesional: un turno atendido con un insumo desactivado hubiera roto todo el
+manejador del evento a mitad de camino.
+
+Mismo tratamiento que el stock insuficiente: se chequea `active` antes de intentar el
+movimiento; si está inactivo, se agrega a `missing` y se sigue con el resto de la receta. El
+bloqueo de `moveInTx` para llamadas directas (alta manual, recepción de lote, consumo manual de
+lote) sigue intacto — solo `consumeForAppointment` necesitaba el chequeo previo.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios.
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

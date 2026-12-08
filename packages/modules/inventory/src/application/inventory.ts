@@ -571,6 +571,19 @@ export async function consumeForAppointment(context: InventoryContext, appointme
     const faltantes: { productId: string; reason: string }[] = [];
 
     for (const consumo of consumos.rows) {
+      // un insumo inactivo se trata igual que stock insuficiente (INV-01): se informa y se
+      // sigue, nunca se interrumpe la atención del paciente por esto.
+      const producto = await tx.query("SELECT active FROM inventory.product WHERE id = $1", [
+        consumo.product_id,
+      ]);
+      if (producto.rows[0] && !producto.rows[0].active) {
+        faltantes.push({
+          productId: consumo.product_id,
+          reason: "el insumo está inactivo",
+        });
+        continue;
+      }
+
       const stock = await tx.query(
         "SELECT quantity FROM inventory.stock WHERE branch_id = $1 AND product_id = $2 FOR UPDATE",
         [fila.branch_id, consumo.product_id],

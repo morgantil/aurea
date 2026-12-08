@@ -642,4 +642,75 @@ describe("proveedor, conservación y bloqueo al estar inactivo (INV-01)", () => 
     });
     expect(compraOk.statusCode, JSON.stringify(compraOk.json())).toBe(201);
   });
+
+  // hallazgo de un repaso posterior a esta misma historia: el bloqueo de moveInTx no puede
+  // interrumpir el consumo automático al atender (HU-055) — tiene el mismo contrato que el stock
+  // insuficiente, informa y sigue, nunca bloquea la atención del paciente por esto.
+  it("un insumo inactivo en el consumo de un tratamiento se informa como faltante, no interrumpe la atención", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1,$2,$3,'Dra. Inventario Inactivo') ON CONFLICT DO NOTHING`,
+        [tenantId, PROFESSIONAL, BRANCH],
+      );
+    });
+
+    const insumoInactivo = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: { code: `consumo-inactivo-${Date.now()}`, name: "Insumo que se desactiva" },
+    });
+    const insumoInactivoId = insumoInactivo.json().productId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/inventory/products/${insumoInactivoId}/deactivate`,
+      headers,
+    });
+
+    const otroServicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `consumo-inactivo-servicio-${Date.now()}`,
+        name: "Tratamiento con insumo inactivo",
+        durationMinutes: 30,
+      },
+    });
+    const otroServicioId = otroServicio.json().serviceId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/inventory/services/${otroServicioId}/consumption`,
+      headers,
+      payload: { productId: insumoInactivoId, quantity: 1 },
+    });
+
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId: otroServicioId,
+        professionalId: PROFESSIONAL,
+        startsAt: `${new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)}T16:00:00.000Z`,
+        durationMinutes: 30,
+      },
+    });
+    const otroAppointmentId = turno.json().appointmentId;
+
+    const consumo = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/appointments/${otroAppointmentId}/consume`,
+      headers,
+    });
+    expect(consumo.statusCode, JSON.stringify(consumo.json())).toBe(200);
+    expect(consumo.json().applied).toEqual([]);
+    expect(consumo.json().missing).toMatchObject([
+      { productId: insumoInactivoId, reason: "el insumo está inactivo" },
+    ]);
+  });
 });
