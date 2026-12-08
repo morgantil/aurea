@@ -3661,3 +3661,26 @@ agregaron `deactivateProduct`/`activateProduct` (`POST /v1/inventory/products/:i
 `pnpm verify` completo en verde salvo lo ya conocido (incluida una de las tres pruebas
 dependientes del reloj ya documentadas, que pasó sola al re-correrla). `check-rls` sin cambios
 (columnas nuevas, no tabla). `check-authz`: 151/161 rutas mutantes con permiso (+2).
+
+**✅ 2026-12-08 · `HU-110` — pruebas de resistencia a inyección del copiloto (`CPL-08`)**
+Último ítem del repaso de requisitos _Must_ concretos y sin bloqueo. El mecanismo de
+`CPL-08` ya estaba construido desde que existe el copiloto: `classify` resuelve contra un
+conjunto cerrado de intents (nunca ejecuta texto libre), `assertAllowedQuestion` rechaza
+intención destructiva antes de clasificar, y `assertGrounded` descarta cualquier cifra que el
+modelo "redacte" sin respaldo en los hechos reales. Lo que faltaba era la prueba — el módulo
+`copilot` no tenía ningún archivo de test de dominio en absoluto. Se agregó
+`packages/modules/copilot/src/domain/copilot.test.ts`, cubriendo los tres mecanismos juntos
+(frases destructivas, intentos de "ignorar instrucciones anteriores", cifras fabricadas con y
+sin separador de miles, y el camino normal sin ningún intento de inyección).
+
+**Cierre del repaso iniciado tras `HU-106`**: un fork escaneó `cobertura-requisitos.md` contra
+las prioridades del análisis funcional buscando requisitos _Must_ concretos y sin bloqueo que
+quedaran sin cerrar. Encontró cuatro: `FIN-15` (`HU-107`, bug real en `reversePayment`),
+`REG-05` (`HU-108`, versionado de plantillas), `INV-01` (`HU-109`, proveedor/conservación +
+bloqueo por inactivo) y este. Los candidatos restantes que el fork identificó (`PLT-12`,
+`COB-07`, `REP-02/06/08` transversal, el resto de `REG-02`, `CPL-01-04/07`, `INT-03`) necesitan
+o una decisión de producto, o están entrelazados con una épica todavía abierta (`HU-005`), o
+necesitan inventar un diseño que el análisis no especifica — quedan documentados como tales, no
+como deuda silenciosa.
+
+`pnpm verify` completo en verde. `check-rls`/`check-authz` sin cambios (solo pruebas).

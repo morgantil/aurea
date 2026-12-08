@@ -108,6 +108,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-107 | Reversa de un cobro con su asiento contrario (FIN-15)                               | FIN                | Must          | lista    |
 | HU-108 | Versionado de plantillas de ficha (REG-05)                                          | REG                | Must          | lista    |
 | HU-109 | Insumo con proveedor, conservación y bloqueo al estar inactivo (INV-01)             | INV                | Must          | lista    |
+| HU-110 | Pruebas de resistencia a inyección del copiloto (CPL-08)                            | CPL                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

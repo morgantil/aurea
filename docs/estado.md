@@ -853,6 +853,16 @@ la API.
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls` sin cambios (columnas nuevas,
 no tabla). `check-authz`: 151/161 rutas mutantes con permiso (+2).
 
+## HU-110 — pruebas de resistencia a inyección del copiloto (CPL-08)
+
+Sin código de producción nuevo: el mecanismo ya existía (`classify` resuelve contra un conjunto
+cerrado de intents, nunca ejecuta texto libre; `assertAllowedQuestion` rechaza intención
+destructiva antes de clasificar; `assertGrounded` descarta cualquier cifra que el modelo
+"redacte" sin respaldo en los hechos reales) pero no tenía ningún test — el módulo `copilot` no
+tenía ningún archivo de prueba de dominio. Se agregó, centrado en los tres mecanismos juntos.
+
+`pnpm verify` completo en verde. `check-rls`/`check-authz` sin cambios (solo pruebas).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.
