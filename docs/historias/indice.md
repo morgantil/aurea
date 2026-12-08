@@ -97,6 +97,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-096 | Cifrado de campo del contenido clínico (RT-14)                             | HC/RET             | Must          | lista    |
 | HU-097 | Alcance "cartera" real en retención y fidelización (`engagement`)          | RET                | Must          | lista    |
 | HU-098 | Planes prepagos de sesiones del cliente (épica nueva)                      | PLN                | Must          | lista    |
+| HU-099 | Alcance "cartera" real en el copiloto (`copilot`)                          | COP                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

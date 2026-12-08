@@ -3380,3 +3380,28 @@ sin construir, según lo ya decidido en la historia — no es una omisión nueva
 completo en verde salvo lo ya conocido (`check:boundaries` por versión de Node, el lint de
 Markdown de historias viejas). `check-rls`: 125 tablas (+3). `check-authz`: 135/145 rutas mutantes
 con permiso (+5, las cinco nuevas de este módulo).
+
+**✅ 2026-12-08 · `HU-099` — alcance "cartera" real en `copilot`, cierra la serie completa**
+`HU-093`/`HU-095`/`HU-097` fueron dejando `copilot` afuera cada vez por la misma razón: "decidir
+primero qué es cartera para una conversación". Leyendo `factsFor` completo la decisión fue
+mecánica, no ambigua: de 10 intents, solo `turnos_paciente`/`saldo_paciente` buscan a un cliente
+(por nombre, difuso); el resto son agregados del negocio. El filtro se agregó a la misma consulta
+`ILIKE` que ya existía (`AND owner_user_id = $2` cuando el alcance es cartera), así que un
+cliente ajeno cae en la misma rama de "no encontrado" que ya manejaba un nombre sin coincidencias
+— no se necesitó ningún `assertPatientInCartera` que hubiera roto la respuesta conversacional con
+un error HTTP.
+
+**Hallazgo de paso, corregido en la misma rama**: `GET /v1/copilot/conversations/:id` no tenía
+ningún `requirePermission` — cualquier sesión válida, sin el permiso `copilot.ask`, podía leer el
+historial de cualquier conversación de ese negocio. No hacía falta anotarlo para después: es la
+misma ruta y el mismo archivo que esta historia ya tocaba.
+
+Con esto se cierra la serie completa de huecos de "cartera" sin filtrar que arrancó en `HU-087`
+(`crm`) y siguió por `HU-093` (`sales`/`documents`, y la corrección de esa misma entrada que
+encontró 14 permisos en 9 módulos más un tercer grupo — los 13 de `engagement` y `copilot.ask` —
+"sin decidir qué significa cartera ahí"), `HU-095` (los 5 restantes del primer grupo:
+`scheduling`/`records`/`comms`/`portal`/`finance`), `HU-097` (los 13 de `engagement`, el tercer
+grupo) y ahora `HU-099` (`copilot.ask`, el último del tercer grupo): no queda ningún permiso con
+`scope: "cartera"` sin hacer cumplir. `pnpm verify` completo en verde salvo lo ya conocido.
+`check-rls`/`check-authz` sin cambios (sin tablas nuevas; la ruta que ganó el permiso es una
+lectura no sensible).

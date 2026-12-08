@@ -657,6 +657,21 @@ dependientes del reloj anotadas desde `HU-096`, por el horario en que corrió la
 `check-rls`: 125 tablas con aislamiento correcto (+3 por este módulo). `check-authz`: 135 rutas
 mutantes de 145 con permiso declarado (+5, las cinco nuevas de este módulo).
 
+## HU-099 — alcance "cartera" real en el copiloto (`copilot`), último hueco de esta clase
+
+Cierra el último módulo que `HU-093`/`HU-095`/`HU-097` habían dejado pendiente: con el código de
+`factsFor` a la vista, la decisión resultó simple — de los 10 intents cerrados del copiloto, solo
+`turnos_paciente` y `saldo_paciente` identifican a un cliente (por coincidencia difusa de
+nombre); los otros ocho son agregados de todo el negocio, igual criterio que ya excluyó
+`comms.dispatchDue` (`HU-095`) y `campaign`/definiciones (`HU-097`). El filtro de cartera se suma
+a la misma búsqueda por nombre (`AND ($2::uuid IS NULL OR owner_user_id = $2)`) para que un
+cliente ajeno caiga en la misma rama "no encontrado" que ya existía — sin un error que rompiera
+la respuesta conversacional. De paso, `GET /v1/copilot/conversations/:id` no tenía ningún
+`requirePermission`; ya lo exige.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios (no
+hay tablas nuevas y la ruta que ganó el permiso es una lectura no sensible).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

@@ -33,6 +33,7 @@ async function factsFor(
   context: CopilotContext,
   intent: Intent,
   question: string,
+  restrictToOwner?: string,
 ): Promise<{ facts: Record<string, string | number>; refs: string[] }> {
   return withTenantTx(context, async (tx) => {
     switch (intent) {
@@ -57,8 +58,11 @@ async function factsFor(
           .replace(/[?¿.]/g, "")
           .trim();
         const { rows } = await tx.query(
-          `SELECT id, full_name FROM crm.patient WHERE full_name ILIKE '%' || $1 || '%' ORDER BY created_at DESC LIMIT 1`,
-          [nombre || "%"],
+          `SELECT id, full_name FROM crm.patient
+            WHERE full_name ILIKE '%' || $1 || '%'
+              AND ($2::uuid IS NULL OR owner_user_id = $2)
+            ORDER BY created_at DESC LIMIT 1`,
+          [nombre || "%", restrictToOwner ?? null],
         );
         const paciente = rows[0];
         if (!paciente) {
@@ -182,6 +186,7 @@ async function factsFor(
 export async function ask(
   context: CopilotContext,
   input: { question: string; conversationId?: string },
+  restrictToOwner?: string,
 ): Promise<Answer> {
   assertAllowedQuestion(input.question);
 
@@ -197,7 +202,7 @@ export async function ask(
     };
   }
 
-  const { facts, refs } = await factsFor(context, match.intent, input.question);
+  const { facts, refs } = await factsFor(context, match.intent, input.question, restrictToOwner);
   const base = renderFacts(match.intent, facts);
 
   // el modelo redacta a partir de los hechos; si agregara cifras que no existen, se descarta

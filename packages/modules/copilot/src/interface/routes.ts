@@ -30,11 +30,17 @@ export async function copilotRoutes(app: FastifyInstance): Promise<void> {
       await requirePermission("copilot.ask")(request as AuthedRequest, reply);
       const body = request.body as { question?: string; conversationId?: string };
       if (!body?.question) throw new DomainError("VALIDATION_FAILED", "question es obligatoria");
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.send(
-        await ask(contexto(request), {
-          question: body.question,
-          ...(body.conversationId ? { conversationId: body.conversationId } : {}),
-        }),
+        await ask(
+          contexto(request),
+          {
+            question: body.question,
+            ...(body.conversationId ? { conversationId: body.conversationId } : {}),
+          },
+          restrictToOwner,
+        ),
       );
     } catch (error) {
       fallo(reply, error);
@@ -43,6 +49,7 @@ export async function copilotRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/copilot/conversations/:id", async (request, reply) => {
     try {
+      await requirePermission("copilot.ask")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send({ messages: await conversation(contexto(request), id) });
     } catch (error) {
