@@ -471,6 +471,77 @@ export async function agendaDetail(context: ReportsContext, period: Period, bran
 }
 
 /**
+ * Producción por profesional del período (REP-07): sesiones atendidas, servicios prestados e
+ * ingreso generado. Una sesión que no quedó `attended` (cancelada, ausente, programada) no
+ * cuenta — mismo criterio que ya usa `profitability` para REP-08.
+ */
+export async function professionalProduction(
+  context: ReportsContext,
+  period: Period,
+  branchId?: string,
+) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT pr.id AS professional_id, pr.full_name AS professional_name,
+              s.name AS service_name,
+              count(*)::int AS sessions, COALESCE(sum(a.price_minor), 0) AS revenue_minor
+         FROM scheduling.appointment a
+         JOIN scheduling.professional pr ON pr.tenant_id = a.tenant_id AND pr.id = a.professional_id
+         JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
+        WHERE a.status = 'attended'
+          AND a.starts_at >= $1::date AND a.starts_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR a.branch_id = $3::uuid)
+        GROUP BY pr.id, pr.full_name, s.name
+        ORDER BY pr.full_name, revenue_minor DESC`,
+      [period.from, period.to, branchId ?? null],
+    );
+
+    const porProfesional = new Map<
+      string,
+      {
+        professionalId: string;
+        professionalName: string;
+        sessions: number;
+        revenueMinor: bigint;
+        services: { serviceName: string; sessions: number; revenueMinor: string }[];
+      }
+    >();
+
+    for (const row of rows as {
+      professional_id: string;
+      professional_name: string;
+      service_name: string;
+      sessions: number;
+      revenue_minor: string;
+    }[]) {
+      const actual = porProfesional.get(row.professional_id) ?? {
+        professionalId: row.professional_id,
+        professionalName: row.professional_name,
+        sessions: 0,
+        revenueMinor: 0n,
+        services: [],
+      };
+      actual.sessions += row.sessions;
+      actual.revenueMinor += BigInt(row.revenue_minor);
+      actual.services.push({
+        serviceName: row.service_name,
+        sessions: row.sessions,
+        revenueMinor: row.revenue_minor,
+      });
+      porProfesional.set(row.professional_id, actual);
+    }
+
+    const professionals = [...porProfesional.values()]
+      .map((p) => ({ ...p, revenueMinor: p.revenueMinor.toString() }))
+      .sort((a, b) => Number(BigInt(b.revenueMinor) - BigInt(a.revenueMinor)));
+
+    return { period, professionals };
+  });
+}
+
+/**
  * Inasistencias del período, filtrables por cliente, profesional y sucursal (AGE-16, parte de
  * REP-05). El registro de la inasistencia ya existía (`status = 'no_show'`); lo que faltaba era
  * esta consulta para poder filtrarlo.

@@ -18,6 +18,7 @@ import {
   firstVisits,
   noShowReport,
   paymentsByMethod,
+  professionalProduction,
   profitability,
   type ReportsContext,
   retention,
@@ -198,6 +199,37 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
       };
       const resultado = await agendaDetail(contexto(request), periodo(query), query.branchId);
       if (await siCsv(request, reply, "agenda-detail", resultado.appointments)) return;
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Producción por profesional del período: sesiones, ingreso y servicios prestados (REP-07). */
+  app.get("/v1/reports/professional-production", async (request, reply) => {
+    try {
+      await requirePermission("reports.read")(request as AuthedRequest, reply);
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      const resultado = await professionalProduction(
+        contexto(request),
+        periodo(query),
+        query.branchId,
+      );
+      const filas = resultado.professionals.flatMap((p) =>
+        p.services.map((s) => ({
+          professionalId: p.professionalId,
+          professionalName: p.professionalName,
+          serviceName: s.serviceName,
+          sessions: s.sessions,
+          revenueMinor: s.revenueMinor,
+        })),
+      );
+      if (await siCsv(request, reply, "professional-production", filas)) return;
       reply.send(resultado);
     } catch (error) {
       fallo(reply, error);

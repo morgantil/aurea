@@ -666,4 +666,156 @@ describe("reportes", () => {
     });
     expect(filtrado.json().count).toBe(0);
   });
+
+  it("la producción por profesional suma sesiones atendidas e ignora las anuladas (REP-07)", async () => {
+    const professionalId = `4e900000-5050-4505-8505-${Date.now().toString().slice(-12)}`;
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Producción') ON CONFLICT DO NOTHING`,
+        [tenantId, professionalId, BRANCH],
+      );
+    });
+
+    const limpieza = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `produccion-limpieza-${Date.now()}`,
+        name: "Limpieza",
+        durationMinutes: 30,
+        price: "100.00",
+      },
+    });
+    const limpiezaId = limpieza.json().serviceId;
+
+    const peeling = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `produccion-peeling-${Date.now()}`,
+        name: "Peeling",
+        durationMinutes: 30,
+        price: "150.00",
+      },
+    });
+    const peelingId = peeling.json().serviceId;
+
+    // horas distintas y suficientemente separadas: el profesional no puede tener dos turnos vivos
+    // que se solapen (restricción `appointment_professional_no_overlap`), y `horaFutura` recorta
+    // cualquier hora fija ya pasada al mismo "ahora + 5 minutos" — con horas fijas cercanas entre
+    // sí (08:00, 08:45) eso las colapsaba al mismo instante. Se arma cada hora a partir de la
+    // anterior, nunca de un string fijo, para que siempre queden en el futuro y separadas.
+    let proximoInicio = new Date(Date.now() + 10 * 60_000);
+    function siguienteHora(): string {
+      const inicio = proximoInicio;
+      proximoInicio = new Date(proximoInicio.getTime() + 45 * 60_000);
+      return inicio.toISOString();
+    }
+
+    // el alta de un turno no copia el precio del servicio (igual que en la prueba de
+    // `profitability`, más arriba): se fija a mano para que el ingreso del reporte sea previsible.
+    async function turnoAtendido(serviceId: string, priceMinor: number) {
+      const turno = await app.inject({
+        method: "POST",
+        url: "/v1/scheduling/appointments",
+        headers,
+        payload: {
+          branchId: BRANCH,
+          patientId,
+          serviceId,
+          professionalId,
+          startsAt: siguienteHora(),
+          durationMinutes: 30,
+        },
+      });
+      const appointmentId = turno.json().appointmentId;
+      await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+        await tx.query("UPDATE scheduling.appointment SET price_minor = $1 WHERE id = $2", [
+          priceMinor,
+          appointmentId,
+        ]);
+      });
+      await app.inject({
+        method: "POST",
+        url: `/v1/scheduling/appointments/${appointmentId}/status`,
+        headers,
+        payload: { status: "in_room" },
+      });
+      await app.inject({
+        method: "POST",
+        url: `/v1/scheduling/appointments/${appointmentId}/status`,
+        headers,
+        payload: { status: "attended" },
+      });
+      return appointmentId as string;
+    }
+
+    await turnoAtendido(limpiezaId, 10000);
+    await turnoAtendido(peelingId, 15000);
+
+    const anulado = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        patientId,
+        serviceId: limpiezaId,
+        professionalId,
+        startsAt: siguienteHora(),
+        durationMinutes: 30,
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${anulado.json().appointmentId}/status`,
+      headers,
+      payload: { status: "cancelled", reason: "prueba REP-07" },
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/professional-production?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const cuerpo = response.json();
+    const profesional = cuerpo.professionals.find(
+      (p: { professionalId: string }) => p.professionalId === professionalId,
+    );
+    expect(profesional).toMatchObject({
+      professionalName: "Dra. Producción",
+      sessions: 2,
+      revenueMinor: "25000",
+    });
+    expect(
+      profesional.services.sort((a: { serviceName: string }, b: { serviceName: string }) =>
+        a.serviceName.localeCompare(b.serviceName),
+      ),
+    ).toMatchObject([
+      { serviceName: "Limpieza", sessions: 1, revenueMinor: "10000" },
+      { serviceName: "Peeling", sessions: 1, revenueMinor: "15000" },
+    ]);
+
+    const otraSucursal = `4e900000-6060-4606-8606-${Date.now().toString().slice(-12)}`;
+    const filtrado = await app.inject({
+      method: "GET",
+      url: `/v1/reports/professional-production?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(filtrado.json().professionals).toHaveLength(0);
+
+    const csv = await app.inject({
+      method: "GET",
+      url: `/v1/reports/professional-production?from=${hoy}&to=${hoy}&format=csv`,
+      headers,
+    });
+    expect(csv.statusCode, csv.body).toBe(200);
+    expect(csv.headers["content-type"]).toContain("text/csv");
+    expect(csv.body).toContain("professionalName");
+  });
 });

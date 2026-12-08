@@ -98,6 +98,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-097 | Alcance "cartera" real en retención y fidelización (`engagement`)          | RET                | Must          | lista    |
 | HU-098 | Planes prepagos de sesiones del cliente (épica nueva)                      | PLN                | Must          | lista    |
 | HU-099 | Alcance "cartera" real en el copiloto (`copilot`)                          | COP                | Must          | lista    |
+| HU-100 | Producción por profesional (REP-07)                                        | REP                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

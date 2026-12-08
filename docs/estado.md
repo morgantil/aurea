@@ -672,6 +672,25 @@ la respuesta conversacional. De paso, `GET /v1/copilot/conversations/:id` no ten
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios (no
 hay tablas nuevas y la ruta que ganó el permiso es una lectura no sensible).
 
+## HU-100 — producción por profesional (REP-07), primer reporte faltante de `REP`
+
+`REP` era, junto con `INV`, el módulo peor cubierto (🔴): 4 de sus 12 reportes no existían. Se
+construyó el primero, `REP-07`: `GET /v1/reports/professional-production` agrupa los turnos
+`attended` del período por profesional y servicio — sesiones, ingreso y detalle por servicio,
+con el mismo filtro opcional de sucursal que ya usan `agenda-detail`/`cash-control`, y
+exportación a CSV reutilizando `siCsv`/`toCsv`. Una sesión cancelada, ausente o programada no
+suma nada, igual criterio que `profitability` (`REP-08`).
+
+Quedó deliberadamente afuera `REP-09` (rentabilidad por forma de pago): pide "costo financiero
+por medio de pago", y ese concepto no existe en ningún lado del código (`finance`/`payments`) —
+construirlo significaría inventar un modelo nuevo en `finance` antes de poder reportarlo, fuera
+de alcance de una historia de reportes. Ver `pendientes.md`. Tampoco se tocó el filtro de
+sucursal faltante en reportes ya existentes (`REP-02`, hallazgo transversal de la auditoría del
+2026-12-06) ni `REP-11`/`REP-12`.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios (sin
+tablas nuevas; la ruta nueva es una lectura no sensible, ya cubierta por `reports.read`).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

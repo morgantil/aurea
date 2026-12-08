@@ -3405,3 +3405,28 @@ grupo) y ahora `HU-099` (`copilot.ask`, el último del tercer grupo): no queda n
 `scope: "cartera"` sin hacer cumplir. `pnpm verify` completo en verde salvo lo ya conocido.
 `check-rls`/`check-authz` sin cambios (sin tablas nuevas; la ruta que ganó el permiso es una
 lectura no sensible).
+
+**✅ 2026-12-08 · `HU-100` — producción por profesional (`REP-07`), primer reporte faltante de `REP`**
+`REP` era, junto con `INV`, el peor cubierto del proyecto (🔴, auditoría del 2026-12-06): 4 de 12
+reportes sin construir. Se resolvió el primero, `REP-07` (`GET /v1/reports/professional-production`):
+sesiones atendidas, ingreso y servicios prestados por profesional, filtrable por sucursal,
+exportable a CSV. Una sesión cancelada/ausente/programada no suma — mismo criterio que
+`profitability` (`REP-08`).
+
+**Bug de prueba encontrado y corregido, no del código de producción**: el primer intento del
+fixture usaba horas fijas (`"08:00"`, `"08:45"`) con el helper `horaFutura`, que recorta cualquier
+hora ya pasada a "ahora + 5 minutos" — con dos horas fijas cercanas entre sí, si ambas ya habían
+pasado, las dos colapsaban al mismo instante y chocaban contra la restricción
+`appointment_professional_no_overlap`. Se reemplazó por un generador de horas que siempre parte
+de la anterior (nunca de un string fijo), mismo espíritu que el fix ya documentado en `HU-098`
+para `plans.test.ts`.
+
+**Quedan afuera, decisión ya tomada en la historia**: `REP-09` (rentabilidad por forma de pago)
+necesita un concepto de "costo financiero" que no existe en ningún lado de `finance`/`payments` —
+construirlo primero sería inventar un requisito de `FIN` no pedido por nadie todavía; falta una
+decisión de producto sobre qué es "costo financiero" acá antes de que `REP-09` tenga sentido.
+`REP-11` (inventario) y `REP-12` (constructor de reportes, además *Could*) quedan para historias
+propias. El hallazgo transversal `REP-02` ("filtro de sucursal solo en 3 de 11 reportes ya
+existentes") tampoco se tocó — es una auditoría/corrección de lo ya construido, no este alta.
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios (sin
+tablas nuevas; la ruta nueva es una lectura no sensible, ya cubierta por `reports.read`).
