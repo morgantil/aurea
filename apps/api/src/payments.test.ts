@@ -341,6 +341,41 @@ describe("conciliación con Mercado Pago (COB-07, HU-059)", () => {
     expect(hueco).toMatchObject({ reason: "missing", tenantId: null });
   });
 
+  it("un pago aprobado en la credencial propia de otro negocio también se concilia (COB-07, HU-112)", async () => {
+    // tenant propio y descartable: `resolveActiveCredential` deshabilita el token global para
+    // siempre en un negocio que "configuró credenciales alguna vez pero ninguna quedó activa"
+    // (ver `resolvePaymentPort`) — crear una credencial para `tenantId` y desactivarla dejaría
+    // el resto de este archivo (incluida la propia suite de reconciliación) sin poder pagar con
+    // el token global nunca más.
+    const tenantCredencialSuelta = `90a7d000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+    const headersSueltos = (await crearSesionDePrueba(app, tenantCredencialSuelta)).headers;
+    const credencial = await app.inject({
+      method: "POST",
+      url: "/v1/payments/credentials",
+      headers: headersSueltos,
+      payload: { environment: "test", accessToken: "TEST-conciliacion-credencial-propia" },
+    });
+    expect(credencial.statusCode, JSON.stringify(credencial.json())).toBe(201);
+
+    const providerPaymentId = `mp-credencial-propia-${Date.now()}`;
+    puerto.simulate(
+      providerPaymentId,
+      { status: "approved", amountMinor: 555_00n, externalReference: null },
+      new Date().toISOString(),
+    );
+
+    const conciliacion = await app.inject({
+      method: "GET",
+      url: `/v1/payments/reconcile?from=${desde}&to=${hasta}`,
+      headers: authOperador,
+    });
+    expect(conciliacion.statusCode, JSON.stringify(conciliacion.json())).toBe(200);
+    const hueco = conciliacion
+      .json()
+      .gaps.find((g: { providerPaymentId: string }) => g.providerPaymentId === providerPaymentId);
+    expect(hueco).toMatchObject({ reason: "missing" });
+  });
+
   it("un pago aprobado cuyo intento quedó pendiente aparece como hueco con el negocio correcto", async () => {
     await darSaldo("150.00");
     portalToken = await emitirTokenPortal();

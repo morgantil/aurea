@@ -259,14 +259,23 @@ export interface ReconciliationGap {
 }
 
 /**
- * Conciliación con Mercado Pago (`COB-07`, `HU-059`): operación de plataforma, no de un negocio
- * — ver la historia para el porqué (una sola cuenta de Mercado Pago compartida hoy).
+ * Conciliación con Mercado Pago (`COB-07`, `HU-059`/`HU-112`): operación de plataforma, no de un
+ * negocio — pero cubre tanto la cuenta compartida como la credencial propia de cada negocio que
+ * configuró una (`COB-01`, `HU-062`); cada una es una cuenta de Mercado Pago distinta, con sus
+ * propios pagos aprobados.
  */
 export async function reconcilePayments(input: {
   from: string;
   to: string;
 }): Promise<{ checked: number; gaps: ReconciliationGap[] }> {
-  const aprobados = await getPaymentPort().listApprovedPayments(input);
+  const credenciales = await allActiveCredentials();
+  const lotes = await Promise.all([
+    getPaymentPort().listApprovedPayments(input),
+    ...credenciales.map((credencial) =>
+      paymentPortForToken(credencial.accessToken).listApprovedPayments(input),
+    ),
+  ]);
+  const aprobados = lotes.flat();
   const huecos: ReconciliationGap[] = [];
 
   await withPlatformTx(async (tx) => {

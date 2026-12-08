@@ -3709,3 +3709,28 @@ al de la credencial propia de cada negocio, aunque esa fábrica (`paymentPortFor
 no para esta.
 
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios.
+
+**✅ 2026-12-08 · `HU-112` — conciliación con Mercado Pago también por credencial propia
+(`COB-07`)**
+Un segundo repaso (tras `HU-107`-`HU-111`) había marcado `COB-07` como "parcial, sin
+decisión clara pendiente" — al revisarlo de cerca resultó ser una pieza mecánica, no una
+decisión: `reconcilePayments` solo pedía los pagos aprobados a la cuenta compartida de la
+plataforma (`getPaymentPort()`); los de un negocio con su propia credencial (`COB-01`, `HU-062`)
+nunca entraban a la conciliación porque viven en otra cuenta de Mercado Pago. La fábrica de
+puertos por credencial (`paymentPortForToken`) y el listado de credenciales activas
+(`allActiveCredentials`) ya existían y ya se usaban juntas en otro lado
+(`fetchPaymentAcrossCredentials`, para resolver el webhook) — reutilizarlas en
+`reconcilePayments` no inventó nada nuevo.
+
+**Bug de prueba encontrado y corregido, no del código de producción**: el primer intento de la
+prueba creaba una credencial propia para el mismo tenant que comparte el resto del archivo
+(`payments.test.ts`), y la desactivaba al terminar. Pero `resolvePaymentPort` tiene una regla
+explícita de `COB-01`: un negocio que "configuró credenciales de pasarela alguna vez pero
+ninguna quedó activa" pierde el respaldo del token global para siempre, no solo mientras esté
+inactiva — es una medida de seguridad deliberada, no un bug. Esa única credencial, ya
+desactivada, rompió todos los pagos con token global del resto del archivo (la propia suite de
+conciliación y la de reembolsos). Se corrigió creando la credencial para un tenant propio y
+descartable, nunca usado para ningún otro pago — el tenant compartido del archivo queda sin
+tocar.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios.

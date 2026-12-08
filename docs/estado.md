@@ -881,6 +881,25 @@ lote) sigue intacto — solo `consumeForAppointment` necesitaba el chequeo previ
 
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios.
 
+## HU-112 — conciliación con Mercado Pago también por credencial propia (COB-07)
+
+`reconcilePayments` solo pedía los pagos aprobados de la cuenta compartida de la plataforma —
+los de un negocio con su propia credencial (`COB-01`, `HU-062`) nunca entraban, porque viven en
+otra cuenta de Mercado Pago. No hacía falta ninguna decisión nueva: `paymentPortForToken` y
+`allActiveCredentials` ya existían y ya se usaban juntas en `fetchPaymentAcrossCredentials`;
+`reconcilePayments` ahora pide los pagos aprobados a la cuenta compartida **y** a cada
+credencial propia activa, antes de buscar huecos — el resto de la lógica no cambió.
+
+**Bug de prueba encontrado y corregido, no del código de producción**: el primer intento de la
+prueba creaba la credencial propia para el mismo tenant que usa el resto del archivo, y la
+desactivaba al final — pero `resolvePaymentPort` deshabilita el token global para un negocio que
+"configuró credenciales alguna vez pero ninguna quedó activa" (`COB-01`), así que esa única
+credencial, aunque desactivada, rompía todos los pagos con token global del resto del archivo
+(conciliación, reembolsos). Se corrigió usando un tenant propio y descartable solo para esa
+credencial, sin tocar el tenant compartido.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios.
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.
