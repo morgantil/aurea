@@ -5,6 +5,7 @@ import {
   assertCanConvert,
   assertDiscountWithinSubtotal,
   assertLine,
+  assertNotSelfAuthorized,
   buildSaleLines,
   discountPercent,
   exceedsDiscountCap,
@@ -119,6 +120,13 @@ describe("estados", () => {
   it("solo autoriza lo que está pendiente (CA-03)", () => {
     expect(() => assertCanAuthorize("pending_authorization")).not.toThrow();
     expect(() => assertCanAuthorize("draft")).toThrow(/no está pendiente/);
+  });
+
+  it("quien pidió el descuento no puede autorizarlo él mismo (VTA-04)", () => {
+    expect(() => assertNotSelfAuthorized("u1", "u1")).toThrow(/no puede autorizar/);
+    expect(() => assertNotSelfAuthorized("u1", "u2")).not.toThrow();
+    expect(() => assertNotSelfAuthorized(null, "u2")).not.toThrow();
+    expect(() => assertNotSelfAuthorized("u1", undefined)).not.toThrow();
   });
 });
 

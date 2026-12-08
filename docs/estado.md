@@ -773,6 +773,23 @@ anulado no arrastra su costo al reporte, sin lógica aparte.
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 129 tablas (+2). `check-authz`:
 145/155 rutas mutantes con permiso (+3).
 
+## HU-105 — tope de descuento por rol y separación pedir/decidir (VTA-04)
+
+`0011-sales-discount-authorization.sql` (`HU-003`) ya había dejado anotado en su propio comentario
+que el tope por rol quedaba fuera de alcance. Se construyó: `sales.discount_cap_role` declara un
+tope propio por rol, que gana sobre el del negocio (el más alto entre los roles del usuario que
+tengan uno configurado) — sin ninguno, sigue rigiendo el tope del negocio, comportamiento
+idéntico al de antes de esta historia.
+
+Las otras dos piezas de la aceptación de `VTA-04` que faltaban: `authorizeQuote` ahora rechaza si
+quien autoriza es la misma persona que pidió el descuento (`sales.quote.discount_requested_by`,
+mismo criterio que `iam.decideApproval`, `HU-083`), y la autorización queda registrada en
+`audit.log` con usuario y fecha — antes solo publicaba un evento de dominio, que no es lo mismo
+que quedar auditado de forma consultable.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 130 tablas (+1). `check-authz`:
+146/156 rutas mutantes con permiso (+1).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

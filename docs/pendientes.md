@@ -3538,3 +3538,30 @@ monto o por sucursal: no pedido por el requisito.
 
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 129 tablas (+2).
 `check-authz`: 145/155 rutas mutantes con permiso (+3).
+
+**✅ 2026-12-08 · `HU-105` — tope de descuento por rol y separación pedir/decidir (`VTA-04`)**
+`0011-sales-discount-authorization.sql` (`HU-003`) ya había anotado, en su propio comentario,
+que el tope por rol quedaba fuera de alcance: "un tope por rol exigiría tocar el catálogo de
+permisos de `iam`, fuera de alcance acá". Esta historia lo cierra: `sales.discount_cap_role`
+(rol, tope) gana sobre el tope del negocio cuando el usuario tiene un rol con tope propio
+configurado — el más alto entre los que tenga, mismo criterio ("unión, no intersección") que ya
+usa la resolución de permisos del proyecto. Sin ningún rol con tope propio, sigue rigiendo el
+tope del negocio tal como estaba.
+
+**Las otras dos piezas de la aceptación de `VTA-04` tampoco estaban, y no eran de rol**:
+`authorizeQuote` nunca comprobaba que quien autoriza no sea quien pidió el descuento — cualquiera
+con `sales.discount.override` podía autorizar su propio presupuesto pendiente. Se agregó
+`sales.quote.discount_requested_by` y el chequeo (`assertNotSelfAuthorized`, mismo criterio y
+mismo mensaje que `iam.decideApproval`, `HU-083`). Tampoco quedaba auditado en ningún lugar
+consultable — solo se publicaba un evento de dominio. Se agregó el registro en `audit.log`
+(mismo patrón que `catalog.price.changed`, `HU-084`), consultable por
+`GET /v1/audit/entity/sales.quote/:id`.
+
+**Decisión documentada, no una ambigüedad sin resolver**: no se conectó esto al mecanismo
+genérico de aprobaciones de `IAM-11` (`iam.approval_request`, `HU-083`) — el estado del
+presupuesto (`pending_authorization`) ya resuelve lo mismo para este caso puntual, y agregar una
+solicitud de aprobación aparte hubiera sido mantener el mismo hecho dos veces. `IAM-11` sigue sin
+ninguna acción real que lo use.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 130 tablas (+1).
+`check-authz`: 146/156 rutas mutantes con permiso (+1).

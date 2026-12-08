@@ -805,6 +805,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-audit':
+        specifier: workspace:*
+        version: link:../audit
       '@aurea/module-crm':
         specifier: workspace:*
         version: link:../crm

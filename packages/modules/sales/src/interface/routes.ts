@@ -12,10 +12,12 @@ import {
   convertQuote,
   createQuote,
   getDiscountCap,
+  getDiscountCapForRole,
   getQuote,
   type SalesContext,
   salesForPatient,
   setDiscountCap,
+  setDiscountCapForRole,
 } from "../application/quote.ts";
 import type { QuoteLine } from "../domain/quote.ts";
 
@@ -140,6 +142,36 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
         throw new DomainError("VALIDATION_FAILED", "capPercent es obligatorio");
       }
       reply.send(await setDiscountCap(contexto(request), Number(body.capPercent)));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Tope de descuento por rol (VTA-04): gana sobre el del negocio si es más alto. */
+  app.get("/v1/sales/discount-policy/roles/:roleId", async (request, reply) => {
+    try {
+      await requirePermission("sales.discount.policy.write")(request as AuthedRequest, reply);
+      const { roleId } = request.params as { roleId: string };
+      reply.send(await getDiscountCapForRole(contexto(request), roleId));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.put("/v1/sales/discount-policy/roles/:roleId", async (request, reply) => {
+    try {
+      await requirePermission("sales.discount.policy.write")(request as AuthedRequest, reply);
+      const { roleId } = request.params as { roleId: string };
+      const body = request.body as { capPercent?: number };
+      if (body?.capPercent === undefined) {
+        throw new DomainError("VALIDATION_FAILED", "capPercent es obligatorio");
+      }
+      reply.send(
+        await setDiscountCapForRole(contexto(request), {
+          roleId,
+          capPercent: Number(body.capPercent),
+        }),
+      );
     } catch (error) {
       fallo(reply, error);
     }

@@ -334,6 +334,189 @@ describe("ventas", () => {
   });
 });
 
+describe("tope de descuento por rol y separación pedir/decidir (VTA-04)", () => {
+  async function crearUsuarioConRol(
+    email: string,
+    permissions: { permission: string; scope: string }[],
+  ): Promise<{ userId: string; roleId: string; headers: Record<string, string> }> {
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: { key: `${email.split("@")[0]}-rol`, name: email, permissions },
+    });
+    const roleId = rol.json().roleId as string;
+    const password = "Pr#ueba-vta-04-12345";
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers,
+      payload: { email, fullName: email, password },
+    });
+    const userId = alta.json().userId as string;
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId, roleId },
+    });
+    const login = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      headers: { "x-tenant-id": tenantId },
+      payload: { email, password },
+    });
+    return {
+      userId,
+      roleId,
+      headers: {
+        "x-tenant-id": tenantId,
+        "x-user-id": userId,
+        authorization: `Bearer ${login.json().token}`,
+      },
+    };
+  }
+
+  it("un rol con tope propio más alto permite un descuento mayor sin quedar pendiente", async () => {
+    const usuario = await crearUsuarioConRol(`tope-alto-${Date.now()}@test.aurea`, [
+      { permission: "sales.quote.create", scope: "cartera" },
+    ]);
+    await app.inject({
+      method: "PUT",
+      url: `/v1/sales/discount-policy/roles/${usuario.roleId}`,
+      headers,
+      payload: { capPercent: 50 },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientId}/owner`,
+      headers,
+      payload: { ownerUserId: usuario.userId },
+    });
+
+    const presupuesto = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers: usuario.headers,
+      payload: { branchId: BRANCH, patientId },
+    });
+    const otroQuoteId = presupuesto.json().quoteId as string;
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/lines`,
+      headers: usuario.headers,
+      payload: { description: "Botox", quantity: 1, unitPrice: "1000.00" },
+    });
+
+    // 30 %: por encima del tope del negocio (20 %, cambiado en la prueba anterior), pero por
+    // debajo del tope de este rol (50 %) — no debería quedar pendiente.
+    const descuento = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/lines`,
+      headers: usuario.headers,
+      payload: {
+        kind: "discount",
+        description: "Descuento con tope de rol",
+        quantity: 1,
+        unitPrice: "300.00",
+        reason: "el rol tiene tope propio",
+      },
+    });
+    expect(descuento.statusCode, JSON.stringify(descuento.json())).toBe(201);
+    expect(descuento.json().status).toBe("draft");
+  });
+
+  it("quien pidió el descuento no puede autorizar el mismo presupuesto, y la autorización de otra persona queda auditada", async () => {
+    const usuario = await crearUsuarioConRol(`pide-descuento-${Date.now()}@test.aurea`, [
+      { permission: "sales.quote.create", scope: "cartera" },
+    ]);
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientId}/owner`,
+      headers,
+      payload: { ownerUserId: usuario.userId },
+    });
+
+    const presupuesto = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers: usuario.headers,
+      payload: { branchId: BRANCH, patientId },
+    });
+    const otroQuoteId = presupuesto.json().quoteId as string;
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/lines`,
+      headers: usuario.headers,
+      payload: { description: "Botox", quantity: 1, unitPrice: "1000.00" },
+    });
+    const descuento = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/lines`,
+      headers: usuario.headers,
+      payload: {
+        kind: "discount",
+        description: "Descuento grande",
+        quantity: 1,
+        unitPrice: "300.00",
+        reason: "sin tope de rol, sin excepción",
+      },
+    });
+    expect(descuento.json().status).toBe("pending_authorization");
+
+    // se le agrega la excepción al mismo usuario: tiene el permiso para autorizar, pero es quien
+    // pidió este descuento puntual — el permiso no alcanza.
+    const rolConExcepcion = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: `excepcion-para-${usuario.userId}`,
+        name: "Excepción agregada",
+        permissions: [{ permission: "sales.discount.override", scope: "tenant" }],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: usuario.userId, roleId: rolConExcepcion.json().roleId },
+    });
+
+    const autorizaPropio = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/authorize`,
+      headers: usuario.headers,
+    });
+    expect(autorizaPropio.statusCode, JSON.stringify(autorizaPropio.json())).toBe(403);
+
+    const autorizaOtro = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${otroQuoteId}/authorize`,
+      headers, // admin: otra persona, con la excepción
+    });
+    expect(autorizaOtro.statusCode, JSON.stringify(autorizaOtro.json())).toBe(200);
+    expect(autorizaOtro.json().status).toBe("draft");
+
+    const auditoria = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/sales.quote/${otroQuoteId}`,
+      headers,
+    });
+    expect(auditoria.statusCode, JSON.stringify(auditoria.json())).toBe(200);
+    const entrada = auditoria
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "sales.quote.authorized");
+    expect(entrada, JSON.stringify(auditoria.json())).toBeTruthy();
+    expect(entrada.actor_user_id).toBe(sesionAdmin.userId);
+    expect(entrada.detail.after).toMatchObject({
+      status: "draft",
+      authorizedBy: sesionAdmin.userId,
+    });
+    expect(entrada.detail.before).toMatchObject({ status: "pending_authorization" });
+  });
+});
+
 describe("alcance de cartera en ventas (HU-093)", () => {
   it("con alcance de cartera, no puede crear ni convertir presupuestos de un cliente ajeno", async () => {
     const rep = await crearUsuarioSinPermisos(app, tenantId, sesionAdmin);

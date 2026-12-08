@@ -175,3 +175,19 @@ export function assertCanAuthorize(status: QuoteStatus): void {
     );
   }
 }
+
+/**
+ * Separación pedir/decidir (VTA-04): quien pidió el descuento que dejó el presupuesto pendiente
+ * no puede ser quien lo autoriza — mismo criterio que `iam.decideApproval` (HU-083).
+ */
+export function assertNotSelfAuthorized(
+  requestedBy: string | null,
+  authorizedBy: string | undefined,
+): void {
+  if (requestedBy && authorizedBy && requestedBy === authorizedBy) {
+    throw new DomainError(
+      "FORBIDDEN",
+      "quien pidió el descuento no puede autorizar el mismo presupuesto",
+    );
+  }
+}

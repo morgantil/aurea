@@ -4,12 +4,14 @@
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { record } from "@aurea/module-audit";
 import { assertPatientInCartera } from "@aurea/module-crm";
 import {
   assertCanAuthorize,
   assertCanConvert,
   assertDiscountWithinSubtotal,
   assertLine,
+  assertNotSelfAuthorized,
   buildSaleLines,
   exceedsDiscountCap,
   type QuoteLine,
@@ -49,13 +51,64 @@ export async function createQuote(
   });
 }
 
-/** Tope de descuento vigente del negocio; `DEFAULT_DISCOUNT_CAP_PERCENT` si nunca se configuró. */
-async function discountCapPercent(tx: Tx, tenantId: TenantId): Promise<number> {
+/**
+ * Tope de descuento vigente para este usuario (VTA-04): el más alto entre los roles que tiene
+ * con un tope propio configurado; sin ninguno, el del negocio (o el valor por defecto, si tampoco
+ * se configuró ese). "Más alto gana" porque un usuario tiene la unión de lo que le dan sus
+ * roles, nunca la intersección — mismo criterio que la resolución de permisos del proyecto.
+ */
+async function discountCapPercent(tx: Tx, tenantId: TenantId, userId?: UserId): Promise<number> {
+  if (userId) {
+    const { rows: porRol } = await tx.query(
+      `SELECT max(c.cap_percent) AS cap
+         FROM iam.role_assignment ra
+         JOIN sales.discount_cap_role c ON c.role_id = ra.role_id
+        WHERE ra.user_id = $1`,
+      [userId],
+    );
+    if (porRol[0]?.cap !== null && porRol[0]?.cap !== undefined) {
+      return Number(porRol[0].cap);
+    }
+  }
   const { rows } = await tx.query(
     "SELECT cap_percent FROM sales.discount_policy WHERE tenant_id = $1",
     [tenantId],
   );
   return rows[0] ? Number(rows[0].cap_percent) : DEFAULT_DISCOUNT_CAP_PERCENT;
+}
+
+/** Tope de descuento de un rol (VTA-04). */
+export async function setDiscountCapForRole(
+  context: SalesContext,
+  input: { roleId: string; capPercent: number },
+): Promise<{ roleId: string; capPercent: number }> {
+  if (!(input.capPercent >= 0 && input.capPercent <= 100)) {
+    throw new DomainError("VALIDATION_FAILED", "el tope debe estar entre 0 y 100");
+  }
+  return withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO sales.discount_cap_role (tenant_id, role_id, cap_percent, created_by, updated_by)
+       VALUES ($1, $2, $3, $4, $4)
+       ON CONFLICT (tenant_id, role_id) DO UPDATE
+         SET cap_percent = $3, updated_by = $4, updated_at = now(),
+             version = sales.discount_cap_role.version + 1`,
+      [context.tenantId, input.roleId, input.capPercent, context.userId ?? null],
+    );
+    return { roleId: input.roleId, capPercent: input.capPercent };
+  });
+}
+
+export async function getDiscountCapForRole(
+  context: SalesContext,
+  roleId: string,
+): Promise<{ roleId: string; capPercent: number | null }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT cap_percent FROM sales.discount_cap_role WHERE role_id = $1",
+      [roleId],
+    );
+    return { roleId, capPercent: rows[0] ? Number(rows[0].cap_percent) : null };
+  });
 }
 
 /** Configura el tope de descuento del negocio (VTA-03/CA-03). */
@@ -160,11 +213,14 @@ export async function addQuoteLine(
         unitMinor: 0n,
         totalMinor: BigInt(row.total_minor),
       }));
-      const cap = await discountCapPercent(tx, context.tenantId);
+      const cap = await discountCapPercent(tx, context.tenantId, context.userId);
       if (exceedsDiscountCap(lines, cap)) {
         await tx.query(
-          "UPDATE sales.quote SET status = 'pending_authorization', updated_at = now(), version = version + 1 WHERE id = $1",
-          [quoteId],
+          `UPDATE sales.quote
+              SET status = 'pending_authorization', discount_requested_by = $2,
+                  updated_at = now(), version = version + 1
+            WHERE id = $1`,
+          [quoteId, context.userId ?? null],
         );
         status = "pending_authorization";
       }
@@ -184,12 +240,14 @@ export async function authorizeQuote(
   quoteId: string,
 ): Promise<{ quoteId: string; status: "draft" }> {
   return withTenantTx(context, async (tx) => {
-    const { rows } = await tx.query("SELECT status FROM sales.quote WHERE id = $1 FOR UPDATE", [
-      quoteId,
-    ]);
+    const { rows } = await tx.query(
+      "SELECT status, discount_requested_by FROM sales.quote WHERE id = $1 FOR UPDATE",
+      [quoteId],
+    );
     const fila = rows[0];
     if (!fila) throw new DomainError("NOT_FOUND", "el presupuesto no existe", { quoteId });
     assertCanAuthorize(fila.status as QuoteStatus);
+    assertNotSelfAuthorized(fila.discount_requested_by, context.userId);
 
     await tx.query(
       "UPDATE sales.quote SET status = 'draft', updated_at = now(), version = version + 1 WHERE id = $1",
@@ -203,6 +261,15 @@ export async function authorizeQuote(
         payload: { quoteId },
       }),
     );
+    await record(tx, context, {
+      action: "sales.quote.authorized",
+      entityType: "sales.quote",
+      entityId: quoteId,
+      detail: {
+        before: { status: fila.status, requestedBy: fila.discount_requested_by },
+        after: { status: "draft", authorizedBy: context.userId ?? null },
+      },
+    });
     return { quoteId, status: "draft" as const };
   });
 }
