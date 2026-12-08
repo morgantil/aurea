@@ -108,6 +108,19 @@ export function assertProduct(input: {
   }
 }
 
+/**
+ * Un insumo inactivo no se puede consumir ni comprar (INV-01) — ajustes y transferencias siguen
+ * permitidos, el requisito solo nombra esos dos casos.
+ */
+export function assertProductActive(active: boolean): void {
+  if (!active) {
+    throw new DomainError(
+      "PRECONDITION_FAILED",
+      "el insumo está inactivo: no se puede consumir ni comprar",
+    );
+  }
+}
+
 /** Un consumo no puede ser cero: no tiene sentido descontar nada. */
 export function assertConsumption(quantityScaled: number): void {
   if (!Number.isInteger(quantityScaled) || quantityScaled <= 0) {

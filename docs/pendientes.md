@@ -3637,3 +3637,27 @@ para plantillas previas a esta historia.
 
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 132 tablas (+1).
 `check-authz`: 149/159 rutas mutantes con permiso (+1).
+
+**✅ 2026-12-08 · `HU-109` — insumo con proveedor habitual, conservación, y bloqueo al estar
+inactivo (`INV-01`)**
+Al agregar las dos piezas de `INV-01` que faltaban (`supplier`, `storage_conditions`, texto
+libre) se encontró que la otra mitad del requisito tampoco se cumplía: `inventory.product.active`
+solo se usaba para filtrar `listProducts`/`stockByBranch` — nunca se chequeaba antes de un
+movimiento. Se podía recibir y consumir stock de un insumo ya desactivado sin ningún error.
+
+**Fix**: el bloqueo se agregó en `moveInTx`, el punto único por el que pasa cualquier entrada
+(`in`) o salida (`out`) real, para que cubra automáticamente a `moveStock`, `receiveLot`,
+`consumeLot` y `consumeForAppointment` sin tocar cada uno. Un ajuste por conteo (`adjustStock`)
+también se asienta como `in`/`out` por dentro —no existe un `MovementKind` "adjust" real en el
+movimiento— así que necesitó un flag explícito (`skipActiveCheck`) para no quedar bloqueado: el
+requisito solo nombra "consumir" y "comprar", no ajustar.
+
+**Hallazgo incidental, corregido en la misma rama**: no existía ninguna forma de desactivar un
+insumo desde la API — `active` solo se podía fijar en la creación. Sin eso, "inactivo" no era
+algo alcanzable, y la corrección de arriba hubiera quedado sin poder probarse ni usarse. Se
+agregaron `deactivateProduct`/`activateProduct` (`POST /v1/inventory/products/:id/deactivate` y
+`.../activate`), mismo patrón que `org.deactivateBranch`.
+
+`pnpm verify` completo en verde salvo lo ya conocido (incluida una de las tres pruebas
+dependientes del reloj ya documentadas, que pasó sola al re-correrla). `check-rls` sin cambios
+(columnas nuevas, no tabla). `check-authz`: 151/161 rutas mutantes con permiso (+2).

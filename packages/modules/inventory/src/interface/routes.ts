@@ -7,10 +7,12 @@ import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { listServiceConsumption, removeServiceConsumption } from "../application/consumption.ts";
 import {
+  activateProduct,
   adjustStock,
   consumeForAppointment,
   consumeLot,
   createProduct,
+  deactivateProduct,
   disableProductBranch,
   enableProductBranch,
   type InventoryContext,
@@ -63,6 +65,8 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
         price?: string;
         minStock?: number;
         categoryId?: string;
+        supplier?: string;
+        storageConditions?: string;
       };
       if (!body?.code || !body?.name) {
         throw new DomainError("VALIDATION_FAILED", "code y name son obligatorios");
@@ -76,8 +80,31 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
           ...(body.price ? { priceMinor: parse(body.price, "ARS").amount } : {}),
           ...(body.minStock !== undefined ? { minStock: body.minStock } : {}),
           ...(body.categoryId ? { categoryId: body.categoryId } : {}),
+          ...(body.supplier ? { supplier: body.supplier } : {}),
+          ...(body.storageConditions ? { storageConditions: body.storageConditions } : {}),
         }),
       );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Activa o desactiva un insumo (INV-01): inactivo, no se puede consumir ni comprar. */
+  app.post("/v1/inventory/products/:id/deactivate", async (request, reply) => {
+    try {
+      await requirePermission("inventory.product.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      reply.send(await deactivateProduct(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/inventory/products/:id/activate", async (request, reply) => {
+    try {
+      await requirePermission("inventory.product.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      reply.send(await activateProduct(contexto(request), id));
     } catch (error) {
       fallo(reply, error);
     }

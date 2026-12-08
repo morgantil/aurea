@@ -13,6 +13,7 @@ import {
   assertExpiredConsumptionReason,
   assertLot,
   assertProduct,
+  assertProductActive,
   fromScaled,
   isLotExpired,
   isLowStock,
@@ -39,6 +40,8 @@ export async function createProduct(
     minStock?: number;
     trackStock?: boolean;
     categoryId?: string;
+    supplier?: string;
+    storageConditions?: string;
   },
 ): Promise<{ productId: string }> {
   assertProduct({
@@ -52,8 +55,9 @@ export async function createProduct(
     const id = uuidv7();
     await tx.query(
       `INSERT INTO inventory.product
-         (tenant_id, id, code, name, unit, cost_minor, price_minor, min_stock, track_stock, category_id, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+         (tenant_id, id, code, name, unit, cost_minor, price_minor, min_stock, track_stock,
+          category_id, supplier, storage_conditions, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [
         context.tenantId,
         id,
@@ -65,6 +69,8 @@ export async function createProduct(
         input.minStock ?? 0,
         input.trackStock ?? true,
         input.categoryId ?? null,
+        input.supplier ?? null,
+        input.storageConditions ?? null,
         context.userId ?? null,
       ],
     );
@@ -80,7 +86,8 @@ export async function createProduct(
 export async function listProducts(context: InventoryContext, branchId?: string) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT id, code, name, unit, cost_minor, price_minor, min_stock, track_stock, active, category_id
+      `SELECT id, code, name, unit, cost_minor, price_minor, min_stock, track_stock, active,
+              category_id, supplier, storage_conditions
          FROM inventory.product WHERE active ORDER BY name`,
     );
 
@@ -114,6 +121,33 @@ export async function listProducts(context: InventoryContext, branchId?: string)
         minStock: Number(row.min_stock),
       }));
   });
+}
+
+/** Desactiva un insumo (INV-01): a partir de ahí, `moveInTx` le bloquea entradas y salidas. */
+export async function deactivateProduct(
+  context: InventoryContext,
+  productId: string,
+): Promise<{ productId: string; active: false }> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      "UPDATE inventory.product SET active = false, updated_at = now(), updated_by = $2, version = version + 1 WHERE id = $1",
+      [productId, context.userId ?? null],
+    );
+  });
+  return { productId, active: false };
+}
+
+export async function activateProduct(
+  context: InventoryContext,
+  productId: string,
+): Promise<{ productId: string; active: true }> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      "UPDATE inventory.product SET active = true, updated_at = now(), updated_by = $2, version = version + 1 WHERE id = $1",
+      [productId, context.userId ?? null],
+    );
+  });
+  return { productId, active: true };
 }
 
 export async function enableProductBranch(
@@ -164,6 +198,8 @@ interface MoveInput {
   reference?: string;
   allowNegative?: boolean;
   lotId?: string;
+  /** Un ajuste por conteo se asienta como `in`/`out` pero no es "comprar" ni "consumir" (INV-01). */
+  skipActiveCheck?: boolean;
 }
 
 /** Movimiento dentro de una transacción ya abierta. */
@@ -174,6 +210,15 @@ async function moveInTx(
 ): Promise<{ quantity: string; movementId: string }> {
   if (!Number.isInteger(input.quantityScaled) || input.quantityScaled <= 0) {
     throw new DomainError("VALIDATION_FAILED", "la cantidad debe ser positiva");
+  }
+
+  // INV-01: un insumo inactivo no se puede consumir (`out`) ni comprar (`in`) — un ajuste o una
+  // transferencia sí siguen permitidos, el requisito solo nombra esos dos casos.
+  if (!input.skipActiveCheck && (input.kind === "in" || input.kind === "out")) {
+    const producto = await tx.query("SELECT active FROM inventory.product WHERE id = $1", [
+      input.productId,
+    ]);
+    assertProductActive(producto.rows[0]?.active ?? true);
   }
 
   const actual = await tx.query(
@@ -298,6 +343,7 @@ export async function adjustStock(
       quantityScaled: ajuste.quantityScaled,
       reason: input.reason,
       reference: "conteo físico",
+      skipActiveCheck: true,
     });
 
     return { quantity: resultado.quantity, adjusted: true };

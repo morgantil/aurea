@@ -7,6 +7,7 @@ import {
   assertExpiredConsumptionReason,
   assertLot,
   assertProduct,
+  assertProductActive,
   fromScaled,
   isLotExpired,
   isLowStock,
@@ -110,6 +111,11 @@ describe("productos y consumos", () => {
   it("el consumo debe ser positivo", () => {
     expect(() => assertConsumption(0)).toThrow(/mayor que cero/);
     expect(() => assertConsumption(500)).not.toThrow();
+  });
+
+  it("un insumo inactivo no se puede consumir ni comprar (INV-01)", () => {
+    expect(() => assertProductActive(false)).toThrow(/inactivo/);
+    expect(() => assertProductActive(true)).not.toThrow();
   });
 });
 

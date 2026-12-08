@@ -838,6 +838,21 @@ versión 1 retroactiva con los campos que ya tenían.
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 132 tablas (+1). `check-authz`:
 149/159 rutas mutantes con permiso (+1).
 
+## HU-109 — insumo con proveedor habitual, conservación, y bloqueo al estar inactivo (INV-01)
+
+Faltaban las dos últimas piezas de la definición de `INV-01` (`supplier`, `storage_conditions`,
+texto libre en `inventory.product`) y, al revisar el código para agregarlas, se encontró que la
+aceptación tampoco se cumplía: `active` solo filtraba listados, nada impedía recibir ni consumir
+stock de un insumo desactivado. Se agregó el bloqueo en `moveInTx` —el punto único por el que
+pasa cualquier entrada o salida— para los movimientos `in`/`out` reales; un ajuste por conteo
+sigue permitido (se asienta como `in`/`out` por dentro, pero no es "comprar" ni "consumir", así
+que lleva un `skipActiveCheck` explícito). También se agregó `deactivateProduct`/
+`activateProduct`, que no existían: sin ellos, "inactivo" no era algo que se pudiera lograr desde
+la API.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls` sin cambios (columnas nuevas,
+no tabla). `check-authz`: 151/161 rutas mutantes con permiso (+2).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

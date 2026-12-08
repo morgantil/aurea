@@ -549,3 +549,97 @@ describe("categoría y disponibilidad por sucursal de un producto (CAT-02)", () 
     );
   });
 });
+
+describe("proveedor, conservación y bloqueo al estar inactivo (INV-01)", () => {
+  it("se crea con proveedor habitual y condiciones de conservación, y aparece así en el listado", async () => {
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: {
+        code: `con-proveedor-${Date.now()}`,
+        name: "Insumo con proveedor",
+        supplier: "Droguería del Sur",
+        storageConditions: "Refrigerado entre 2 y 8 °C",
+      },
+    });
+    expect(producto.statusCode, JSON.stringify(producto.json())).toBe(201);
+    const productId = producto.json().productId;
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/inventory/products",
+      headers,
+    });
+    const fila = (
+      listado.json().products as {
+        id: string;
+        supplier: string;
+        storage_conditions: string;
+      }[]
+    ).find((p) => p.id === productId);
+    expect(fila).toMatchObject({
+      supplier: "Droguería del Sur",
+      storage_conditions: "Refrigerado entre 2 y 8 °C",
+    });
+  });
+
+  it("un insumo inactivo no se puede comprar ni consumir, pero sí ajustar", async () => {
+    const SUCURSAL = "aaaaaaaa-0000-4000-8000-00000000000a";
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: { code: `inactivo-${Date.now()}`, name: "Insumo a desactivar" },
+    });
+    const productId = producto.json().productId;
+
+    const desactivar = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/products/${productId}/deactivate`,
+      headers,
+    });
+    expect(desactivar.statusCode, JSON.stringify(desactivar.json())).toBe(200);
+    expect(desactivar.json().active).toBe(false);
+
+    const comprar = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/movements",
+      headers,
+      payload: { branchId: SUCURSAL, productId, kind: "in", quantity: 10, reason: "compra" },
+    });
+    expect(comprar.statusCode, JSON.stringify(comprar.json())).toBe(412);
+
+    const consumir = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/movements",
+      headers,
+      payload: { branchId: SUCURSAL, productId, kind: "out", quantity: 1, reason: "consumo" },
+    });
+    expect(consumir.statusCode, JSON.stringify(consumir.json())).toBe(412);
+
+    // un ajuste por conteo sigue permitido: no es "consumir" ni "comprar"
+    const ajustar = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/adjust",
+      headers,
+      payload: { branchId: SUCURSAL, productId, counted: 5, reason: "conteo físico" },
+    });
+    expect(ajustar.statusCode, JSON.stringify(ajustar.json())).toBe(200);
+
+    const reactivar = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/products/${productId}/activate`,
+      headers,
+    });
+    expect(reactivar.json().active).toBe(true);
+
+    const compraOk = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/movements",
+      headers,
+      payload: { branchId: SUCURSAL, productId, kind: "in", quantity: 10, reason: "compra" },
+    });
+    expect(compraOk.statusCode, JSON.stringify(compraOk.json())).toBe(201);
+  });
+});

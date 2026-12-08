@@ -4,10 +4,12 @@
 
 export { listServiceConsumption, removeServiceConsumption } from "./src/application/consumption.ts";
 export {
+  activateProduct,
   adjustStock,
   consumeForAppointment,
   consumeLot,
   createProduct,
+  deactivateProduct,
   disableProductBranch,
   enableProductBranch,
   type InventoryContext,
@@ -27,6 +29,7 @@ export {
   assertExpiredConsumptionReason,
   assertLot,
   assertProduct,
+  assertProductActive,
   fromScaled,
   isLotExpired,
   isLowStock,
