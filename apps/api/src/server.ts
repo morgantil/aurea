@@ -28,6 +28,7 @@ import { integrationsRoutes } from "@aurea/module-integrations";
 import { inventoryRoutes } from "@aurea/module-inventory";
 import { orgRoutes } from "@aurea/module-org";
 import { paymentsRoutes } from "@aurea/module-payments";
+import { planRoutes, catalogRoutes as plansCatalogRoutes } from "@aurea/module-plans";
 import { platformRoutes } from "@aurea/module-platform";
 import { portalRoutes } from "@aurea/module-portal";
 import { recordsRoutes } from "@aurea/module-records";
@@ -226,6 +227,8 @@ export function buildServer() {
   app.register(paymentsRoutes);
   app.register(copilotRoutes);
   app.register(integrationsRoutes);
+  app.register(plansCatalogRoutes);
+  app.register(planRoutes);
 
   return app;
 }

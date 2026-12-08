@@ -3350,3 +3350,33 @@ falta decidir antes de construirlo. También queda afuera el enganche automátic
 módulo, no algo conectado solo.
 → Lo destraba: implementar `HU-098` (migraciones, dominio, aplicación, rutas y pruebas) en su
 propia rama — recién ahí se puede marcar `PLN` como resuelto en `cobertura-requisitos.md`.
+
+**✅ 2026-12-08 · `HU-098` implementada — `PLN` tiene código (7 de 10 requisitos, los `Must`)**
+`packages/modules/plans` nuevo: tres tablas (`plan_definition`, `plan`, `plan_movement`, esta
+última de solo inserción, `forbid_mutation` igual que `finance.journal_line`), seis permisos
+(`plans.catalog.read`/`write` tenant-wide, `plans.plan.read`/`write`,
+`plans.consumption.override`/`reverse` con alcance de cartera) y las rutas bajo `/v1/plans/*`.
+`consumeSession` lee `scheduling.appointment` directamente dentro de su propia transacción (mismo
+patrón que `engagement.sendSatisfactionSurvey` con `survey.ts`, sin declarar dependencia de
+`@aurea/module-scheduling`), bloquea la fila del plan con `FOR UPDATE` antes de calcular el saldo
+y usa `appointment:<id>` como clave de idempotencia — verificado con una prueba de concurrencia
+real (`Promise.allSettled` sobre dos turnos distintos contra un plan con una sola unidad: una sola
+consume, la otra se rechaza) y una de reintento (el mismo turno dos veces no duplica el
+movimiento). La excepción sin saldo (`PLN-09`) factura la deuda llamando a
+`finance.chargePenalty` después de confirmada la transacción propia — no atómico entre los dos
+módulos, mismo nivel de tolerancia que ya acepta `AGE-15`/`HU-091` para la penalidad de
+cancelación (ambos casos usan una clave de idempotencia como red de seguridad, no una transacción
+compartida).
+
+Durante la escritura de las pruebas de aceptación aparecieron turnos fallando con 400 al
+agendarlos: la ayuda de prueba calculaba el horario de cada turno con un desplazamiento aleatorio
+de hasta una hora sobre una base de 3 horas, y con ~15 turnos para el mismo profesional en ese
+archivo la probabilidad de que dos cayeran dentro del mismo bloque de 30 minutos era alta — no un
+bug del módulo, un defecto de la propia ayuda de prueba. Se corrigió con un contador que le da a
+cada turno su propia hora, nunca repetida.
+
+`PLN-07` (vencimiento con aviso previo), `PLN-08` (transferencia) y `PLN-10` (congelamiento) siguen
+sin construir, según lo ya decidido en la historia — no es una omisión nueva. `pnpm verify`
+completo en verde salvo lo ya conocido (`check:boundaries` por versión de Node, el lint de
+Markdown de historias viejas). `check-rls`: 125 tablas (+3). `check-authz`: 135/145 rutas mutantes
+con permiso (+5, las cinco nuevas de este módulo).

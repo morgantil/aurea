@@ -626,20 +626,36 @@ no a un cliente). `copilot` sigue pendiente, mismo motivo que antes.
 versión de Node, el lint de Markdown de historias viejas, y las mismas pruebas dependientes del
 reloj de `HU-096` — ninguna relacionada con esta historia).
 
-## HU-098 — historia de `PLN` (planes prepagos de sesiones), sin código todavía
+## HU-098 — `PLN` implementado: catálogo de planes y consumo de sesiones
 
-Paso previo exigido por la regla 12: `packages/modules/plans` es un scaffold vacío desde siempre
-(hallazgo del 2026-12-06, ver `pendientes.md`) y no se toca código sin historia aprobada. `HU-098`
-decide el alcance (los 7 requisitos _Must_ de los 10: catálogo, alta, detalle, consumo vinculado a
-turno/profesional, movimientos, saldo derivado con concurrencia, excepción de consumo sin saldo) y
-el diseño (tres tablas — `plan_definition`/`plan`/`plan_movement` — con el `kind` del movimiento
-como `text` sin `CHECK`, a propósito, para que vencimiento/transferencia/congelamiento se agreguen
-después sin migrar el tipo de columna; consumo como acción explícita del staff, nunca automática;
-la excepción de saldo reutiliza `finance.chargePenalty`). `PLN-07`/`08`/`10` (_Should_/_Could_)
-quedan explícitamente afuera, cada uno con lo que haría falta decidir antes de construirlo.
+`packages/modules/plans` deja de ser el scaffold vacío que era desde el principio (hallazgo del
+2026-12-06). Construidos los 7 requisitos _Must_ de los 10: catálogo de planes con vigencia,
+sucursales habilitadas y transferibilidad declarada (`PLN-01`); alta a un cliente por venta o
+asignación manual, copiando total de unidades/sucursales/valor de unidad de la definición al
+emitir (`PLN-02`/`03`); consumo de sesión vinculado al turno y al profesional que atendió, con
+bloqueo por vencimiento y por sucursal no habilitada (`PLN-04`); movimientos de solo inserción
+(alta, consumo, reversa) que permiten reconstruir el saldo en cualquier fecha pasada (`PLN-05`);
+saldo siempre derivado — nunca una columna — con el bloqueo de fila (`SELECT ... FOR UPDATE`) y la
+clave de idempotencia por turno que garantizan que dos consumos simultáneos sobre la última unidad
+dejan uno solo exitoso y que reintentar el mismo consumo nunca lo duplica (`PLN-06`); y la
+excepción de consumo sin saldo, gateada por un permiso sensible propio
+(`plans.consumption.override`) que la ruta exige solo cuando el cuerpo pide la excepción, con la
+deuda generada reutilizando `finance.chargePenalty` en vez de un segundo mecanismo de cargo a
+cuenta corriente (`PLN-09`).
 
-Esta historia **no** implementa nada: es la aprobación previa. La implementación (migraciones,
-dominio, aplicación, rutas, permisos y pruebas) es la rama que sigue, todavía no abierta.
+`kind` en `plans.plan_movement` es `text` sin `CHECK` a propósito: agregar vencimiento,
+transferencia o congelamiento (`PLN-07`/`08`/`10`, _Should_/_Could_, explícitamente afuera de esta
+historia) es código nuevo, no una migración que toque el tipo de columna. El alcance "cartera" se
+hizo cumplir desde el primer commit del módulo (no quedó como hueco a resolver después, a
+diferencia de `crm`/`sales`/`engagement` en su momento): seis permisos nuevos
+(`plans.catalog.read`/`write` tenant-wide, `plans.plan.read`/`write`,
+`plans.consumption.override`/`reverse` con alcance de cartera).
+
+`pnpm verify` en verde salvo lo ya conocido (`check:boundaries`/`boundaries.test.ts` por versión
+de Node y el lint de Markdown de historias viejas) — ni siquiera aparecieron esta vez las pruebas
+dependientes del reloj anotadas desde `HU-096`, por el horario en que corrió la suite.
+`check-rls`: 125 tablas con aislamiento correcto (+3 por este módulo). `check-authz`: 135 rutas
+mutantes de 145 con permiso declarado (+5, las cinco nuevas de este módulo).
 
 ## Interfaz
 

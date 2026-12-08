@@ -7,5 +7,12 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@aurea/db": "workspace:*",
+    "@aurea/kernel": "workspace:*",
+    "@aurea/module-crm": "workspace:*",
+    "@aurea/module-finance": "workspace:*",
+    "@aurea/module-iam": "workspace:*"
   }
 }

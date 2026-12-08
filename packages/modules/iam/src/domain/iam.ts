@@ -450,6 +450,30 @@ export const PERMISSIONS: Record<
     scope: "cartera",
   },
 
+  "plans.catalog.read": { description: "Ver el catálogo de planes prepagos", scope: "tenant" },
+  "plans.catalog.write": {
+    description: "Crear y editar planes del catálogo",
+    scope: "tenant",
+  },
+  "plans.plan.read": {
+    description: "Ver los planes emitidos a un cliente y sus movimientos",
+    scope: "cartera",
+  },
+  "plans.plan.write": {
+    description: "Emitir un plan a un cliente y consumir una sesión",
+    scope: "cartera",
+  },
+  "plans.consumption.override": {
+    description: "Consumir una sesión sin saldo, generando deuda en la cuenta corriente",
+    scope: "cartera",
+    sensitive: true,
+  },
+  "plans.consumption.reverse": {
+    description: "Revertir el consumo de una sesión de un plan",
+    scope: "cartera",
+    sensitive: true,
+  },
+
   "audit.event.write": {
     description: "Registrar un evento de auditoría manual",
     scope: "tenant",

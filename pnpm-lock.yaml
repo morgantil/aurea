@@ -271,6 +271,9 @@ importers:
       '@aurea/module-payments':
         specifier: workspace:*
         version: link:../../packages/modules/payments
+      '@aurea/module-plans':
+        specifier: workspace:*
+        version: link:../../packages/modules/plans
       '@aurea/module-platform':
         specifier: workspace:*
         version: link:../../packages/modules/platform
@@ -675,7 +678,23 @@ importers:
         specifier: workspace:*
         version: link:../platform
 
-  packages/modules/plans: {}
+  packages/modules/plans:
+    dependencies:
+      '@aurea/db':
+        specifier: workspace:*
+        version: link:../../db
+      '@aurea/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aurea/module-crm':
+        specifier: workspace:*
+        version: link:../crm
+      '@aurea/module-finance':
+        specifier: workspace:*
+        version: link:../finance
+      '@aurea/module-iam':
+        specifier: workspace:*
+        version: link:../iam
 
   packages/modules/platform:
     dependencies:

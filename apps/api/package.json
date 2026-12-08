@@ -35,6 +35,7 @@
     "@aurea/module-inventory": "workspace:*",
     "@aurea/module-org": "workspace:*",
     "@aurea/module-payments": "workspace:*",
+    "@aurea/module-plans": "workspace:*",
     "@aurea/module-platform": "workspace:*",
     "@aurea/module-portal": "workspace:*",
     "fastify": "5.12.8"
