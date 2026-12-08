@@ -354,9 +354,17 @@ export async function createPackage(
 
     for (const item of input.items) {
       await tx.query(
-        `INSERT INTO catalog.package_item (tenant_id, package_id, service_id, quantity, created_by)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [context.tenantId, packageId, item.serviceId, item.quantity, context.userId ?? null],
+        `INSERT INTO catalog.package_item
+           (tenant_id, package_id, service_id, product_id, quantity, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          context.tenantId,
+          packageId,
+          item.serviceId ?? null,
+          item.productId ?? null,
+          item.quantity,
+          context.userId ?? null,
+        ],
       );
     }
 

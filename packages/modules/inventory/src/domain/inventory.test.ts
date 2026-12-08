@@ -10,6 +10,7 @@ import {
   fromScaled,
   isLotExpired,
   isLowStock,
+  isProductAvailableInBranch,
   lotStatus,
   marginBps,
   stockValue,
@@ -153,5 +154,16 @@ describe("lotes y vencimientos (INV-05)", () => {
     expect(() => assertExpiredConsumptionReason(undefined)).toThrow(DomainError);
     expect(() => assertExpiredConsumptionReason("  ")).toThrow(/motivo/);
     expect(() => assertExpiredConsumptionReason("autorizado por la directora")).not.toThrow();
+  });
+});
+
+describe("disponibilidad de un producto por sucursal (CAT-02)", () => {
+  it("sin sucursales declaradas, está disponible en cualquiera", () => {
+    expect(isProductAvailableInBranch([], "cualquiera")).toBe(true);
+  });
+
+  it("con sucursales declaradas, solo está disponible en esas", () => {
+    expect(isProductAvailableInBranch(["a"], "a")).toBe(true);
+    expect(isProductAvailableInBranch(["a"], "b")).toBe(false);
   });
 });

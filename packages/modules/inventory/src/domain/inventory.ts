@@ -176,3 +176,12 @@ export function assertExpiredConsumptionReason(reason: string | undefined): void
     );
   }
 }
+
+/**
+ * ¿Un producto está disponible en una sucursal? Sin ninguna declarada, disponible en todas —
+ * mismo criterio que `catalog.service_branch` (CAT-09, HU-103) y
+ * `scheduling.professional_service` (HU-030).
+ */
+export function isProductAvailableInBranch(declaredBranchIds: string[], branchId: string): boolean {
+  return declaredBranchIds.length === 0 || declaredBranchIds.includes(branchId);
+}

@@ -104,17 +104,26 @@ export function closingDateFor(validFrom: string): string {
   return fecha.toISOString().slice(0, 10);
 }
 
+export interface PackageItemInput {
+  serviceId?: string;
+  productId?: string;
+  quantity: number;
+}
+
 export interface PackageInput {
   code: string;
   name: string;
   priceMinor: bigint;
-  items: { serviceId: string; quantity: number }[];
+  items: PackageItemInput[];
 }
 
-/** Un paquete vacío o con precio cero no se puede vender: es un error de carga, no un descuento. */
+/**
+ * Un paquete vacío o con precio cero no se puede vender: es un error de carga, no un descuento.
+ * Cada ítem es un servicio o un producto (CAT-02), nunca los dos ni ninguno de los dos.
+ */
 export function assertPackageInput(input: PackageInput): void {
   if (!input.items || input.items.length === 0) {
-    throw new DomainError("VALIDATION_FAILED", "el paquete necesita al menos un servicio");
+    throw new DomainError("VALIDATION_FAILED", "el paquete necesita al menos un ítem");
   }
   if (input.priceMinor <= 0n) {
     throw new DomainError("VALIDATION_FAILED", "el paquete necesita un precio mayor que cero");
@@ -123,7 +132,15 @@ export function assertPackageInput(input: PackageInput): void {
     if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
       throw new DomainError("VALIDATION_FAILED", "la cantidad debe ser un entero positivo", {
         serviceId: item.serviceId,
+        productId: item.productId,
       });
+    }
+    if (Boolean(item.serviceId) === Boolean(item.productId)) {
+      throw new DomainError(
+        "VALIDATION_FAILED",
+        "cada ítem del paquete es un servicio o un producto, nunca los dos ni ninguno",
+        { serviceId: item.serviceId, productId: item.productId },
+      );
     }
   }
 }

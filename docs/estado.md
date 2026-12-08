@@ -790,6 +790,23 @@ que quedar auditado de forma consultable.
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 130 tablas (+1). `check-authz`:
 146/156 rutas mutantes con permiso (+1).
 
+## HU-106 — productos vendibles: categoría, disponibilidad y en paquetes (CAT-02)
+
+Último requisito _Must_ sin construir de `catalog`. Vender un producto suelto ya funcionaba
+(`sales.quote_line` admite `kind: "product"` como línea libre desde siempre) — lo que faltaba
+era la categoría, la disponibilidad por sucursal, y que pudiera formar parte de un paquete.
+
+No se creó un `catalog.product` paralelo: `inventory.product` ya es el producto vendible (nombre,
+unidad, costo, precio, y el mismo que se descuenta de stock). Se le agregó `category_id`
+(apunta a `catalog.category` por id, sin `FK` real entre esquemas — mismo criterio que
+`scheduling.appointment.service_id` hacia `catalog.service`) e `inventory.product_branch`, mismo
+patrón exacto que `catalog.service_branch` (`HU-103`). `catalog.package_item.service_id` pasa a
+opcional y se agrega `product_id`, con una restricción que exige exactamente uno de los dos por
+ítem — un paquete ahora puede mezclar servicios y productos.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 131 tablas (+1). `check-authz`:
+148/158 rutas mutantes con permiso (+2).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

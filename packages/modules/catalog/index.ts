@@ -24,6 +24,7 @@ export {
   isActiveOn,
   isAvailableInBranch,
   type PackageInput,
+  type PackageItemInput,
   type PriceRow,
   packageDuration,
   resolvePrice,

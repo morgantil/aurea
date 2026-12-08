@@ -365,3 +365,59 @@ describe("disponibilidad por sucursal (CAT-09)", () => {
     });
   });
 });
+
+describe("productos vendibles en paquetes (CAT-02)", () => {
+  it("un paquete puede incluir un ítem de producto, no solo servicios", async () => {
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: { code: `pack-producto-${Date.now()}`, name: "Crema para paquete" },
+    });
+    const productId = producto.json().productId;
+
+    const paquete = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/packages",
+      headers,
+      payload: {
+        code: `pack-con-producto-${Date.now()}`,
+        name: "Pack con producto",
+        price: "500.00",
+        items: [
+          { serviceId, quantity: 1 },
+          { productId, quantity: 2 },
+        ],
+      },
+    });
+    expect(paquete.statusCode, JSON.stringify(paquete.json())).toBe(201);
+  });
+
+  it("un ítem sin servicio ni producto, o con los dos, se rechaza", async () => {
+    const sinNinguno = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/packages",
+      headers,
+      payload: {
+        code: `pack-sin-ninguno-${Date.now()}`,
+        name: "Pack inválido",
+        price: "100.00",
+        items: [{ quantity: 1 }],
+      },
+    });
+    expect(sinNinguno.statusCode).toBe(400);
+
+    const conLosDos = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/packages",
+      headers,
+      payload: {
+        code: `pack-con-los-dos-${Date.now()}`,
+        name: "Pack inválido",
+        price: "100.00",
+        items: [{ serviceId, productId: "00000000-0000-4000-8000-000000000000", quantity: 1 }],
+      },
+    });
+    expect(conLosDos.statusCode).toBe(400);
+  });
+});

@@ -3565,3 +3565,26 @@ ninguna acción real que lo use.
 
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 130 tablas (+1).
 `check-authz`: 146/156 rutas mutantes con permiso (+1).
+
+**✅ 2026-12-08 · `HU-106` — productos vendibles: categoría, disponibilidad y en paquetes (`CAT-02`)**
+Último requisito _Must_ sin construir de `catalog`. Vender un producto suelto ya funcionaba
+(`sales.quote_line` admite `kind: "product"` como línea libre desde siempre, sin ningún enlace
+al catálogo) — no estaba bloqueado por nada. Lo que de verdad faltaba: categoría, disponibilidad
+por sucursal, y que un producto pudiera ir dentro de un paquete (antes solo servicios).
+
+**Decisión de diseño, no una entidad nueva**: no se creó `catalog.product` — `inventory.product`
+ya es el producto vendible (nombre, unidad, costo, precio, el mismo que se descuenta de stock).
+Se le agregó `category_id` (por id hacia `catalog.category`, sin `FK` real entre esquemas, mismo
+criterio que `scheduling.appointment.service_id` hacia `catalog.service`) e
+`inventory.product_branch` (mismo patrón que `catalog.service_branch`, `HU-103`: sin
+declaraciones, disponible en todas). `catalog.package_item.service_id` pasa a opcional, se agrega
+`product_id`, con una restricción que exige exactamente uno de los dos.
+
+**Queda explícitamente afuera**: que una línea de venta deba enlazar un `productId` del
+catálogo — vender un producto suelto ya funciona como línea libre, no es parte de lo que pide el
+requisito, y forzarlo sería un cambio de flujo no pedido. `CAT-06` (actualización masiva de
+precios), `CAT-07` (costos/márgenes) y `CAT-08` (reglas impositivas) siguen sin construir, los
+tres _Should_.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 131 tablas (+1).
+`check-authz`: 148/158 rutas mutantes con permiso (+2).

@@ -104,6 +104,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-103 | Categorías y disponibilidad por sucursal (CAT-09/CAT-10)                            | CAT                | Must          | lista    |
 | HU-104 | Costo financiero por medio de pago y rentabilidad por medio de pago (FIN-07/REP-09) | FIN/REP            | Must          | lista    |
 | HU-105 | Tope de descuento por rol y separación pedir/decidir (VTA-04)                       | VTA                | Must          | lista    |
+| HU-106 | Productos vendibles: categoría, disponibilidad y en paquetes (CAT-02)               | CAT                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

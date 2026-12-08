@@ -166,7 +166,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         code?: string;
         name?: string;
         price?: string;
-        items?: { serviceId: string; quantity: number }[];
+        items?: { serviceId?: string; productId?: string; quantity: number }[];
       };
       if (!body?.price) throw new DomainError("VALIDATION_FAILED", "price es obligatorio");
       const resultado = await createPackage(contexto(request), {

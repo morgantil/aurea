@@ -103,7 +103,7 @@ describe("precios versionados", () => {
 describe("paquetes", () => {
   it("rechaza paquetes vacíos, sin precio o con cantidades inválidas", () => {
     expect(() => assertPackageInput({ code: "p", name: "P", priceMinor: 100n, items: [] })).toThrow(
-      /al menos un servicio/,
+      /al menos un ítem/,
     );
     expect(() =>
       assertPackageInput({
@@ -121,6 +121,28 @@ describe("paquetes", () => {
         items: [{ serviceId: "s", quantity: 0 }],
       }),
     ).toThrow(/cantidad/);
+  });
+
+  it("un ítem es un servicio o un producto, nunca los dos ni ninguno (CAT-02)", () => {
+    expect(() =>
+      assertPackageInput({ code: "p", name: "P", priceMinor: 100n, items: [{ quantity: 1 }] }),
+    ).toThrow(/servicio o un producto/);
+    expect(() =>
+      assertPackageInput({
+        code: "p",
+        name: "P",
+        priceMinor: 100n,
+        items: [{ serviceId: "s", productId: "pr", quantity: 1 }],
+      }),
+    ).toThrow(/servicio o un producto/);
+    expect(() =>
+      assertPackageInput({
+        code: "p",
+        name: "P",
+        priceMinor: 100n,
+        items: [{ productId: "pr", quantity: 2 }],
+      }),
+    ).not.toThrow();
   });
 
   it("suma la duración total del paquete", () => {

@@ -448,3 +448,104 @@ describe("lotes y vencimientos (INV-05)", () => {
     expect(response.statusCode, JSON.stringify(response.json())).toBe(412);
   });
 });
+
+describe("categoría y disponibilidad por sucursal de un producto (CAT-02)", () => {
+  let productId = "";
+  let categoryId = "";
+
+  beforeAll(async () => {
+    const categoria = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers,
+      payload: { name: `Cat-${Date.now()}` },
+    });
+    categoryId = categoria.json().categoryId;
+
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: { code: `con-categoria-${Date.now()}`, name: "Crema con categoría", categoryId },
+    });
+    productId = producto.json().productId;
+  });
+
+  it("un producto creado con categoría aparece con ella en el listado", async () => {
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/inventory/products",
+      headers,
+    });
+    const fila = (listado.json().products as { id: string; category_id: string }[]).find(
+      (p) => p.id === productId,
+    );
+    expect(fila?.category_id).toBe(categoryId);
+  });
+
+  it("sin declarar sucursales, el producto aparece en cualquiera", async () => {
+    const SUCURSAL = "aaaaaaaa-0000-4000-8000-00000000000a";
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/products?branchId=${SUCURSAL}`,
+      headers,
+    });
+    expect((response.json().products as { id: string }[]).some((p) => p.id === productId)).toBe(
+      true,
+    );
+  });
+
+  it("al declarar una sucursal, solo aparece ahí y no en otra", async () => {
+    const SUCURSAL = "aaaaaaaa-0000-4000-8000-00000000000a";
+    const otraSucursal = "bbbbbbbb-0000-4000-8000-00000000000b";
+
+    const habilitar = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/products/${productId}/branches`,
+      headers,
+      payload: { branchId: SUCURSAL },
+    });
+    expect(habilitar.statusCode, JSON.stringify(habilitar.json())).toBe(201);
+
+    const enSucursal = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/products?branchId=${SUCURSAL}`,
+      headers,
+    });
+    expect((enSucursal.json().products as { id: string }[]).some((p) => p.id === productId)).toBe(
+      true,
+    );
+
+    const enOtra = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/products?branchId=${otraSucursal}`,
+      headers,
+    });
+    expect((enOtra.json().products as { id: string }[]).some((p) => p.id === productId)).toBe(
+      false,
+    );
+
+    const listado = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/products/${productId}/branches`,
+      headers,
+    });
+    expect(listado.json().branchIds).toEqual([SUCURSAL]);
+
+    const quitar = await app.inject({
+      method: "DELETE",
+      url: `/v1/inventory/products/${productId}/branches/${SUCURSAL}`,
+      headers,
+    });
+    expect(quitar.statusCode).toBe(204);
+
+    const denuevo = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/products?branchId=${otraSucursal}`,
+      headers,
+    });
+    expect((denuevo.json().products as { id: string }[]).some((p) => p.id === productId)).toBe(
+      true,
+    );
+  });
+});

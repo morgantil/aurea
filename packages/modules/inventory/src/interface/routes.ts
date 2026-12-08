@@ -11,8 +11,11 @@ import {
   consumeForAppointment,
   consumeLot,
   createProduct,
+  disableProductBranch,
+  enableProductBranch,
   type InventoryContext,
   listLots,
+  listProductBranches,
   listProducts,
   movements,
   moveStock,
@@ -42,7 +45,8 @@ function fallo(reply: FastifyReply, error: unknown): void {
 export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/inventory/products", async (request, reply) => {
     try {
-      reply.send({ products: await listProducts(contexto(request)) });
+      const query = request.query as { branchId?: string };
+      reply.send({ products: await listProducts(contexto(request), query.branchId) });
     } catch (error) {
       fallo(reply, error);
     }
@@ -58,6 +62,7 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
         cost?: string;
         price?: string;
         minStock?: number;
+        categoryId?: string;
       };
       if (!body?.code || !body?.name) {
         throw new DomainError("VALIDATION_FAILED", "code y name son obligatorios");
@@ -70,8 +75,43 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
           ...(body.cost ? { costMinor: parse(body.cost, "ARS").amount } : {}),
           ...(body.price ? { priceMinor: parse(body.price, "ARS").amount } : {}),
           ...(body.minStock !== undefined ? { minStock: body.minStock } : {}),
+          ...(body.categoryId ? { categoryId: body.categoryId } : {}),
         }),
       );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Disponibilidad de un producto por sucursal (CAT-02). */
+  app.post("/v1/inventory/products/:id/branches", async (request, reply) => {
+    try {
+      await requirePermission("inventory.product.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { branchId?: string };
+      if (!body?.branchId) throw new DomainError("VALIDATION_FAILED", "branchId es obligatorio");
+      await enableProductBranch(contexto(request), { productId: id, branchId: body.branchId });
+      reply.code(201).send({ productId: id, branchId: body.branchId });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/inventory/products/:id/branches", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send({ branchIds: await listProductBranches(contexto(request), id) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.delete("/v1/inventory/products/:id/branches/:branchId", async (request, reply) => {
+    try {
+      await requirePermission("inventory.product.write")(request as AuthedRequest, reply);
+      const { id, branchId } = request.params as { id: string; branchId: string };
+      await disableProductBranch(contexto(request), { productId: id, branchId });
+      reply.code(204).send();
     } catch (error) {
       fallo(reply, error);
     }

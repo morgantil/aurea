@@ -16,6 +16,7 @@ import {
   fromScaled,
   isLotExpired,
   isLowStock,
+  isProductAvailableInBranch,
   lotStatus,
   type MovementKind,
   stockValue,
@@ -37,6 +38,7 @@ export async function createProduct(
     priceMinor?: bigint;
     minStock?: number;
     trackStock?: boolean;
+    categoryId?: string;
   },
 ): Promise<{ productId: string }> {
   assertProduct({
@@ -50,8 +52,8 @@ export async function createProduct(
     const id = uuidv7();
     await tx.query(
       `INSERT INTO inventory.product
-         (tenant_id, id, code, name, unit, cost_minor, price_minor, min_stock, track_stock, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+         (tenant_id, id, code, name, unit, cost_minor, price_minor, min_stock, track_stock, category_id, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [
         context.tenantId,
         id,
@@ -62,6 +64,7 @@ export async function createProduct(
         input.priceMinor ?? 0n,
         input.minStock ?? 0,
         input.trackStock ?? true,
+        input.categoryId ?? null,
         context.userId ?? null,
       ],
     );
@@ -69,18 +72,86 @@ export async function createProduct(
   });
 }
 
-export async function listProducts(context: InventoryContext) {
+/**
+ * Lista de productos. Con `branchId` real (no un filtro de stock), además filtra disponibilidad
+ * (CAT-02): un producto con sucursales declaradas en `inventory.product_branch` que no incluyen
+ * esta sucursal no aparece — mismo criterio que `catalog.listServices` (HU-103).
+ */
+export async function listProducts(context: InventoryContext, branchId?: string) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT id, code, name, unit, cost_minor, price_minor, min_stock, track_stock, active
+      `SELECT id, code, name, unit, cost_minor, price_minor, min_stock, track_stock, active, category_id
          FROM inventory.product WHERE active ORDER BY name`,
     );
-    return rows.map((row: { cost_minor: string; price_minor: string; min_stock: string }) => ({
-      ...row,
-      costMinor: String(row.cost_minor),
-      priceMinor: String(row.price_minor),
-      minStock: Number(row.min_stock),
-    }));
+
+    if (!branchId) {
+      return rows.map((row: { cost_minor: string; price_minor: string; min_stock: string }) => ({
+        ...row,
+        costMinor: String(row.cost_minor),
+        priceMinor: String(row.price_minor),
+        minStock: Number(row.min_stock),
+      }));
+    }
+
+    const { rows: disponibilidad } = await tx.query(
+      "SELECT product_id, branch_id FROM inventory.product_branch",
+    );
+    const sucursalesPorProducto = new Map<string, string[]>();
+    for (const fila of disponibilidad) {
+      const lista = sucursalesPorProducto.get(fila.product_id) ?? [];
+      lista.push(fila.branch_id);
+      sucursalesPorProducto.set(fila.product_id, lista);
+    }
+
+    return rows
+      .filter((row: { id: string }) =>
+        isProductAvailableInBranch(sucursalesPorProducto.get(row.id) ?? [], branchId),
+      )
+      .map((row: { cost_minor: string; price_minor: string; min_stock: string }) => ({
+        ...row,
+        costMinor: String(row.cost_minor),
+        priceMinor: String(row.price_minor),
+        minStock: Number(row.min_stock),
+      }));
+  });
+}
+
+export async function enableProductBranch(
+  context: InventoryContext,
+  input: { productId: string; branchId: string },
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO inventory.product_branch (tenant_id, product_id, branch_id, created_by)
+       VALUES ($1,$2,$3,$4)
+       ON CONFLICT (tenant_id, product_id, branch_id) DO NOTHING`,
+      [context.tenantId, input.productId, input.branchId, context.userId ?? null],
+    );
+  });
+}
+
+export async function disableProductBranch(
+  context: InventoryContext,
+  input: { productId: string; branchId: string },
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      "DELETE FROM inventory.product_branch WHERE product_id = $1 AND branch_id = $2",
+      [input.productId, input.branchId],
+    );
+  });
+}
+
+export async function listProductBranches(
+  context: InventoryContext,
+  productId: string,
+): Promise<string[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT branch_id FROM inventory.product_branch WHERE product_id = $1 ORDER BY branch_id",
+      [productId],
+    );
+    return rows.map((row: { branch_id: string }) => row.branch_id);
   });
 }
 
