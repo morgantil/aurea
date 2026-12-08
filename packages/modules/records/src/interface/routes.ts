@@ -10,8 +10,10 @@ import {
   accessTrail,
   amendRecord,
   createTemplate,
+  getTemplateVersion,
   listTemplates,
   openRecord,
+  publishTemplateVersion,
   type RecordsContext,
   recordHistory,
   saveDraft,
@@ -64,6 +66,44 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
           name: body.name,
           ...(body.specialty ? { specialty: body.specialty } : {}),
           fields: body.fields ?? [],
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Publica una versión nueva de una plantilla (REG-05): no altera ninguna versión anterior. */
+  app.post("/v1/records/templates/:id/versions", async (request, reply) => {
+    try {
+      await requirePermission("records.template.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as {
+        name?: string;
+        specialty?: string;
+        fields?: TemplateField[];
+      };
+      if (!body?.fields) throw new DomainError("VALIDATION_FAILED", "fields es obligatorio");
+      reply.code(201).send(
+        await publishTemplateVersion(contexto(request), {
+          templateId: id,
+          ...(body.name ? { name: body.name } : {}),
+          ...(body.specialty !== undefined ? { specialty: body.specialty } : {}),
+          fields: body.fields,
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/records/templates/:id/versions/:versionNumber", async (request, reply) => {
+    try {
+      const { id, versionNumber } = request.params as { id: string; versionNumber: string };
+      reply.send(
+        await getTemplateVersion(contexto(request), {
+          templateId: id,
+          versionNumber: Number(versionNumber),
         }),
       );
     } catch (error) {

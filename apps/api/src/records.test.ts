@@ -216,6 +216,95 @@ describe("fichas", () => {
     expect(conMotivo.statusCode).toBe(200);
     expect(conMotivo.json().breakGlass).toBe(true);
   });
+
+  it("la plantilla creada queda en la versión 1 (REG-05)", async () => {
+    const version1 = await app.inject({
+      method: "GET",
+      url: `/v1/records/templates/${templateId}/versions/1`,
+      headers,
+    });
+    expect(version1.statusCode, JSON.stringify(version1.json())).toBe(200);
+    expect(version1.json().fields.fields).toHaveLength(3);
+  });
+
+  it("publicar una versión nueva no altera la anterior, y una ficha nueva queda con la vigente", async () => {
+    // plantilla propia: la del resto de las pruebas de este archivo no se toca, para no afectar
+    // las fichas que otras pruebas crean con ella.
+    const nuevaPlantilla = await app.inject({
+      method: "POST",
+      url: "/v1/records/templates",
+      headers,
+      payload: {
+        code: `versionado-${Date.now()}`,
+        name: "Versionado",
+        fields: [{ key: "motivo", label: "Motivo", type: "text", required: true }],
+      },
+    });
+    const otraPlantillaId = nuevaPlantilla.json().templateId;
+
+    const publicar = await app.inject({
+      method: "POST",
+      url: `/v1/records/templates/${otraPlantillaId}/versions`,
+      headers,
+      payload: {
+        fields: [
+          { key: "motivo", label: "Motivo", type: "text", required: true },
+          { key: "diagnostico", label: "Diagnóstico", type: "text", required: true },
+        ],
+      },
+    });
+    expect(publicar.statusCode, JSON.stringify(publicar.json())).toBe(201);
+    expect(publicar.json().versionNumber).toBe(2);
+
+    const version1 = await app.inject({
+      method: "GET",
+      url: `/v1/records/templates/${otraPlantillaId}/versions/1`,
+      headers,
+    });
+    const campos1 = (version1.json().fields.fields as { key: string }[]).map((f) => f.key);
+    expect(campos1).toEqual(["motivo"]);
+
+    const version2 = await app.inject({
+      method: "GET",
+      url: `/v1/records/templates/${otraPlantillaId}/versions/2`,
+      headers,
+    });
+    const campos2 = (version2.json().fields.fields as { key: string }[]).map((f) => f.key);
+    expect(campos2).toEqual(["motivo", "diagnostico"]);
+
+    const vigente = await app.inject({
+      method: "GET",
+      url: "/v1/records/templates",
+      headers,
+    });
+    const plantillaVigente = (
+      vigente.json().templates as { id: string; current_version: number }[]
+    ).find((t) => t.id === otraPlantillaId);
+    expect(plantillaVigente?.current_version).toBe(2);
+
+    const ficha = await app.inject({
+      method: "POST",
+      url: "/v1/records",
+      headers,
+      payload: {
+        patientId,
+        branchId: BRANCH,
+        templateId: otraPlantillaId,
+        professionalId: PROFESSIONAL,
+        content: { motivo: "control", diagnostico: "sin novedad" },
+      },
+    });
+    expect(ficha.statusCode, JSON.stringify(ficha.json())).toBe(201);
+    const nuevaFichaId = ficha.json().recordId;
+
+    const detalle = await app.inject({
+      method: "GET",
+      url: `/v1/records/${nuevaFichaId}?reason=${encodeURIComponent("verificar versión")}`,
+      headers,
+    });
+    expect(detalle.statusCode, JSON.stringify(detalle.json())).toBe(200);
+    expect(detalle.json().template_version).toBe(2);
+  });
 });
 
 describe("alcance de cartera en fichas clínicas (HU-095)", () => {

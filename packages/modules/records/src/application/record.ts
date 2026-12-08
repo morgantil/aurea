@@ -61,6 +61,19 @@ export async function createTemplate(
         context.userId ?? null,
       ],
     );
+    await tx.query(
+      `INSERT INTO records.template_version
+         (tenant_id, template_id, version_number, name, specialty, fields, created_by)
+       VALUES ($1,$2,1,$3,$4,$5,$6)`,
+      [
+        context.tenantId,
+        id,
+        input.name.trim(),
+        input.specialty ?? null,
+        JSON.stringify({ fields: input.fields }),
+        context.userId ?? null,
+      ],
+    );
     return { templateId: id };
   });
 }
@@ -68,9 +81,89 @@ export async function createTemplate(
 export async function listTemplates(context: RecordsContext) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      "SELECT id, code, name, specialty, fields, active FROM records.template WHERE active ORDER BY name",
+      "SELECT id, code, name, specialty, fields, active, current_version FROM records.template WHERE active ORDER BY name",
     );
     return rows;
+  });
+}
+
+/**
+ * Publica una versión nueva de una plantilla (REG-05): actualiza el estado vigente (lo que lee
+ * una ficha nueva) y agrega la fila inmutable del historial — nunca toca una versión ya
+ * publicada.
+ */
+export async function publishTemplateVersion(
+  context: RecordsContext,
+  input: {
+    templateId: string;
+    name?: string;
+    specialty?: string;
+    fields: TemplateDefinition["fields"];
+  },
+): Promise<{ templateId: string; versionNumber: number }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT name, specialty, current_version FROM records.template WHERE id = $1 FOR UPDATE",
+      [input.templateId],
+    );
+    const actual = rows[0];
+    if (!actual) {
+      throw new DomainError("NOT_FOUND", "la plantilla no existe", {
+        templateId: input.templateId,
+      });
+    }
+
+    const nombre = input.name?.trim() ?? actual.name;
+    const especialidad = input.specialty !== undefined ? input.specialty : actual.specialty;
+    const versionNumber = Number(actual.current_version) + 1;
+
+    await tx.query(
+      `UPDATE records.template
+          SET name = $2, specialty = $3, fields = $4, current_version = $5,
+              updated_at = now(), version = version + 1
+        WHERE id = $1`,
+      [
+        input.templateId,
+        nombre,
+        especialidad,
+        JSON.stringify({ fields: input.fields }),
+        versionNumber,
+      ],
+    );
+    await tx.query(
+      `INSERT INTO records.template_version
+         (tenant_id, template_id, version_number, name, specialty, fields, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [
+        context.tenantId,
+        input.templateId,
+        versionNumber,
+        nombre,
+        especialidad,
+        JSON.stringify({ fields: input.fields }),
+        context.userId ?? null,
+      ],
+    );
+
+    return { templateId: input.templateId, versionNumber };
+  });
+}
+
+/** Una versión puntual de una plantilla, tal como quedó publicada (REG-05). */
+export async function getTemplateVersion(
+  context: RecordsContext,
+  input: { templateId: string; versionNumber: number },
+) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT template_id, version_number, name, specialty, fields
+         FROM records.template_version WHERE template_id = $1 AND version_number = $2`,
+      [input.templateId, input.versionNumber],
+    );
+    if (!rows[0]) {
+      throw new DomainError("NOT_FOUND", "esa versión de la plantilla no existe", input);
+    }
+    return rows[0];
   });
 }
 
@@ -89,9 +182,10 @@ export async function startRecord(
 ): Promise<{ recordId: string }> {
   await assertPatientInCartera(context, input.patientId, restrictToOwner);
   return withTenantTx(context, async (tx) => {
-    const plantilla = await tx.query("SELECT fields FROM records.template WHERE id = $1", [
-      input.templateId,
-    ]);
+    const plantilla = await tx.query(
+      "SELECT fields, current_version FROM records.template WHERE id = $1",
+      [input.templateId],
+    );
     if (!plantilla.rows[0]) {
       throw new DomainError("NOT_FOUND", "la plantilla no existe", {
         templateId: input.templateId,
@@ -104,14 +198,15 @@ export async function startRecord(
     const id = uuidv7();
     await tx.query(
       `INSERT INTO records.record
-         (tenant_id, id, patient_id, branch_id, template_id, professional_id, appointment_id, content, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+         (tenant_id, id, patient_id, branch_id, template_id, template_version, professional_id, appointment_id, content, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [
         context.tenantId,
         id,
         input.patientId,
         input.branchId,
         input.templateId,
+        plantilla.rows[0].current_version,
         input.professionalId,
         input.appointmentId ?? null,
         cifrarContenido(contenido),
@@ -304,7 +399,7 @@ export async function openRecord(
 
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT id, patient_id, branch_id, template_id, status, content, version_number, signed_at, signed_by, supersedes
+      `SELECT id, patient_id, branch_id, template_id, template_version, status, content, version_number, signed_at, signed_by, supersedes
          FROM records.record WHERE id = $1`,
       [recordId],
     );

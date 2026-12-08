@@ -3609,3 +3609,31 @@ pedidos a la vez podían leer el mismo estado antes de que el primero lo cambiar
 `pnpm verify` completo en verde salvo lo ya conocido, incluido el invariante de que el libro
 nunca queda desbalanceado (prueba ya existente, `alcance de cartera en finanzas (HU-095) > el
 libro no tiene asientos desbalanceados`). `check-rls`/`check-authz` sin cambios.
+
+**✅ 2026-12-08 · `HU-108` — versionado de plantillas de ficha (`REG-05`)**
+Encontrado en el mismo chequeo que `HU-107`: `records.template` solo tenía `createTemplate`/
+`listTemplates` — no existía ninguna forma de publicar una plantilla nueva. No era un bug activo
+(nada edita una plantilla hoy), pero el requisito lo exige para cuando un negocio necesite
+agregar o corregir un campo sin romper las fichas ya guardadas con la versión anterior.
+
+Se agregó `records.template_version` (de solo inserción, mismo `forbid_mutation` que ya usa
+`records.record_version`) y `records.record.template_version` (capturada al abrir cada ficha).
+`records.template` sigue siendo el estado vigente — lo que ya leían `listTemplates`/`startRecord`
+no cambió. Las plantillas creadas antes de esta historia recibieron su versión 1 retroactiva por
+migración, con los campos que ya tenían, para que el historial no les arranque vacío.
+
+**Bug de prueba encontrado y corregido, no del código de producción**: el primer intento de la
+prueba de "publicar una versión nueva" reutilizaba la plantilla compartida por el resto del
+archivo (`templateId`) para publicar una segunda versión con campos distintos — eso rompió una
+prueba de otro `describe` más abajo que seguía creando fichas contra esa misma plantilla con el
+contenido de la versión 1, ahora inválido contra la versión 2. Se corrigió usando una plantilla
+propia para esta prueba, sin tocar la que comparten las demás.
+
+**Queda explícitamente afuera**: resolver automáticamente los campos históricos al abrir una
+ficha vieja — `openRecord` sigue devolviendo solo `content`/`templateId`/`templateVersion`, sin
+unir contra `template_version`; quien necesite los campos exactos de esa versión los pide con el
+endpoint nuevo. No se migró un historial de versiones "real" más allá de la versión 1 retroactiva
+para plantillas previas a esta historia.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 132 tablas (+1).
+`check-authz`: 149/159 rutas mutantes con permiso (+1).

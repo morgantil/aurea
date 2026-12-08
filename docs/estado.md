@@ -820,6 +820,24 @@ cuenta de caja/banco quedaba con un saldo que no cierra tras anular un cobro con
 nunca queda desbalanceado. `check-rls`/`check-authz` sin cambios (ninguna tabla ni ruta nueva,
 corrección dentro de una función existente).
 
+## HU-108 — versionado de plantillas de ficha (REG-05)
+
+`records.template` solo tenía alta y listado — no existía ninguna forma de publicar una
+plantilla nueva una vez creada, así que hoy no hay un bug activo (nada edita una plantilla en
+producción), pero tampoco estaba construido: un negocio no tenía cómo agregar un campo a su
+plantilla sin tocar la base directamente, lo que sí rompería las fichas ya guardadas. Se agregó
+`records.template_version` (de solo inserción, mismo `forbid_mutation` que ya usa
+`records.record_version`): cada publicación agrega una fila nueva sin tocar ninguna anterior.
+`records.template` sigue siendo el estado vigente (lo que lee una ficha nueva); `records.record`
+ahora guarda con qué versión se validó (`template_version`), así que "una ficha guardada con la
+versión 2 se sigue leyendo igual después de publicar la 3" es verificable:
+`GET /v1/records/templates/:id/versions/:n` siempre devuelve esa versión puntual, sin importar
+cuántas se publicaron después. Las plantillas creadas antes de esta historia recibieron su
+versión 1 retroactiva con los campos que ya tenían.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 132 tablas (+1). `check-authz`:
+149/159 rutas mutantes con permiso (+1).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.
