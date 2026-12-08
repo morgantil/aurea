@@ -3500,3 +3500,41 @@ concepto distinto de `catalog.service` — necesita decidir su relación con `in
 
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 127 tablas (+1).
 `check-authz`: 142/152 rutas mutantes con permiso (+3).
+
+**✅ 2026-12-08 · `HU-104` — costo financiero por medio de pago (`FIN-07`) y rentabilidad por
+medio de pago (`REP-09`)**
+`HU-100` había dejado `REP-09` explícitamente afuera: "costo financiero" no existía en ningún
+lado del código. Resulta que `FIN-07` ya pedía exactamente eso — "cada medio define su costo
+financiero y su disponibilidad por sucursal" — y `finance.account.kind` ya admitía `'fee'` desde
+la migración original sin usarse nunca (misma situación que `app.holiday` de `HU-102` y
+`catalog.category` de `HU-103`: la estructura prevista, el código faltante). Se construyeron las
+dos piezas juntas porque una no tenía sentido sin la otra.
+
+El costo se registra como un segundo asiento, separado del cobro: el cliente paga lo que paga, y
+aparte el negocio debita `fee:<medio>` y acredita la misma cuenta de caja/banco por el costo —
+dos hechos económicos, dos asientos balanceados por separado, en vez de uno que mezcle cobrar y
+pagar una comisión. `registerPayment` también rechaza cobrar con un medio no habilitado en la
+sucursal (`finance.payment_method_branch`, mismo criterio "ausencia = disponible en todas" que
+`catalog.service_branch` de `HU-103`).
+
+`reports.profitabilityByPaymentMethod` cruza el pago con su asiento de costo por `source_id`
+(no por sumar la cuenta del período completo): un pago anulado no arrastra su costo, sin lógica
+aparte.
+
+**Bug de prueba encontrado y corregido, no del código de producción**: el primer intento de la
+prueba del reporte fijaba un monto exacto de ingreso en efectivo ("10000"), asumiendo que solo
+`beforeAll` cobraba en efectivo ese día — pero "el control de caja del período" (más arriba en el
+mismo archivo) también cobra $50 en efectivo con otra sucursal, y corre antes en la suite
+completa. La prueba pasaba sola y fallaba en la corrida completa. Se corrigió verificando solo
+que el costo financiero del efectivo es cero (sin costo configurado), sin fijar un ingreso total
+que otra prueba puede mover; la tarjeta sí se verifica con números exactos porque ninguna otra
+prueba de este archivo cobra con ella.
+
+**Queda afuera, con la razón escrita en la historia**: reversar el asiento de costo al anular un
+pago — `reversePayment` hoy tampoco reversa el asiento del cobro en sí (deuda preexistente, no de
+esta historia), y el reporte ya excluye los pagos anulados por su estado, así que el asiento de
+costo huérfano no se cuenta en ningún lado aunque siga existiendo en el libro. Costo variable por
+monto o por sucursal: no pedido por el requisito.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 129 tablas (+2).
+`check-authz`: 145/155 rutas mutantes con permiso (+3).

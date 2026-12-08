@@ -122,3 +122,37 @@ export function branchCashCode(branchId: string, currency = "ARS"): string {
 }
 
 export const REVENUE_CODE = "revenue:services";
+
+// ---------------------------------------------------------------- costo financiero (FIN-07)
+
+/** Código de la cuenta de costo financiero de un medio: una por medio, todo el negocio. */
+export function feeAccountCode(method: string): string {
+  return `fee:${method}`;
+}
+
+/** El costo se guarda en puntos básicos: 290 = 2,90 %. */
+export function assertCostBps(costBps: number): void {
+  if (!Number.isInteger(costBps) || costBps < 0 || costBps > 10_000) {
+    throw new DomainError(
+      "VALIDATION_FAILED",
+      "el costo financiero debe ser un porcentaje entre 0 % y 100 %",
+      { costBps },
+    );
+  }
+}
+
+/** Costo financiero de un cobro, redondeado al centavo. Cero si no hay costo configurado. */
+export function financialCost(costBps: number, amountMinor: bigint): bigint {
+  if (costBps <= 0) return 0n;
+  return (amountMinor * BigInt(costBps)) / 10_000n;
+}
+
+/**
+ * ¿Un medio de pago está disponible en una sucursal? Sin ninguna sucursal declarada, está
+ * disponible en todas — mismo criterio que `catalog.service_branch` (HU-103) y
+ * `scheduling.professional_service` (HU-030): la ausencia de configuración nunca es una
+ * restricción sorpresa.
+ */
+export function isPaymentMethodAvailable(declaredBranchIds: string[], branchId: string): boolean {
+  return declaredBranchIds.length === 0 || declaredBranchIds.includes(branchId);
+}

@@ -751,6 +751,28 @@ sucursal puntual, nunca en el catálogo general.
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 127 tablas (+1). `check-authz`:
 142/152 rutas mutantes con permiso (+3, las tres nuevas de este cambio).
 
+## HU-104 — costo financiero por medio de pago (FIN-07) y rentabilidad por medio de pago (REP-09)
+
+`FIN-07` ("cada medio define su costo financiero y su disponibilidad por sucursal") era el
+bloqueo explícito que `HU-100` había dejado para `REP-09` — sin este concepto, el reporte de
+rentabilidad por medio de pago no se podía construir sin inventar un modelo. `finance.account.kind`
+ya admitía `'fee'` desde la migración original, sin usarse nunca: misma situación que
+`app.holiday` (`HU-102`) y `catalog.category` (`HU-103`).
+
+`registerPayment` ahora, además del asiento del cobro de siempre: (1) rechaza si el medio no está
+habilitado en la sucursal (`finance.payment_method_branch`, ausencia = disponible en todas, mismo
+criterio que `catalog.service_branch`), y (2) si el medio tiene un costo configurado
+(`finance.payment_method_config`, en puntos básicos), asienta el costo como un **segundo asiento
+separado** ligado al mismo pago — débito a `fee:<medio>`, crédito a la misma cuenta de
+caja/banco. Dos hechos económicos distintos, dos asientos, cada uno balanceado por su cuenta.
+
+`reports.profitabilityByPaymentMethod` (`REP-09`) cruza `finance.payment` con ese asiento de
+costo por `source_id` (no por sumar la cuenta `fee:<medio>` del período completo) — un pago
+anulado no arrastra su costo al reporte, sin lógica aparte.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 129 tablas (+2). `check-authz`:
+145/155 rutas mutantes con permiso (+3).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

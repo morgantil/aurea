@@ -818,4 +818,59 @@ describe("reportes", () => {
     expect(csv.headers["content-type"]).toContain("text/csv");
     expect(csv.body).toContain("professionalName");
   });
+
+  it("la rentabilidad por medio de pago suma ingreso y costo financiero del período (REP-09)", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/v1/finance/payment-methods/card/cost",
+      headers,
+      payload: { costBps: 1000 }, // 10%, números redondos para la prueba
+    });
+
+    // la tarjeta de `beforeAll` (150.00) ya se cobró antes de configurar el costo: queda sin
+    // costo financiero, como corresponde — el costo no es retroactivo.
+    const nuevoCobro = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers,
+      payload: { patientId, branchId: BRANCH, method: "card", amount: "200.00" },
+    });
+    expect(nuevoCobro.statusCode, JSON.stringify(nuevoCobro.json())).toBe(201);
+    expect(nuevoCobro.json().costMinor).toBe("2000"); // 10% de $200,00
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/payment-method-profitability?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const metodos = response.json().methods as {
+      method: string;
+      revenueMinor: string;
+      costMinor: string;
+      marginMinor: string;
+    }[];
+
+    const tarjeta = metodos.find((m) => m.method === "card");
+    expect(tarjeta).toMatchObject({
+      revenueMinor: "35000",
+      costMinor: "2000",
+      marginMinor: "33000",
+    });
+
+    // la tarjeta queda aislada (ningún otro caso de esta suite cobra con "card"), así que se
+    // verifica con números exactos; el efectivo lo usa también "el control de caja del período"
+    // más arriba, así que acá solo se confirma que, sin costo configurado, no suma ninguno —
+    // sin fijar un monto exacto que otra prueba podría mover.
+    const efectivo = metodos.find((m) => m.method === "cash");
+    expect(efectivo).toMatchObject({ costMinor: "0", marginMinor: efectivo?.revenueMinor });
+
+    const csv = await app.inject({
+      method: "GET",
+      url: `/v1/reports/payment-method-profitability?from=${hoy}&to=${hoy}&format=csv`,
+      headers,
+    });
+    expect(csv.statusCode, csv.body).toBe(200);
+    expect(csv.body).toContain("method");
+  });
 });

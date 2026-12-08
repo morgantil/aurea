@@ -13,10 +13,15 @@ import {
   chargeForSale,
   checkInvariants,
   closeCashSession,
+  disablePaymentMethodBranch,
+  enablePaymentMethodBranch,
   type FinanceContext,
+  listPaymentMethodBranches,
+  listPaymentMethodConfig,
   openCashSession,
   registerPayment,
   reopenCashSession,
+  setPaymentMethodCost,
 } from "../application/ledger.ts";
 
 function contexto(request: FastifyRequest): FinanceContext {
@@ -114,6 +119,65 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           ...(body.idempotencyKey ? { idempotencyKey: body.idempotencyKey } : {}),
         }),
       );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Costo financiero y disponibilidad por sucursal de un medio de pago (FIN-07). */
+  app.post("/v1/finance/payment-methods/:method/cost", async (request, reply) => {
+    try {
+      await requirePermission("finance.payment_method.write")(request as AuthedRequest, reply);
+      const { method } = request.params as { method: string };
+      const body = request.body as { costBps?: number };
+      if (body?.costBps === undefined) {
+        throw new DomainError("VALIDATION_FAILED", "costBps es obligatorio");
+      }
+      await setPaymentMethodCost(contexto(request), { method, costBps: body.costBps });
+      reply.code(201).send({ method, costBps: body.costBps });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/finance/payment-methods", async (request, reply) => {
+    try {
+      await requirePermission("finance.payment_method.read")(request as AuthedRequest, reply);
+      reply.send({ methods: await listPaymentMethodConfig(contexto(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/finance/payment-methods/:method/branches", async (request, reply) => {
+    try {
+      await requirePermission("finance.payment_method.write")(request as AuthedRequest, reply);
+      const { method } = request.params as { method: string };
+      const body = request.body as { branchId?: string };
+      if (!body?.branchId) throw new DomainError("VALIDATION_FAILED", "branchId es obligatorio");
+      await enablePaymentMethodBranch(contexto(request), { method, branchId: body.branchId });
+      reply.code(201).send({ method, branchId: body.branchId });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/finance/payment-methods/:method/branches", async (request, reply) => {
+    try {
+      await requirePermission("finance.payment_method.read")(request as AuthedRequest, reply);
+      const { method } = request.params as { method: string };
+      reply.send({ branchIds: await listPaymentMethodBranches(contexto(request), method) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.delete("/v1/finance/payment-methods/:method/branches/:branchId", async (request, reply) => {
+    try {
+      await requirePermission("finance.payment_method.write")(request as AuthedRequest, reply);
+      const { method, branchId } = request.params as { method: string; branchId: string };
+      await disablePaymentMethodBranch(contexto(request), { method, branchId });
+      reply.code(204).send();
     } catch (error) {
       fallo(reply, error);
     }

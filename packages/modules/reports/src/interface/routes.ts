@@ -20,6 +20,7 @@ import {
   paymentsByMethod,
   professionalProduction,
   profitability,
+  profitabilityByPaymentMethod,
   type ReportsContext,
   retention,
   revenueSummary,
@@ -230,6 +231,19 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
         })),
       );
       if (await siCsv(request, reply, "professional-production", filas)) return;
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Rentabilidad por medio de pago del período: ingreso, costo financiero y margen (REP-09). */
+  app.get("/v1/reports/payment-method-profitability", async (request, reply) => {
+    try {
+      await requirePermission("reports.read")(request as AuthedRequest, reply);
+      const query = request.query as { from?: string; to?: string; month?: string };
+      const resultado = await profitabilityByPaymentMethod(contexto(request), periodo(query));
+      if (await siCsv(request, reply, "payment-method-profitability", resultado.methods)) return;
       reply.send(resultado);
     } catch (error) {
       fallo(reply, error);

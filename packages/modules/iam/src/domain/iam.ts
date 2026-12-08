@@ -239,6 +239,14 @@ export const PERMISSIONS: Record<
     scope: "tenant",
   },
   "finance.payment.write": { description: "Registrar un cobro", scope: "branch" },
+  "finance.payment_method.write": {
+    description: "Configurar el costo financiero y la disponibilidad de un medio de pago",
+    scope: "tenant",
+  },
+  "finance.payment_method.read": {
+    description: "Ver la configuración de los medios de pago",
+    scope: "tenant",
+  },
   "finance.cash.open": { description: "Abrir un turno de caja", scope: "branch" },
 
   "records.template.write": {

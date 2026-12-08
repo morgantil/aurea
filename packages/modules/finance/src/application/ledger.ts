@@ -9,10 +9,14 @@ import {
   assertBalanced,
   assertCashOpen,
   assertCloseAllowed,
+  assertCostBps,
   balanceOf,
   branchCashCode,
   cashDifference,
   expectedCash,
+  feeAccountCode,
+  financialCost,
+  isPaymentMethodAvailable,
   type JournalLineInput,
   patientAccountCode,
   REVENUE_CODE,
@@ -202,12 +206,29 @@ export async function registerPayment(
     amountMinor: bigint;
     idempotencyKey?: string;
   },
-): Promise<{ paymentId: string; entryId: string }> {
+): Promise<{ paymentId: string; entryId: string; costMinor: string }> {
   if (input.amountMinor <= 0n) {
     throw new DomainError("VALIDATION_FAILED", "el importe del cobro debe ser mayor que cero");
   }
 
   return withTenantTx(context, async (tx) => {
+    const { rows: sucursalesDelMedio } = await tx.query(
+      "SELECT branch_id FROM finance.payment_method_branch WHERE method = $1",
+      [input.method],
+    );
+    if (
+      !isPaymentMethodAvailable(
+        sucursalesDelMedio.map((row: { branch_id: string }) => row.branch_id),
+        input.branchId,
+      )
+    ) {
+      throw new DomainError(
+        "PRECONDITION_FAILED",
+        `el medio "${input.method}" no está habilitado en esta sucursal`,
+        { method: input.method, branchId: input.branchId },
+      );
+    }
+
     // si es efectivo, la caja tiene que estar abierta
     let cajaId: string | null = null;
     if (input.method === "cash") {
@@ -265,6 +286,31 @@ export async function registerPayment(
       ],
     });
 
+    // costo financiero del medio (FIN-07): asiento propio, aparte del cobro — lo que el cliente
+    // pagó no cambia, lo que el negocio neta en el banco sí.
+    const { rows: costoConfigurado } = await tx.query(
+      "SELECT cost_bps FROM finance.payment_method_config WHERE method = $1",
+      [input.method],
+    );
+    const costBps = costoConfigurado[0] ? Number(costoConfigurado[0].cost_bps) : 0;
+    const costMinor = financialCost(costBps, input.amountMinor);
+    if (costMinor > 0n) {
+      const cuentaCosto = await ensureAccount(tx, context.tenantId, {
+        kind: "fee",
+        code: feeAccountCode(input.method),
+      });
+      await postJournal(tx, context.tenantId, {
+        kind: "fee",
+        sourceType: "payment",
+        sourceId: paymentId,
+        memo: `Costo financiero ${input.method}`,
+        lines: [
+          { accountId: cuentaCosto, debitMinor: costMinor, creditMinor: 0n },
+          { accountId: contrapartida, debitMinor: 0n, creditMinor: costMinor },
+        ],
+      });
+    }
+
     await publishEvent(
       tx,
       createEvent({
@@ -275,11 +321,12 @@ export async function registerPayment(
           patientId: input.patientId,
           amountMinor: input.amountMinor.toString(),
           method: input.method,
+          costMinor: costMinor.toString(),
         },
       }),
     );
 
-    return { paymentId, entryId };
+    return { paymentId, entryId, costMinor: costMinor.toString() };
   });
 }
 
@@ -617,5 +664,72 @@ export async function checkInvariants(
        HAVING sum(l.debit_minor) <> sum(l.credit_minor)`,
     );
     return { checked: rows.length, unbalanced: rows.map((row: { id: string }) => row.id) };
+  });
+}
+
+// ---------------------------------------------------------------- medios de pago (FIN-07)
+
+export async function setPaymentMethodCost(
+  context: FinanceContext,
+  input: { method: string; costBps: number },
+): Promise<void> {
+  assertCostBps(input.costBps);
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO finance.payment_method_config (tenant_id, method, cost_bps, created_by)
+       VALUES ($1,$2,$3,$4)
+       ON CONFLICT (tenant_id, method)
+       DO UPDATE SET cost_bps = EXCLUDED.cost_bps, updated_at = now(), updated_by = $4,
+                     version = finance.payment_method_config.version + 1`,
+      [context.tenantId, input.method, input.costBps, context.userId ?? null],
+    );
+  });
+}
+
+export async function listPaymentMethodConfig(context: FinanceContext) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT method, cost_bps FROM finance.payment_method_config ORDER BY method",
+    );
+    return rows;
+  });
+}
+
+export async function enablePaymentMethodBranch(
+  context: FinanceContext,
+  input: { method: string; branchId: string },
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO finance.payment_method_branch (tenant_id, method, branch_id, created_by)
+       VALUES ($1,$2,$3,$4)
+       ON CONFLICT (tenant_id, method, branch_id) DO NOTHING`,
+      [context.tenantId, input.method, input.branchId, context.userId ?? null],
+    );
+  });
+}
+
+export async function disablePaymentMethodBranch(
+  context: FinanceContext,
+  input: { method: string; branchId: string },
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      "DELETE FROM finance.payment_method_branch WHERE method = $1 AND branch_id = $2",
+      [input.method, input.branchId],
+    );
+  });
+}
+
+export async function listPaymentMethodBranches(
+  context: FinanceContext,
+  method: string,
+): Promise<string[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT branch_id FROM finance.payment_method_branch WHERE method = $1 ORDER BY branch_id",
+      [method],
+    );
+    return rows.map((row: { branch_id: string }) => row.branch_id);
   });
 }

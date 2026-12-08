@@ -4,10 +4,14 @@ import {
   assertBalanced,
   assertCashOpen,
   assertCloseAllowed,
+  assertCostBps,
   balanceOf,
   cashDifference,
   checkBalance,
   expectedCash,
+  feeAccountCode,
+  financialCost,
+  isPaymentMethodAvailable,
 } from "./ledger.ts";
 
 describe("asientos", () => {
@@ -100,5 +104,35 @@ describe("caja", () => {
   it("no se cobra en efectivo con la caja cerrada", () => {
     expect(() => assertCashOpen("closed")).toThrow(DomainError);
     expect(() => assertCashOpen("open")).not.toThrow();
+  });
+});
+
+describe("costo financiero por medio de pago (FIN-07)", () => {
+  it("valida el costo en puntos básicos", () => {
+    expect(() => assertCostBps(290)).not.toThrow();
+    expect(() => assertCostBps(0)).not.toThrow();
+    expect(() => assertCostBps(10_000)).not.toThrow();
+    expect(() => assertCostBps(-1)).toThrow(DomainError);
+    expect(() => assertCostBps(10_001)).toThrow(DomainError);
+    expect(() => assertCostBps(1.5)).toThrow(DomainError);
+  });
+
+  it("calcula el costo redondeado al centavo", () => {
+    expect(financialCost(290, 10_000n)).toBe(290n); // 2,90% de $100,00
+    expect(financialCost(0, 10_000n)).toBe(0n);
+    expect(financialCost(100, 1n)).toBe(0n); // redondea hacia abajo, no inventa centavos
+  });
+
+  it("nombra la cuenta de costo por medio", () => {
+    expect(feeAccountCode("card")).toBe("fee:card");
+  });
+
+  it("sin sucursales declaradas, el medio está disponible en cualquiera", () => {
+    expect(isPaymentMethodAvailable([], "cualquiera")).toBe(true);
+  });
+
+  it("con sucursales declaradas, solo está disponible en esas", () => {
+    expect(isPaymentMethodAvailable(["a"], "a")).toBe(true);
+    expect(isPaymentMethodAvailable(["a"], "b")).toBe(false);
   });
 });

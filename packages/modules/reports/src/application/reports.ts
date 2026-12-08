@@ -471,6 +471,56 @@ export async function agendaDetail(context: ReportsContext, period: Period, bran
 }
 
 /**
+ * Rentabilidad por medio de pago del período (REP-09): ingreso, costo financiero y margen.
+ *
+ * Cruza `finance.payment` con su asiento de costo financiero por `source_id` (no por sumar toda
+ * la cuenta `fee:<medio>` del período) — así un pago anulado, que ya no cuenta como ingreso
+ * (`status = 'settled'` lo excluye), tampoco arrastra su costo, sin necesitar lógica aparte.
+ */
+export async function profitabilityByPaymentMethod(context: ReportsContext, period: Period) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT p.method,
+              count(*)::int AS payments,
+              COALESCE(sum(p.amount_minor), 0) AS revenue_minor,
+              COALESCE(sum(costos.cost_minor), 0) AS cost_minor
+         FROM finance.payment p
+         LEFT JOIN (
+           SELECT je.source_id AS payment_id, sum(jl.debit_minor) AS cost_minor
+             FROM finance.journal_entry je
+             JOIN finance.journal_line jl ON jl.entry_id = je.id AND jl.debit_minor > 0
+            WHERE je.source_type = 'payment' AND je.kind = 'fee'
+            GROUP BY je.source_id
+         ) costos ON costos.payment_id = p.id
+        WHERE p.status = 'settled'
+          AND p.created_at >= $1::date AND p.created_at < ($2::date + interval '1 day')
+        GROUP BY p.method
+        ORDER BY p.method`,
+      [period.from, period.to],
+    );
+
+    const methods = rows.map(
+      (row: { method: string; payments: number; revenue_minor: string; cost_minor: string }) => {
+        const revenue = BigInt(row.revenue_minor);
+        const cost = BigInt(row.cost_minor);
+        return {
+          method: row.method,
+          payments: row.payments,
+          revenueMinor: revenue.toString(),
+          costMinor: cost.toString(),
+          marginMinor: (revenue - cost).toString(),
+          marginPercent: percent(Number(revenue - cost), Number(revenue)),
+        };
+      },
+    );
+
+    return { period, methods };
+  });
+}
+
+/**
  * Producción por profesional del período (REP-07): sesiones atendidas, servicios prestados e
  * ingreso generado. Una sesión que no quedó `attended` (cancelada, ausente, programada) no
  * cuenta — mismo criterio que ya usa `profitability` para REP-08.

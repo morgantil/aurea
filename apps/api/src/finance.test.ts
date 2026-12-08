@@ -200,6 +200,125 @@ describe("finanzas", () => {
   });
 });
 
+describe("costo financiero por medio de pago (FIN-07)", () => {
+  const SUCURSAL_A = "cccccccc-0000-4000-8000-00000000000a";
+  const SUCURSAL_B = "cccccccc-0000-4000-8000-00000000000b";
+  let pacienteId = "";
+
+  beforeAll(async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Costo Financiero", document: `CF${Date.now().toString().slice(-7)}` },
+    });
+    pacienteId = paciente.json().patientId;
+  });
+
+  it("configurar el costo de un medio y cobrar con él genera el asiento del costo", async () => {
+    const config = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payment-methods/card/cost",
+      headers,
+      payload: { costBps: 290 },
+    });
+    expect(config.statusCode, JSON.stringify(config.json())).toBe(201);
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/finance/payment-methods",
+      headers,
+    });
+    expect(
+      (listado.json().methods as { method: string; cost_bps: number }[]).find(
+        (m) => m.method === "card",
+      )?.cost_bps,
+    ).toBe(290);
+
+    const cobro = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers,
+      payload: { patientId: pacienteId, branchId: SUCURSAL_A, method: "card", amount: "100.00" },
+    });
+    expect(cobro.statusCode, JSON.stringify(cobro.json())).toBe(201);
+    expect(cobro.json().costMinor).toBe("290"); // 2,90% de $100,00
+  });
+
+  it("un medio sin costo configurado no genera ningún costo", async () => {
+    const cobro = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers,
+      payload: {
+        patientId: pacienteId,
+        branchId: SUCURSAL_A,
+        method: "transfer",
+        amount: "50.00",
+      },
+    });
+    expect(cobro.statusCode, JSON.stringify(cobro.json())).toBe(201);
+    expect(cobro.json().costMinor).toBe("0");
+  });
+
+  it("un medio deshabilitado para una sucursal no se puede usar ahí", async () => {
+    const habilitar = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payment-methods/card/branches",
+      headers,
+      payload: { branchId: SUCURSAL_A },
+    });
+    expect(habilitar.statusCode, JSON.stringify(habilitar.json())).toBe(201);
+
+    const enOtra = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers,
+      payload: { patientId: pacienteId, branchId: SUCURSAL_B, method: "card", amount: "10.00" },
+    });
+    expect(enOtra.statusCode, JSON.stringify(enOtra.json())).toBe(412);
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/finance/payment-methods/card/branches",
+      headers,
+    });
+    expect(listado.json().branchIds).toEqual([SUCURSAL_A]);
+
+    const quitar = await app.inject({
+      method: "DELETE",
+      url: `/v1/finance/payment-methods/card/branches/${SUCURSAL_A}`,
+      headers,
+    });
+    expect(quitar.statusCode).toBe(204);
+
+    const denuevo = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers,
+      payload: { patientId: pacienteId, branchId: SUCURSAL_B, method: "card", amount: "10.00" },
+    });
+    expect(denuevo.statusCode, JSON.stringify(denuevo.json())).toBe(201);
+  });
+
+  it("rechaza configurar el costo sin permiso", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payment-methods/card/cost",
+      headers: sinPermiso.headers,
+      payload: { costBps: 100 },
+    });
+    expect(response.statusCode).toBe(403);
+  });
+});
+
 describe("alcance de cartera en finanzas (HU-095)", () => {
   it("con alcance de cartera, no puede ver la cuenta corriente de un cliente ajeno", async () => {
     const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
