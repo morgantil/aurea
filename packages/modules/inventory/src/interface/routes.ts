@@ -9,11 +9,14 @@ import { listServiceConsumption, removeServiceConsumption } from "../application
 import {
   adjustStock,
   consumeForAppointment,
+  consumeLot,
   createProduct,
   type InventoryContext,
+  listLots,
   listProducts,
   movements,
   moveStock,
+  receiveLot,
   setConsumption,
   stockByBranch,
 } from "../application/inventory.ts";
@@ -192,6 +195,87 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
       await requirePermission("inventory.consume")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
       reply.send(await consumeForAppointment(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Ingreso de stock por lote, con vencimiento y aviso previo configurable (INV-05). */
+  app.post("/v1/inventory/lots", async (request, reply) => {
+    try {
+      await requirePermission("inventory.movement.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        branchId?: string;
+        productId?: string;
+        code?: string;
+        quantity?: number;
+        expiresAt?: string;
+        noticeDays?: number;
+      };
+      if (
+        !body?.branchId ||
+        !body?.productId ||
+        !body?.code ||
+        body.quantity === undefined ||
+        !body.expiresAt
+      ) {
+        throw new DomainError("VALIDATION_FAILED", "faltan datos del lote");
+      }
+      reply.code(201).send(
+        await receiveLot(contexto(request), {
+          branchId: body.branchId,
+          productId: body.productId,
+          code: body.code,
+          quantity: body.quantity,
+          expiresAt: body.expiresAt,
+          ...(body.noticeDays !== undefined ? { noticeDays: body.noticeDays } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/inventory/products/:id/lots", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      const query = request.query as { branchId?: string };
+      reply.send({ lots: await listLots(contexto(request), id, query.branchId) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /**
+   * Consumo manual de un lote. `allowExpired` exige además el permiso sensible dedicado: la
+   * decisión de autorizar un lote vencido se resuelve en la ruta, igual que el resto de las
+   * excepciones de permiso del proyecto (ver `plans.consumption.override`, HU-098).
+   */
+  app.post("/v1/inventory/lots/:id/consume", async (request, reply) => {
+    try {
+      await requirePermission("inventory.movement.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as {
+        quantity?: number;
+        reason?: string;
+        allowExpired?: boolean;
+        expiredReason?: string;
+      };
+      if (body?.quantity === undefined) {
+        throw new DomainError("VALIDATION_FAILED", "quantity es obligatoria");
+      }
+      if (body.allowExpired) {
+        await requirePermission("inventory.lot.consume.override")(request as AuthedRequest, reply);
+      }
+      reply.send(
+        await consumeLot(contexto(request), {
+          lotId: id,
+          quantity: body.quantity,
+          ...(body.reason ? { reason: body.reason } : {}),
+          ...(body.allowExpired !== undefined ? { allowExpired: body.allowExpired } : {}),
+          ...(body.expiredReason ? { expiredReason: body.expiredReason } : {}),
+        }),
+      );
     } catch (error) {
       fallo(reply, error);
     }

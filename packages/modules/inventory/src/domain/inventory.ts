@@ -120,3 +120,59 @@ export function marginBps(costMinor: bigint, priceMinor: bigint): number {
   if (priceMinor <= 0n) return 0;
   return Number(((priceMinor - costMinor) * 10_000n) / priceMinor);
 }
+
+export type LotStatus = "vigente" | "por_vencer" | "vencido";
+
+/** Un lote vence al terminar su día: todavía se puede consumir el mismo día de `expiresAt`. */
+export function isLotExpired(expiresAt: string, asOf: Date = new Date()): boolean {
+  return asOf.toISOString().slice(0, 10) > expiresAt.slice(0, 10);
+}
+
+/**
+ * Estado de un lote según su aviso previo configurable (INV-05): vencido, por vencer dentro de
+ * `noticeDays`, o vigente. Sin días de aviso (0), nunca avisa antes de vencer.
+ */
+export function lotStatus(
+  expiresAt: string,
+  noticeDays: number,
+  asOf: Date = new Date(),
+): LotStatus {
+  if (isLotExpired(expiresAt, asOf)) return "vencido";
+  const hoy = asOf.toISOString().slice(0, 10);
+  const avisoDesde = new Date(`${expiresAt}T00:00:00.000Z`);
+  avisoDesde.setUTCDate(avisoDesde.getUTCDate() - noticeDays);
+  return hoy >= avisoDesde.toISOString().slice(0, 10) ? "por_vencer" : "vigente";
+}
+
+/** Valida un lote antes de recibirlo. */
+export function assertLot(input: {
+  code: string;
+  expiresAt: string;
+  quantityScaled: number;
+}): void {
+  if (!input.code?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "el lote necesita un código");
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expiresAt)) {
+    throw new DomainError("VALIDATION_FAILED", "la fecha de vencimiento es inválida", {
+      expiresAt: input.expiresAt,
+    });
+  }
+  if (!Number.isInteger(input.quantityScaled) || input.quantityScaled <= 0) {
+    throw new DomainError("VALIDATION_FAILED", "la cantidad recibida debe ser positiva");
+  }
+}
+
+/**
+ * Consumir un lote vencido necesita autorización explícita *y* un motivo (INV-05): la
+ * autorización sin motivo es indistinguible de un error, mismo criterio que el sobrecupo de
+ * `scheduling` y la reversa de `plans`.
+ */
+export function assertExpiredConsumptionReason(reason: string | undefined): void {
+  if (!reason?.trim()) {
+    throw new DomainError(
+      "VALIDATION_FAILED",
+      "autorizar el consumo de un lote vencido necesita el motivo",
+    );
+  }
+}

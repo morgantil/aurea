@@ -375,6 +375,11 @@ export const PERMISSIONS: Record<
     description: "Descontar insumos de un turno atendido",
     scope: "tenant",
   },
+  "inventory.lot.consume.override": {
+    description: "Autorizar el consumo de un lote vencido",
+    scope: "tenant",
+    sensitive: true,
+  },
 
   "integrations.connection.write": {
     description: "Conectar o desconectar un proveedor externo",

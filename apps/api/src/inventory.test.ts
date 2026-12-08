@@ -216,3 +216,235 @@ describe("inventario", () => {
     expect(tipos).toContain("out");
   });
 });
+
+describe("lotes y vencimientos (INV-05)", () => {
+  function fecha(diasDesdeHoy: number): string {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() + diasDesdeHoy);
+    return d.toISOString().slice(0, 10);
+  }
+
+  it("recibe un lote con vencimiento y sube el stock general del insumo", async () => {
+    const antes = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/stock?branchId=${BRANCH}`,
+      headers,
+    });
+    const saldoAntes = Number(
+      (antes.json().stock as { productId: string; quantity: string }[]).find(
+        (s) => s.productId === productId,
+      )?.quantity ?? "0",
+    );
+
+    const lote = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/lots",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        productId,
+        code: `LOTE-${Date.now()}`,
+        quantity: 5,
+        expiresAt: fecha(90),
+        noticeDays: 10,
+      },
+    });
+    expect(lote.statusCode, JSON.stringify(lote.json())).toBe(201);
+    const lotId = lote.json().lotId;
+
+    const despues = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/stock?branchId=${BRANCH}`,
+      headers,
+    });
+    const saldoDespues = Number(
+      (despues.json().stock as { productId: string; quantity: string }[]).find(
+        (s) => s.productId === productId,
+      )?.quantity ?? "0",
+    );
+    expect(saldoDespues).toBe(saldoAntes + 5);
+
+    const lotes = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/products/${productId}/lots?branchId=${BRANCH}`,
+      headers,
+    });
+    const fila = (
+      lotes.json().lots as { lotId: string; remainingQty: string; status: string }[]
+    ).find((l) => l.lotId === lotId);
+    expect(fila).toMatchObject({ remainingQty: "5.000", status: "vigente" });
+  });
+
+  it("un lote que vence dentro de su propio aviso aparece como 'por_vencer'", async () => {
+    const lote = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/lots",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        productId,
+        code: `AVISO-${Date.now()}`,
+        quantity: 1,
+        expiresAt: fecha(3),
+        noticeDays: 10,
+      },
+    });
+    const lotId = lote.json().lotId;
+
+    const lotes = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/products/${productId}/lots?branchId=${BRANCH}`,
+      headers,
+    });
+    const fila = (lotes.json().lots as { lotId: string; status: string }[]).find(
+      (l) => l.lotId === lotId,
+    );
+    expect(fila?.status).toBe("por_vencer");
+  });
+
+  it("un lote vencido no se puede consumir sin autorización explícita", async () => {
+    const lote = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/lots",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        productId,
+        code: `VENCIDO-${Date.now()}`,
+        quantity: 2,
+        expiresAt: fecha(-1),
+      },
+    });
+    const lotId = lote.json().lotId;
+
+    const sinAutorizar = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/lots/${lotId}/consume`,
+      headers,
+      payload: { quantity: 1 },
+    });
+    expect(sinAutorizar.statusCode, JSON.stringify(sinAutorizar.json())).toBe(412);
+
+    const sinMotivo = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/lots/${lotId}/consume`,
+      headers,
+      payload: { quantity: 1, allowExpired: true },
+    });
+    expect(sinMotivo.statusCode, JSON.stringify(sinMotivo.json())).toBe(400);
+
+    const antes = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/stock?branchId=${BRANCH}`,
+      headers,
+    });
+    const saldoAntes = Number(
+      (antes.json().stock as { productId: string; quantity: string }[]).find(
+        (s) => s.productId === productId,
+      )?.quantity ?? "0",
+    );
+
+    const autorizado = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/lots/${lotId}/consume`,
+      headers,
+      payload: { quantity: 1, allowExpired: true, expiredReason: "autorizado por la directora" },
+    });
+    expect(autorizado.statusCode, JSON.stringify(autorizado.json())).toBe(200);
+    expect(autorizado.json().wasExpired).toBe(true);
+
+    const despues = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/stock?branchId=${BRANCH}`,
+      headers,
+    });
+    const saldoDespues = Number(
+      (despues.json().stock as { productId: string; quantity: string }[]).find(
+        (s) => s.productId === productId,
+      )?.quantity ?? "0",
+    );
+    expect(saldoDespues).toBe(saldoAntes - 1);
+
+    const movimientos = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/products/${productId}/movements`,
+      headers,
+    });
+    const movimiento = (
+      movimientos.json().movements as { reason: string; reference: string }[]
+    ).find((m) => m.reference === lotId);
+    expect(movimiento?.reason).toContain("autorizado por la directora");
+  });
+
+  it("allowExpired exige el permiso sensible, aparte del permiso base de movimiento", async () => {
+    const lote = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/lots",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        productId,
+        code: `PERMISO-${Date.now()}`,
+        quantity: 1,
+        expiresAt: fecha(-1),
+      },
+    });
+    const lotId = lote.json().lotId;
+
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinOverride = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: `inventario-sin-override-${Date.now()}`,
+        name: "Inventario sin excepción",
+        permissions: [{ permission: "inventory.movement.write", scope: "tenant" }],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: sinOverride.userId, roleId: rol.json().roleId },
+    });
+
+    const rechazado = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/lots/${lotId}/consume`,
+      headers: sinOverride.headers,
+      payload: { quantity: 1, allowExpired: true, expiredReason: "sin permiso de todos modos" },
+    });
+    expect(rechazado.statusCode).toBe(403);
+  });
+
+  it("un lote sin saldo suficiente no se puede consumir", async () => {
+    const lote = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/lots",
+      headers,
+      payload: {
+        branchId: BRANCH,
+        productId,
+        code: `CORTO-${Date.now()}`,
+        quantity: 1,
+        expiresAt: fecha(90),
+      },
+    });
+    const lotId = lote.json().lotId;
+
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/inventory/lots/${lotId}/consume`,
+      headers,
+      payload: { quantity: 2 },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(412);
+  });
+});

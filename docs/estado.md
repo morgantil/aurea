@@ -691,6 +691,32 @@ sucursal faltante en reportes ya existentes (`REP-02`, hallazgo transversal de l
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios (sin
 tablas nuevas; la ruta nueva es una lectura no sensible, ya cubierta por `reports.read`).
 
+**Nota de lint (encontrada al empezar HU-101)**: el `pnpm lint` de cierre de `HU-100` había
+quedado en la base conocida porque la corrida de `biome --write` no incluyó `cobertura-requisitos.md`
+ni `pendientes.md` (solo los archivos de código y la historia nueva) — los dos quedaron con un
+error de formato cada uno ya en `main`. Se corrigieron al abrir `HU-101` (ver más abajo).
+
+## HU-101 — lotes y vencimientos (INV-05)
+
+Segundo módulo 🔴 de la auditoría del 2026-12-06 (`INV`, junto a `REP`): `INV-05` es _Must_ y no
+existía nada. Se construyó `inventory.lot` (código, cantidad recibida, saldo propio, vencimiento,
+días de aviso) y una columna `lot_id` opcional en `inventory.movement` — un movimiento sin lote
+sigue existiendo igual que antes. Tres funciones nuevas: `receiveLot` (ingreso, sube el stock
+general igual que un movimiento de entrada común), `listLots` (con el estado calculado
+`vigente`/`por_vencer`/`vencido` según el aviso previo configurable de cada lote) y `consumeLot`
+(consumo de un lote puntual, bloqueado si está vencido salvo `allowExpired: true` + un motivo
+explícito — el permiso sensible nuevo `inventory.lot.consume.override` se exige en la ruta solo
+cuando se pide esa excepción, mismo criterio que `plans.consumption.override` de `HU-098`).
+
+**Fuera de alcance, con la razón escrita en la historia**: asignar el consumo automático por
+tratamiento (`HU-055`) a un lote específico (FEFO) — el requisito no lo pide, solo que un lote
+puntual se pueda bloquear si está vencido; y despachar una notificación real cuando un lote entra
+en "por_vencer" — eso es un enganche de `comms`, no construido, mismo criterio que ya dejó
+`INV-06` sin construir.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 126 tablas (+1, `inventory.lot`).
+`check-authz`: 137/147 rutas mutantes con permiso (+2, las dos nuevas de este módulo).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

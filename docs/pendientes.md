@@ -3425,8 +3425,35 @@ para `plans.test.ts`.
 necesita un concepto de "costo financiero" que no existe en ningún lado de `finance`/`payments` —
 construirlo primero sería inventar un requisito de `FIN` no pedido por nadie todavía; falta una
 decisión de producto sobre qué es "costo financiero" acá antes de que `REP-09` tenga sentido.
-`REP-11` (inventario) y `REP-12` (constructor de reportes, además *Could*) quedan para historias
+`REP-11` (inventario) y `REP-12` (constructor de reportes, además _Could_) quedan para historias
 propias. El hallazgo transversal `REP-02` ("filtro de sucursal solo en 3 de 11 reportes ya
 existentes") tampoco se tocó — es una auditoría/corrección de lo ya construido, no este alta.
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios (sin
 tablas nuevas; la ruta nueva es una lectura no sensible, ya cubierta por `reports.read`).
+
+**✅ 2026-12-08 · `HU-101` — lotes y vencimientos (`INV-05`)**
+Segundo módulo 🔴 de la auditoría del 2026-12-06 junto con `REP` (ver entrada de `HU-100` arriba):
+`INV` tenía 2-3 de 8 requisitos construidos. Se resolvió `INV-05` (_Must_, no existía nada):
+`inventory.lot` con código, cantidad recibida, saldo propio y vencimiento, más `lot_id` opcional
+en `inventory.movement`. `receiveLot`/`listLots`/`consumeLot` nuevos; un lote vencido no se puede
+consumir sin `allowExpired: true` + un motivo explícito, exigido por un permiso sensible nuevo
+(`inventory.lot.consume.override`) decidido en la ruta, igual que `plans.consumption.override`
+de `HU-098`.
+
+**Quedan afuera, decisión ya tomada en la historia**: asignar el consumo automático por
+tratamiento (`consumeForAppointment`, `HU-055`) a un lote específico por orden de vencimiento
+(FEFO) — el requisito no lo pide, solo que un lote puntual elegido se pueda bloquear si está
+vencido; es una pieza aparte con su propia decisión de producto (qué pasa si el lote elegido no
+alcanza). Despachar una notificación real cuando un lote entra en "por_vencer" — enganche de
+`comms`, mismo criterio que ya dejó sin construir `INV-06` (alerta de reposición). `INV-07`
+(compras y recepción con proveedor) e `INV-08` (costo promedio ponderado real) quedan para
+historias propias.
+
+**Hallazgo de lint corregido de paso, no de este alta**: el cierre de `HU-100` había dejado
+`docs/cobertura-requisitos.md` y `docs/pendientes.md` con un error de formato cada uno en `main`
+— la corrida de `biome --write` de esa historia no los incluyó (solo los archivos de código y la
+historia nueva). Se corrigieron al abrir esta rama, antes de agregar contenido nuevo a ninguno de
+los dos.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 126 tablas (+1).
+`check-authz`: 137/147 rutas mutantes con permiso (+2).

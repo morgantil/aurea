@@ -10,11 +10,16 @@ import {
   adjustTo,
   applyMovement,
   assertConsumption,
+  assertExpiredConsumptionReason,
+  assertLot,
   assertProduct,
   fromScaled,
+  isLotExpired,
   isLowStock,
+  lotStatus,
   type MovementKind,
   stockValue,
+  toScaled,
 } from "../domain/inventory.ts";
 
 export interface InventoryContext {
@@ -87,6 +92,7 @@ interface MoveInput {
   reason?: string;
   reference?: string;
   allowNegative?: boolean;
+  lotId?: string;
 }
 
 /** Movimiento dentro de una transacción ya abierta. */
@@ -134,8 +140,8 @@ async function moveInTx(
   const movementId = uuidv7();
   await tx.query(
     `INSERT INTO inventory.movement
-       (tenant_id, id, branch_id, product_id, kind, quantity, reason, reference, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+       (tenant_id, id, branch_id, product_id, kind, quantity, reason, reference, lot_id, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [
       context.tenantId,
       movementId,
@@ -145,6 +151,7 @@ async function moveInTx(
       fromScaled(input.quantityScaled),
       input.reason ?? null,
       input.reference ?? null,
+      input.lotId ?? null,
       context.userId ?? null,
     ],
   );
@@ -223,6 +230,165 @@ export async function adjustStock(
     });
 
     return { quantity: resultado.quantity, adjusted: true };
+  });
+}
+
+/**
+ * Ingreso de stock por lote, con su propio vencimiento (INV-05). Además de crear el lote, registra
+ * el movimiento de entrada de siempre — el saldo general de `inventory.stock` sigue siendo la
+ * suma de todo, con o sin lote.
+ */
+export async function receiveLot(
+  context: InventoryContext,
+  input: {
+    branchId: string;
+    productId: string;
+    code: string;
+    quantity: number;
+    expiresAt: string;
+    noticeDays?: number;
+  },
+): Promise<{ lotId: string; quantity: string }> {
+  const quantityScaled = toScaled(input.quantity);
+  assertLot({ code: input.code, expiresAt: input.expiresAt, quantityScaled });
+
+  return withTenantTx(context, async (tx) => {
+    const lotId = uuidv7();
+    await tx.query(
+      `INSERT INTO inventory.lot
+         (tenant_id, id, branch_id, product_id, code, received_qty, remaining_qty, expires_at,
+          notice_days, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9)`,
+      [
+        context.tenantId,
+        lotId,
+        input.branchId,
+        input.productId,
+        input.code.trim(),
+        fromScaled(quantityScaled),
+        input.expiresAt,
+        input.noticeDays ?? 30,
+        context.userId ?? null,
+      ],
+    );
+
+    const movimiento = await moveInTx(tx, context, {
+      branchId: input.branchId,
+      productId: input.productId,
+      kind: "in",
+      quantityScaled,
+      reason: "ingreso por lote",
+      reference: input.code.trim(),
+      lotId,
+    });
+
+    return { lotId, quantity: movimiento.quantity };
+  });
+}
+
+/** Lotes de un producto, con su estado según el aviso previo configurable de cada uno. */
+export async function listLots(context: InventoryContext, productId: string, branchId?: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, branch_id, code, received_qty, remaining_qty, expires_at::text AS expires_at,
+              notice_days
+         FROM inventory.lot
+        WHERE product_id = $1 AND ($2::uuid IS NULL OR branch_id = $2::uuid)
+        ORDER BY expires_at ASC`,
+      [productId, branchId ?? null],
+    );
+    return rows.map(
+      (row: {
+        id: string;
+        branch_id: string;
+        code: string;
+        received_qty: string;
+        remaining_qty: string;
+        expires_at: string;
+        notice_days: number;
+      }) => ({
+        lotId: row.id,
+        branchId: row.branch_id,
+        code: row.code,
+        receivedQty: row.received_qty,
+        remainingQty: row.remaining_qty,
+        expiresAt: row.expires_at,
+        noticeDays: row.notice_days,
+        status: lotStatus(row.expires_at, row.notice_days),
+      }),
+    );
+  });
+}
+
+/**
+ * Consume stock de un lote puntual (INV-05). Un lote vencido no se puede consumir sin
+ * `allowExpired` y un motivo explícito — la autorización queda registrada en el propio movimiento,
+ * que es inmutable.
+ */
+export async function consumeLot(
+  context: InventoryContext,
+  input: {
+    lotId: string;
+    quantity: number;
+    reason?: string;
+    allowExpired?: boolean;
+    expiredReason?: string;
+  },
+): Promise<{ quantity: string; movementId: string; wasExpired: boolean }> {
+  const quantityScaled = toScaled(input.quantity);
+  assertConsumption(quantityScaled);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT branch_id, product_id, remaining_qty, expires_at::text AS expires_at
+         FROM inventory.lot WHERE id = $1 FOR UPDATE`,
+      [input.lotId],
+    );
+    const lote = rows[0] as
+      | { branch_id: string; product_id: string; remaining_qty: string; expires_at: string }
+      | undefined;
+    if (!lote) throw new DomainError("NOT_FOUND", "el lote no existe", { lotId: input.lotId });
+
+    const vencido = isLotExpired(lote.expires_at);
+    if (vencido && !input.allowExpired) {
+      throw new DomainError(
+        "PRECONDITION_FAILED",
+        "el lote está vencido, necesita autorización explícita",
+        { lotId: input.lotId, expiresAt: lote.expires_at, conflict: true },
+      );
+    }
+    if (vencido) assertExpiredConsumptionReason(input.expiredReason);
+
+    const remaining = toScaled(lote.remaining_qty);
+    if (remaining < quantityScaled) {
+      throw new DomainError("PRECONDITION_FAILED", "el lote no tiene saldo suficiente", {
+        disponible: lote.remaining_qty,
+        solicitado: input.quantity,
+      });
+    }
+
+    await tx.query(
+      "UPDATE inventory.lot SET remaining_qty = $2, updated_at = now(), version = version + 1 WHERE id = $1",
+      [input.lotId, fromScaled(remaining - quantityScaled)],
+    );
+
+    const movimiento = await moveInTx(tx, context, {
+      branchId: lote.branch_id,
+      productId: lote.product_id,
+      kind: "out",
+      quantityScaled,
+      reason: vencido
+        ? `consumo autorizado sobre lote vencido: ${input.expiredReason}`
+        : (input.reason ?? "consumo de lote"),
+      reference: input.lotId,
+      lotId: input.lotId,
+    });
+
+    return {
+      quantity: movimiento.quantity,
+      movementId: movimiento.movementId,
+      wasExpired: vencido,
+    };
   });
 }
 
