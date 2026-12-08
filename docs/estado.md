@@ -900,6 +900,43 @@ credencial, sin tocar el tenant compartido.
 
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios.
 
+## HU-113 — filtro de sucursal transversal en los reportes restantes (REP-02)
+
+Hallazgo transversal de `HU-100`/`HU-104` ("filtro de sucursal solo en 3 de 11 reportes"), hoy
+4 de 13 con `HU-112`: `revenueSummary`, `appointmentsSummary`, `topServices`, `retention`,
+`dashboard`, `paymentsByMethod`, `firstVisits`, `profitability` y `profitabilityByPaymentMethod`
+ganan un `branchId?` opcional, mismo patrón `AND ($N::uuid IS NULL OR branch_id = $N::uuid)` que
+ya usaban `cashControl`/`agendaDetail`/`professionalProduction`/`noShowReport`. Las cuatro tablas
+que alimentan estos reportes (`sales.sale`, `scheduling.appointment`, `finance.payment`) ya
+tenían `branch_id NOT NULL`: no hizo falta ninguna migración ni decisión de producto, solo
+repetir el filtro que ya existía cuatro veces. `retention` filtra las dos CTE (anterior y
+actual): "retención en una sucursal" exige que la visita anterior y la actual hayan sido ahí.
+`firstVisits` filtra la CTE de "primera visita": al filtrar por sucursal, pasa a significar
+"primera visita en esa sucursal", no "primera visita del paciente en la vida" — coherente con
+cómo ya se comportan el resto de los reportes filtrados.
+
+**Diseño de las pruebas, sin montos fijos**: en vez de fijar importes exactos (lo que ya hace
+cada prueba existente de cada reporte), las nuevas pruebas comparan "sin filtro" contra
+"filtrado por la sucursal donde ocurrió todo" (tienen que coincidir) y "filtrado por una
+sucursal que nunca se usó" (tiene que dar vacío/cero) — así no dependen de qué otras pruebas del
+archivo corrieron antes ni de cuánto acumularon. Al escribirlas se encontró que el efectivo
+_no_ está aislado a la sucursal de convención del archivo (`BRANCH`): "el control de caja del
+período" cobra en efectivo en otra sucursal (`branchPropia`), así que comparar el total de
+efectivo sin filtrar contra el filtrado por `BRANCH` es inválido — se corrigió comparando solo la
+tarjeta (que sí queda aislada, mismo criterio que ya usaba la prueba de `REP-09`) y, para el
+total general, comparando `amountMinor`/`count` sin el `share` (que depende del total de todos
+los medios y por eso difiere entre filtrado y sin filtrar).
+
+Para probar `retention` con datos reales (nada en el resto del archivo crea una atención en el
+período _anterior_) se insertó una atención de "ayer" y otra de "hoy" directo por SQL, ancladas a
+`hoy` (no a `Date.now()`) para no quedar del lado equivocado de la medianoche.
+
+`pnpm verify` completo en verde salvo lo ya conocido — y, al correr esta historia muy cerca de la
+medianoche UTC, aparecieron dos fallas adicionales de reloj (`HU-050` del copiloto y `HU-107` de
+producción por profesional, cuyo segundo turno cruzó a "mañana") que desaparecen apenas el reloj
+real pasa la medianoche; no son de esta historia. `check-rls`/`check-authz` sin cambios (sin
+tablas nuevas; los parámetros nuevos son de lectura, ya cubiertos por `reports.read`).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

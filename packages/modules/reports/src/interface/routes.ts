@@ -83,8 +83,13 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/reports/dashboard", async (request, reply) => {
     try {
       await requirePermission("reports.read")(request as AuthedRequest, reply);
-      const query = request.query as { from?: string; to?: string; month?: string };
-      reply.send(await dashboard(contexto(request), periodo(query)));
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      reply.send(await dashboard(contexto(request), periodo(query), query.branchId));
     } catch (error) {
       fallo(reply, error);
     }
@@ -93,8 +98,13 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/reports/revenue", async (request, reply) => {
     try {
       await requirePermission("reports.read")(request as AuthedRequest, reply);
-      const query = request.query as { from?: string; to?: string; month?: string };
-      reply.send(await revenueSummary(contexto(request), periodo(query)));
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      reply.send(await revenueSummary(contexto(request), periodo(query), query.branchId));
     } catch (error) {
       fallo(reply, error);
     }
@@ -103,8 +113,13 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/reports/appointments", async (request, reply) => {
     try {
       await requirePermission("reports.read")(request as AuthedRequest, reply);
-      const query = request.query as { from?: string; to?: string; month?: string };
-      reply.send(await appointmentsSummary(contexto(request), periodo(query)));
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      reply.send(await appointmentsSummary(contexto(request), periodo(query), query.branchId));
     } catch (error) {
       fallo(reply, error);
     }
@@ -113,11 +128,18 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/reports/top-services", async (request, reply) => {
     try {
       await requirePermission("reports.read")(request as AuthedRequest, reply);
-      const query = request.query as { from?: string; to?: string; month?: string; limit?: string };
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        limit?: string;
+        branchId?: string;
+      };
       const services = await topServices(
         contexto(request),
         periodo(query),
         query.limit ? Number(query.limit) : 10,
+        query.branchId,
       );
       if (await siCsv(request, reply, "top-services", services)) return;
       reply.send({ services });
@@ -129,8 +151,13 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/reports/retention", async (request, reply) => {
     try {
       await requirePermission("reports.read")(request as AuthedRequest, reply);
-      const query = request.query as { from?: string; to?: string; month?: string };
-      reply.send(await retention(contexto(request), periodo(query)));
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      reply.send(await retention(contexto(request), periodo(query), query.branchId));
     } catch (error) {
       fallo(reply, error);
     }
@@ -139,8 +166,13 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/reports/payments", async (request, reply) => {
     try {
       await requirePermission("reports.read")(request as AuthedRequest, reply);
-      const query = request.query as { from?: string; to?: string; month?: string };
-      const methods = await paymentsByMethod(contexto(request), periodo(query));
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      const methods = await paymentsByMethod(contexto(request), periodo(query), query.branchId);
       if (await siCsv(request, reply, "payments", methods)) return;
       reply.send({ methods });
     } catch (error) {
@@ -168,8 +200,13 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/reports/first-visits", async (request, reply) => {
     try {
       await requirePermission("reports.read")(request as AuthedRequest, reply);
-      const query = request.query as { from?: string; to?: string; month?: string };
-      const resultado = await firstVisits(contexto(request), periodo(query));
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      const resultado = await firstVisits(contexto(request), periodo(query), query.branchId);
       if (await siCsv(request, reply, "first-visits", resultado.patients)) return;
       reply.send(resultado);
     } catch (error) {
@@ -180,8 +217,13 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/reports/profitability", async (request, reply) => {
     try {
       await requirePermission("reports.read")(request as AuthedRequest, reply);
-      const query = request.query as { from?: string; to?: string; month?: string };
-      const resultado = await profitability(contexto(request), periodo(query));
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      const resultado = await profitability(contexto(request), periodo(query), query.branchId);
       if (await siCsv(request, reply, "profitability", resultado.sessions)) return;
       reply.send(resultado);
     } catch (error) {
@@ -241,8 +283,17 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/reports/payment-method-profitability", async (request, reply) => {
     try {
       await requirePermission("reports.read")(request as AuthedRequest, reply);
-      const query = request.query as { from?: string; to?: string; month?: string };
-      const resultado = await profitabilityByPaymentMethod(contexto(request), periodo(query));
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      const resultado = await profitabilityByPaymentMethod(
+        contexto(request),
+        periodo(query),
+        query.branchId,
+      );
       if (await siCsv(request, reply, "payment-method-profitability", resultado.methods)) return;
       reply.send(resultado);
     } catch (error) {

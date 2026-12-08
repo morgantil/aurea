@@ -873,4 +873,245 @@ describe("reportes", () => {
     expect(csv.statusCode, csv.body).toBe(200);
     expect(csv.body).toContain("method");
   });
+
+  /**
+   * REP-02: todo lo cargado en esta suite ocurrió en `BRANCH` (único criterio usado en todo el
+   * archivo para turnos, ventas y cobros propios). Por eso, para estos reportes, filtrar por
+   * `BRANCH` tiene que dar exactamente lo mismo que no filtrar — y filtrar por una sucursal que
+   * nunca se usó tiene que dar vacío. No se fija ningún monto exacto (eso ya se prueba en cada
+   * reporte más arriba): esta prueba solo verifica que el parámetro filtra, sin depender de qué
+   * otras pruebas corrieron antes.
+   */
+  it("el ingreso, los cobros, los servicios más vendidos, los turnos y el tablero filtran por sucursal (REP-02)", async () => {
+    const otraSucursal = `4e900000-1313-4113-8113-${Date.now().toString().slice(-12)}`;
+
+    const ingresoSinFiltro = await app.inject({
+      method: "GET",
+      url: `/v1/reports/revenue?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    const ingresoConBranch = await app.inject({
+      method: "GET",
+      url: `/v1/reports/revenue?from=${hoy}&to=${hoy}&branchId=${BRANCH}`,
+      headers,
+    });
+    expect(ingresoConBranch.json()).toMatchObject({
+      totalMinor: ingresoSinFiltro.json().totalMinor,
+      salesCount: ingresoSinFiltro.json().salesCount,
+    });
+    const ingresoOtraSucursal = await app.inject({
+      method: "GET",
+      url: `/v1/reports/revenue?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(ingresoOtraSucursal.json()).toMatchObject({ totalMinor: "0", salesCount: 0 });
+
+    // la tarjeta queda aislada a `BRANCH` en todo el archivo (igual que en la prueba de REP-09);
+    // el efectivo no (el "control de caja del período" cobra en efectivo en otra sucursal), así
+    // que solo se compara la tarjeta contra "sin filtro".
+    const pagosSinFiltro = await app.inject({
+      method: "GET",
+      url: `/v1/reports/payments?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    const pagosConBranch = await app.inject({
+      method: "GET",
+      url: `/v1/reports/payments?from=${hoy}&to=${hoy}&branchId=${BRANCH}`,
+      headers,
+    });
+    // `share` no se compara: depende del total de todos los medios, y el efectivo de otra
+    // sucursal infla el total sin filtrar — `amountMinor`/`count` ya alcanzan para probar que
+    // el filtro no perdió ni agregó cobros con tarjeta.
+    const tarjetaPagosConBranch = (
+      pagosConBranch.json().methods as { method: string; amountMinor: string; count: number }[]
+    ).find((m) => m.method === "card");
+    const tarjetaPagosSinFiltro = (
+      pagosSinFiltro.json().methods as { method: string; amountMinor: string; count: number }[]
+    ).find((m) => m.method === "card");
+    expect(tarjetaPagosConBranch).toMatchObject({
+      amountMinor: tarjetaPagosSinFiltro?.amountMinor,
+      count: tarjetaPagosSinFiltro?.count,
+    });
+    const pagosOtraSucursal = await app.inject({
+      method: "GET",
+      url: `/v1/reports/payments?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(pagosOtraSucursal.json().methods).toEqual([]);
+
+    const serviciosSinFiltro = await app.inject({
+      method: "GET",
+      url: `/v1/reports/top-services?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    const serviciosConBranch = await app.inject({
+      method: "GET",
+      url: `/v1/reports/top-services?from=${hoy}&to=${hoy}&branchId=${BRANCH}`,
+      headers,
+    });
+    expect(serviciosConBranch.json()).toEqual(serviciosSinFiltro.json());
+    const serviciosOtraSucursal = await app.inject({
+      method: "GET",
+      url: `/v1/reports/top-services?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(serviciosOtraSucursal.json().services).toEqual([]);
+
+    const turnosSinFiltro = await app.inject({
+      method: "GET",
+      url: `/v1/reports/appointments?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    const turnosConBranch = await app.inject({
+      method: "GET",
+      url: `/v1/reports/appointments?from=${hoy}&to=${hoy}&branchId=${BRANCH}`,
+      headers,
+    });
+    expect(turnosConBranch.json()).toEqual(turnosSinFiltro.json());
+    const turnosOtraSucursal = await app.inject({
+      method: "GET",
+      url: `/v1/reports/appointments?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(turnosOtraSucursal.json()).toMatchObject({ total: 0, byStatus: {} });
+
+    const tableroOtraSucursal = await app.inject({
+      method: "GET",
+      url: `/v1/reports/dashboard?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(tableroOtraSucursal.statusCode, JSON.stringify(tableroOtraSucursal.json())).toBe(200);
+    expect(tableroOtraSucursal.json().revenue.totalMinor).toBe("0");
+    expect(tableroOtraSucursal.json().topServices).toEqual([]);
+    expect(tableroOtraSucursal.json().appointments.total).toBe(0);
+  });
+
+  it("la rentabilidad de sesiones y por medio de pago filtran por sucursal (REP-02)", async () => {
+    const otraSucursal = `4e900000-1414-4114-8114-${Date.now().toString().slice(-12)}`;
+
+    const rentabilidadSinFiltro = await app.inject({
+      method: "GET",
+      url: `/v1/reports/profitability?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    const rentabilidadConBranch = await app.inject({
+      method: "GET",
+      url: `/v1/reports/profitability?from=${hoy}&to=${hoy}&branchId=${BRANCH}`,
+      headers,
+    });
+    expect(rentabilidadConBranch.json()).toEqual(rentabilidadSinFiltro.json());
+    const rentabilidadOtraSucursal = await app.inject({
+      method: "GET",
+      url: `/v1/reports/profitability?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(rentabilidadOtraSucursal.json()).toMatchObject({ sessionsCount: 0, sessions: [] });
+
+    // acá no se compara contra "sin filtro": el efectivo lo usa también "el control de caja del
+    // período" en otra sucursal (`branchPropia`), así que el total sin filtrar no coincide con
+    // el de `BRANCH`. La tarjeta sí queda aislada a `BRANCH` en todo el archivo (mismo criterio
+    // que ya usa la prueba de REP-09 más arriba).
+    const porMedioConBranch = await app.inject({
+      method: "GET",
+      url: `/v1/reports/payment-method-profitability?from=${hoy}&to=${hoy}&branchId=${BRANCH}`,
+      headers,
+    });
+    const porMedioSinFiltro = await app.inject({
+      method: "GET",
+      url: `/v1/reports/payment-method-profitability?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    const tarjetaConBranch = (porMedioConBranch.json().methods as { method: string }[]).find(
+      (m) => m.method === "card",
+    );
+    const tarjetaSinFiltro = (porMedioSinFiltro.json().methods as { method: string }[]).find(
+      (m) => m.method === "card",
+    );
+    expect(tarjetaConBranch).toEqual(tarjetaSinFiltro);
+
+    const porMedioOtraSucursal = await app.inject({
+      method: "GET",
+      url: `/v1/reports/payment-method-profitability?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(porMedioOtraSucursal.json().methods).toEqual([]);
+  });
+
+  it("las primeras consultas filtran por sucursal (REP-02)", async () => {
+    const otraSucursal = `4e900000-1515-4115-8115-${Date.now().toString().slice(-12)}`;
+
+    const sinFiltro = await app.inject({
+      method: "GET",
+      url: `/v1/reports/first-visits?from=${hoy}&to=${hoy}`,
+      headers,
+    });
+    const conBranch = await app.inject({
+      method: "GET",
+      url: `/v1/reports/first-visits?from=${hoy}&to=${hoy}&branchId=${BRANCH}`,
+      headers,
+    });
+    expect(conBranch.json()).toEqual(sinFiltro.json());
+
+    const sinDatos = await app.inject({
+      method: "GET",
+      url: `/v1/reports/first-visits?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(sinDatos.json()).toMatchObject({ count: 0, patients: [] });
+  });
+
+  it("la retención se filtra por sucursal: solo cuenta quien volvió a atenderse en esa misma sucursal (REP-02)", async () => {
+    const sucursalRetencion = `4e900000-1616-4116-8116-${Date.now().toString().slice(-12)}`;
+    const otraSucursal = `4e900000-1717-4117-8117-${Date.now().toString().slice(-12)}`;
+    const pacienteRetencion = `4e900000-1818-4118-8118-${Date.now().toString().slice(-12)}`;
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO crm.patient (tenant_id, id, full_name, document)
+         VALUES ($1, $2, 'Paciente Retención', $3) ON CONFLICT DO NOTHING`,
+        [tenantId, pacienteRetencion, `R${Date.now().toString().slice(-8)}`],
+      );
+      const servicio = await tx.query(
+        "SELECT id FROM catalog.service WHERE tenant_id = $1 LIMIT 1",
+        [tenantId],
+      );
+      const serviceId = servicio.rows[0].id;
+      const profesional = await tx.query(
+        "SELECT id FROM scheduling.professional WHERE tenant_id = $1 LIMIT 1",
+        [tenantId],
+      );
+      const professionalId = profesional.rows[0].id;
+
+      // una atención ayer (período anterior al de `hoy`) y otra hoy a mediodía UTC, las dos en
+      // `sucursalRetencion`: se inserta directo porque la API no deja agendar turnos en el
+      // pasado. El horario se ancla a `hoy` (no a "ahora"), para no quedar del lado equivocado
+      // de la medianoche si la corrida pasa justo por ahí (mismo motivo que `horaFutura` más
+      // arriba).
+      for (const dia of [-1, 0]) {
+        const inicio = new Date(new Date(`${hoy}T12:00:00.000Z`).getTime() + dia * 86_400_000);
+        await tx.query(
+          `INSERT INTO scheduling.appointment
+             (tenant_id, branch_id, patient_id, service_id, professional_id, starts_at, ends_at, status)
+           VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $6::timestamptz + interval '30 minutes', 'attended')`,
+          [tenantId, sucursalRetencion, pacienteRetencion, serviceId, professionalId, inicio],
+        );
+      }
+    });
+
+    const conBranch = await app.inject({
+      method: "GET",
+      url: `/v1/reports/retention?from=${hoy}&to=${hoy}&branchId=${sucursalRetencion}`,
+      headers,
+    });
+    expect(conBranch.statusCode, JSON.stringify(conBranch.json())).toBe(200);
+    expect(conBranch.json()).toMatchObject({ eligible: 1, returned: 1, retentionRate: 100 });
+
+    const otraSucursalFiltrada = await app.inject({
+      method: "GET",
+      url: `/v1/reports/retention?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(otraSucursalFiltrada.json()).toMatchObject({ eligible: 0, returned: 0 });
+  });
 });

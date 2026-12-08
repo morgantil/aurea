@@ -3734,3 +3734,43 @@ descartable, nunca usado para ningún otro pago — el tenant compartido del arc
 tocar.
 
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`/`check-authz` sin cambios.
+
+**✅ 2026-12-08 · `HU-113` — filtro de sucursal transversal en los reportes restantes (`REP-02`)**
+Hallazgo transversal de `HU-100`/`HU-104`: de los 13 reportes de `reports`, solo 4 aceptaban
+`branchId` (`cashControl`, `agendaDetail`, `professionalProduction`, `noShowReport`). Los otros
+nueve (`revenueSummary`, `appointmentsSummary`, `topServices`, `retention`, `dashboard`,
+`paymentsByMethod`, `firstVisits`, `profitability`, `profitabilityByPaymentMethod`) ganaron el
+mismo filtro opcional (`AND ($N::uuid IS NULL OR branch_id = $N::uuid)`), sin ninguna migración
+ni decisión de producto: las tablas que los alimentan (`sales.sale`, `scheduling.appointment`,
+`finance.payment`) ya tenían `branch_id NOT NULL`. `retention` filtra las dos CTE (anterior y
+actual: la visita anterior y la actual tienen que haber sido en esa sucursal); `firstVisits`
+filtra la CTE de "primera visita" (al filtrar por sucursal pasa a significar "primera visita ahí",
+no "primera visita del paciente en la vida" — mismo criterio que ya usa el resto de los reportes
+filtrados).
+
+**Bug de prueba encontrado y corregido, no del código de producción**: las primeras pruebas
+comparaban el total de efectivo "sin filtro" contra el filtrado por la sucursal de convención
+del archivo (`BRANCH`), asumiendo que todo el efectivo del archivo ocurre ahí — pero no es así:
+"el control de caja del período" cobra en efectivo en otra sucursal (`branchPropia`). Se corrigió
+comparando solo la tarjeta (sí aislada a `BRANCH` en todo el archivo, mismo criterio que ya usa la
+prueba de `REP-09`) y, para el total general de medios de pago, comparando `amountMinor`/`count`
+sin el `share` (que depende del total de todos los medios y por eso difiere legítimamente entre
+filtrado y sin filtrar). Para probar `retention` con datos reales se insertaron por SQL directo
+una atención de "ayer" y otra de "hoy", ancladas a la constante `hoy` del archivo (no a
+`Date.now()`) para no quedar del lado equivocado de la medianoche si la corrida pasa justo por
+ahí.
+
+**Nota de contexto, no de esta historia**: esta historia se corrió muy cerca de la medianoche UTC
+(23:3x), y en esa ventana aparecieron dos fallas de reloj ajenas al cambio — `"HU-050" del
+copiloto` ("responde la agenda de mañana, no la de hoy") y la prueba de `HU-107` (producción por
+profesional: el segundo turno de la prueba cruzó a "mañana" y quedó fuera del rango del día
+pedido) — confirmado reproduciendo la misma falla con el archivo de pruebas sin tocar (antes de
+este cambio). Desaparecen solas apenas el reloj real pasa la medianoche; no requieren ninguna
+acción. Se suman a la lista ya conocida de "pruebas dependientes del reloj" (antes solo se había
+visto con `HU-095`).
+
+**Queda afuera, decisión ya tomada en la historia**: `REP-06` (ventas sin asesor/origen, falta un
+campo que no existe) y `REP-08` (rentabilidad sin agrupar por servicio ni sucursal, pide
+reagrupar la salida, no solo filtrarla) necesitan su propia historia cada uno — no son parte de
+este hallazgo transversal de filtro. `pnpm verify` completo en verde salvo lo ya conocido (las 3
+fronteras de módulos, y las fallas de reloj de la nota de arriba, no de esta historia).

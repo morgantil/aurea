@@ -28,15 +28,16 @@ export interface ReportsContext {
 }
 
 /** Ingresos del período: ventas válidas, cobros y ticket promedio. */
-export async function revenueSummary(context: ReportsContext, period: Period) {
+export async function revenueSummary(context: ReportsContext, period: Period, branchId?: string) {
   assertPeriod(period);
 
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT COALESCE(sum(total_minor), 0) AS total, count(*)::int AS ventas
          FROM sales.sale
-        WHERE status = 'open' AND converted_at >= $1::date AND converted_at < ($2::date + interval '1 day')`,
-      [period.from, period.to],
+        WHERE status = 'open' AND converted_at >= $1::date AND converted_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR branch_id = $3::uuid)`,
+      [period.from, period.to, branchId ?? null],
     );
     const total = BigInt(rows[0].total);
     const ventas = Number(rows[0].ventas);
@@ -44,16 +45,18 @@ export async function revenueSummary(context: ReportsContext, period: Period) {
     const cobros = await tx.query(
       `SELECT COALESCE(sum(amount_minor), 0) AS total, count(*)::int AS cantidad
          FROM finance.payment
-        WHERE status = 'settled' AND created_at >= $1::date AND created_at < ($2::date + interval '1 day')`,
-      [period.from, period.to],
+        WHERE status = 'settled' AND created_at >= $1::date AND created_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR branch_id = $3::uuid)`,
+      [period.from, period.to, branchId ?? null],
     );
 
     const porDia = await tx.query(
       `SELECT to_char(converted_at, 'YYYY-MM-DD') AS day, sum(total_minor) AS amount
          FROM sales.sale
         WHERE status = 'open' AND converted_at >= $1::date AND converted_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR branch_id = $3::uuid)
         GROUP BY 1 ORDER BY 1`,
-      [period.from, period.to],
+      [period.from, period.to, branchId ?? null],
     );
 
     return {
@@ -75,7 +78,11 @@ export async function revenueSummary(context: ReportsContext, period: Period) {
 }
 
 /** Turnos por estado y tasa de ausencias del período. */
-export async function appointmentsSummary(context: ReportsContext, period: Period) {
+export async function appointmentsSummary(
+  context: ReportsContext,
+  period: Period,
+  branchId?: string,
+) {
   assertPeriod(period);
 
   return withTenantTx(context, async (tx) => {
@@ -83,8 +90,9 @@ export async function appointmentsSummary(context: ReportsContext, period: Perio
       `SELECT status, count(*)::int AS n
          FROM scheduling.appointment
         WHERE starts_at >= $1::date AND starts_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR branch_id = $3::uuid)
         GROUP BY status`,
-      [period.from, period.to],
+      [period.from, period.to, branchId ?? null],
     );
 
     const porEstado: Record<string, number> = {};
@@ -111,7 +119,12 @@ export async function appointmentsSummary(context: ReportsContext, period: Perio
 }
 
 /** Servicios más vendidos por importe. */
-export async function topServices(context: ReportsContext, period: Period, limit = 10) {
+export async function topServices(
+  context: ReportsContext,
+  period: Period,
+  limit = 10,
+  branchId?: string,
+) {
   assertPeriod(period);
 
   return withTenantTx(context, async (tx) => {
@@ -121,10 +134,11 @@ export async function topServices(context: ReportsContext, period: Period, limit
          JOIN sales.sale s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
         WHERE s.status = 'open' AND l.kind = 'service'
           AND s.converted_at >= $1::date AND s.converted_at < ($2::date + interval '1 day')
+          AND ($4::uuid IS NULL OR s.branch_id = $4::uuid)
         GROUP BY l.description
         ORDER BY amount DESC
         LIMIT $3`,
-      [period.from, period.to, Math.min(limit, 50)],
+      [period.from, period.to, Math.min(limit, 50), branchId ?? null],
     );
     return rows.map((row: { description: string; amount: string; veces: number }) => ({
       description: row.description,
@@ -138,7 +152,7 @@ export async function topServices(context: ReportsContext, period: Period, limit
  * Retención: de los clientes que tenían un turno en el período anterior,
  * cuántos volvieron a atenderse en el actual.
  */
-export async function retention(context: ReportsContext, period: Period) {
+export async function retention(context: ReportsContext, period: Period, branchId?: string) {
   assertPeriod(period);
   const anterior = previousPeriod(period);
 
@@ -148,15 +162,17 @@ export async function retention(context: ReportsContext, period: Period) {
          SELECT DISTINCT patient_id FROM scheduling.appointment
           WHERE status = 'attended'
             AND starts_at >= $1::date AND starts_at < ($2::date + interval '1 day')
+            AND ($5::uuid IS NULL OR branch_id = $5::uuid)
        ),
        actuales AS (
          SELECT DISTINCT patient_id FROM scheduling.appointment
           WHERE status = 'attended'
             AND starts_at >= $3::date AND starts_at < ($4::date + interval '1 day')
+            AND ($5::uuid IS NULL OR branch_id = $5::uuid)
        )
        SELECT (SELECT count(*) FROM previos)::int AS elegibles,
               (SELECT count(*) FROM previos p JOIN actuales a ON a.patient_id = p.patient_id)::int AS volvieron`,
-      [anterior.from, anterior.to, period.from, period.to],
+      [anterior.from, anterior.to, period.from, period.to, branchId ?? null],
     );
 
     const elegibles = Number(rows[0].elegibles);
@@ -172,16 +188,16 @@ export async function retention(context: ReportsContext, period: Period) {
 }
 
 /** Tablero completo: todo lo que el dueño mira junto, con comparación contra el período anterior. */
-export async function dashboard(context: ReportsContext, period: Period) {
+export async function dashboard(context: ReportsContext, period: Period, branchId?: string) {
   assertPeriod(period);
   const anterior = previousPeriod(period);
 
   const [ingresos, ingresosPrevios, turnos, servicios, retencion] = await Promise.all([
-    revenueSummary(context, period),
-    revenueSummary(context, anterior),
-    appointmentsSummary(context, period),
-    topServices(context, period, 5),
-    retention(context, period),
+    revenueSummary(context, period, branchId),
+    revenueSummary(context, anterior, branchId),
+    appointmentsSummary(context, period, branchId),
+    topServices(context, period, 5, branchId),
+    retention(context, period, branchId),
   ]);
 
   return {
@@ -204,7 +220,7 @@ export async function dashboard(context: ReportsContext, period: Period) {
 }
 
 /** Cobros por medio de pago, para conciliar contra la terminal. */
-export async function paymentsByMethod(context: ReportsContext, period: Period) {
+export async function paymentsByMethod(context: ReportsContext, period: Period, branchId?: string) {
   assertPeriod(period);
 
   return withTenantTx(context, async (tx) => {
@@ -212,8 +228,9 @@ export async function paymentsByMethod(context: ReportsContext, period: Period) 
       `SELECT method, sum(amount_minor) AS amount, count(*)::int AS cantidad
          FROM finance.payment
         WHERE status = 'settled' AND created_at >= $1::date AND created_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR branch_id = $3::uuid)
         GROUP BY method ORDER BY method`,
-      [period.from, period.to],
+      [period.from, period.to, branchId ?? null],
     );
     const total = rows.reduce(
       (suma: bigint, row: { amount: string }) => suma + BigInt(row.amount),
@@ -306,7 +323,7 @@ export async function cashControl(context: ReportsContext, period: Period, branc
  * agendado: un turno cancelado o ausente no es una consulta. Un paciente con una atención previa
  * a `from` no cuenta, aunque tenga turnos dentro del período.
  */
-export async function firstVisits(context: ReportsContext, period: Period) {
+export async function firstVisits(context: ReportsContext, period: Period, branchId?: string) {
   assertPeriod(period);
 
   return withTenantTx(context, async (tx) => {
@@ -315,6 +332,7 @@ export async function firstVisits(context: ReportsContext, period: Period) {
          SELECT tenant_id, patient_id, min(starts_at) AS first_visit_at
            FROM scheduling.appointment
           WHERE status = 'attended'
+            AND ($3::uuid IS NULL OR branch_id = $3::uuid)
           GROUP BY tenant_id, patient_id
        )
        SELECT pr.patient_id, p.full_name AS patient_name, pr.first_visit_at
@@ -322,7 +340,7 @@ export async function firstVisits(context: ReportsContext, period: Period) {
          JOIN crm.patient p ON p.tenant_id = pr.tenant_id AND p.id = pr.patient_id
         WHERE pr.first_visit_at >= $1::date AND pr.first_visit_at < ($2::date + interval '1 day')
         ORDER BY pr.first_visit_at`,
-      [period.from, period.to],
+      [period.from, period.to, branchId ?? null],
     );
 
     const patients = rows.map(
@@ -345,7 +363,7 @@ export async function firstVisits(context: ReportsContext, period: Period) {
  * error. No cruza por forma de pago: un cobro se imputa FIFO contra ventas, no contra un turno
  * puntual, así que ese corte se muestra aparte (`paymentsByMethod`), no mezclado acá.
  */
-export async function profitability(context: ReportsContext, period: Period) {
+export async function profitability(context: ReportsContext, period: Period, branchId?: string) {
   assertPeriod(period);
 
   return withTenantTx(context, async (tx) => {
@@ -365,8 +383,9 @@ export async function profitability(context: ReportsContext, period: Period) {
          ) costos ON costos.tenant_id = a.tenant_id AND costos.reference = a.id::text
         WHERE a.status = 'attended'
           AND a.starts_at >= $1::date AND a.starts_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR a.branch_id = $3::uuid)
         ORDER BY a.starts_at`,
-      [period.from, period.to],
+      [period.from, period.to, branchId ?? null],
     );
 
     const sessions = rows.map(
@@ -477,7 +496,11 @@ export async function agendaDetail(context: ReportsContext, period: Period, bran
  * la cuenta `fee:<medio>` del período) — así un pago anulado, que ya no cuenta como ingreso
  * (`status = 'settled'` lo excluye), tampoco arrastra su costo, sin necesitar lógica aparte.
  */
-export async function profitabilityByPaymentMethod(context: ReportsContext, period: Period) {
+export async function profitabilityByPaymentMethod(
+  context: ReportsContext,
+  period: Period,
+  branchId?: string,
+) {
   assertPeriod(period);
 
   return withTenantTx(context, async (tx) => {
@@ -496,9 +519,10 @@ export async function profitabilityByPaymentMethod(context: ReportsContext, peri
          ) costos ON costos.payment_id = p.id
         WHERE p.status = 'settled'
           AND p.created_at >= $1::date AND p.created_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR p.branch_id = $3::uuid)
         GROUP BY p.method
         ORDER BY p.method`,
-      [period.from, period.to],
+      [period.from, period.to, branchId ?? null],
     );
 
     const methods = rows.map(
