@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertBranchInput,
   assertCanDeleteBranch,
+  assertHolidayInput,
   formatSequence,
   resolveSetting,
   resolveTerminology,
@@ -97,5 +98,16 @@ describe("numeraciones", () => {
   it("formatea con prefijo y relleno", () => {
     expect(formatSequence("T", 7n)).toBe("T-00000007");
     expect(formatSequence("REC", 123n, 5)).toBe("REC-00123");
+  });
+});
+
+describe("feriados (ORG-03)", () => {
+  it("acepta un feriado válido", () => {
+    expect(() => assertHolidayInput({ day: "2026-12-25", name: "Navidad" })).not.toThrow();
+  });
+
+  it("rechaza sin fecha válida o sin nombre", () => {
+    expect(() => assertHolidayInput({ day: "25-12-2026", name: "Navidad" })).toThrow(/fecha/);
+    expect(() => assertHolidayInput({ day: "2026-12-25", name: "  " })).toThrow(/nombre/);
   });
 });

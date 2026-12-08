@@ -83,8 +83,13 @@ async function conflictContext(
     [input.branchId, input.professionalId ?? null, resourceIds, input.startsAt, input.endsAt],
   );
 
+  // feriado propio de la sucursal (`scheduling.holiday`) o del negocio entero (`app.holiday`,
+  // ORG-03/HU-102): cualquiera de los dos bloquea, se suman, uno no reemplaza al otro.
   const { rows: feriados } = await tx.query(
-    "SELECT 1 FROM scheduling.holiday WHERE branch_id = $1 AND on_date = $2::date LIMIT 1",
+    `SELECT 1 FROM scheduling.holiday WHERE branch_id = $1 AND on_date = $2::date
+     UNION ALL
+     SELECT 1 FROM app.holiday WHERE day = $2::date
+     LIMIT 1`,
     [input.branchId, input.startsAt.slice(0, 10)],
   );
 

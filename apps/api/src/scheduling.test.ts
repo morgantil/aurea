@@ -415,6 +415,28 @@ describe("horarios, bloqueos, feriados y sobrecupo (HU-027)", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().slots).toEqual([]);
   });
+
+  // ORG-03/HU-102: un feriado del negocio entero (`app.holiday`, sin sucursal) bloquea igual que
+  // uno propio de la sucursal (`scheduling.holiday`) — se suman, uno no reemplaza al otro.
+  it("un feriado del negocio entero también deja la disponibilidad en cero", async () => {
+    const diaFeriadoNacional = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+
+    const feriado = await app.inject({
+      method: "POST",
+      url: "/v1/org/holidays",
+      headers,
+      payload: { day: diaFeriadoNacional, name: "Feriado nacional de prueba" },
+    });
+    expect(feriado.statusCode, JSON.stringify(feriado.json())).toBe(201);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/scheduling/availability?professionalId=${OVERBOOK_PROF}&dayStart=${diaFeriadoNacional}T00:00:00.000Z&dayEnd=${diaFeriadoNacional}T23:00:00.000Z&durationMinutes=30`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().slots).toEqual([]);
+  });
 });
 
 describe("servicios habilitados por profesional (HU-030)", () => {

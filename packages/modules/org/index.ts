@@ -3,16 +3,19 @@
  */
 
 export {
+  addHoliday,
   createBranch,
   createLegalEntity,
   deactivateBranch,
   getTerminology,
   type LegalEntityInput,
   listBranches,
+  listHolidays,
   listLegalEntities,
   nextSequenceValue,
   type OrgContext,
   provisionOrg,
+  removeHoliday,
   resolveSettings,
   setSetting,
   setTerminology,
@@ -20,9 +23,11 @@ export {
 export {
   assertBranchInput,
   assertCanDeleteBranch,
+  assertHolidayInput,
   type BranchInput,
   DEFAULT_TERMINOLOGY,
   formatSequence,
+  type HolidayInput,
   type ResolvedSetting,
   resolveSetting,
   resolveTerminology,

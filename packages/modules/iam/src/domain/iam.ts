@@ -136,6 +136,7 @@ export const PERMISSIONS: Record<
   "org.branch.write": { description: "Crear y editar sucursales", scope: "tenant" },
   "org.setting.read": { description: "Ver configuración", scope: "tenant" },
   "org.setting.write": { description: "Cambiar configuración", scope: "tenant" },
+  "org.holiday.write": { description: "Crear y borrar feriados del negocio", scope: "tenant" },
   "iam.user.read": { description: "Ver usuarios", scope: "tenant" },
   "iam.user.write": { description: "Invitar y editar usuarios", scope: "tenant" },
   "iam.role.write": { description: "Crear y asignar roles", scope: "tenant", sensitive: true },

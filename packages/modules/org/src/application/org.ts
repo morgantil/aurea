@@ -10,6 +10,7 @@ import { assertCanAdd } from "@aurea/module-billing";
 import {
   assertBranchInput,
   assertCanDeleteBranch,
+  assertHolidayInput,
   type BranchInput,
   resolveSetting,
   resolveTerminology,
@@ -353,5 +354,46 @@ export async function nextSequenceValue(
       [context.tenantId, branchId, input.key, context.userId ?? null],
     );
     return BigInt(rows[0].numero);
+  });
+}
+
+// ---------------------------------------------------------------- feriados (ORG-03, HU-102)
+
+/**
+ * Feriado del negocio, sin sucursal: se suma al calendario propio de cada sucursal
+ * (`scheduling.holiday`), no lo reemplaza. `scheduling` lee esta tabla directamente al resolver
+ * si una fecha está bloqueada — ver `conflictContext` en ese módulo.
+ */
+export async function addHoliday(
+  context: OrgContext,
+  input: { day: string; name: string; country?: string },
+): Promise<{ id: string }> {
+  assertHolidayInput(input);
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO app.holiday (tenant_id, id, day, name, country, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [context.tenantId, id, input.day, input.name.trim(), input.country ?? "AR", context.userId],
+    );
+    return { id };
+  });
+}
+
+export async function listHolidays(context: OrgContext, year?: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, day::text AS day, name, country FROM app.holiday
+        WHERE ($1::int IS NULL OR extract(year FROM day) = $1::int)
+        ORDER BY day`,
+      [year ? Number(year) : null],
+    );
+    return rows;
+  });
+}
+
+export async function removeHoliday(context: OrgContext, id: string): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query("DELETE FROM app.holiday WHERE id = $1", [id]);
   });
 }

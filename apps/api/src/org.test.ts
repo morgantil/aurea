@@ -245,3 +245,78 @@ describe("numeraciones (ORG-09, HU-086)", () => {
     expect(otraSucursal).toBe(1n);
   });
 });
+
+describe("feriados del negocio (ORG-03)", () => {
+  it("crea un feriado y aparece en el listado del año", async () => {
+    const dia = "2027-05-01";
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/org/holidays",
+      headers: auth,
+      payload: { day: dia, name: "Día del Trabajador" },
+    });
+    expect(alta.statusCode, JSON.stringify(alta.json())).toBe(201);
+    const holidayId = alta.json().id;
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/org/holidays?year=2027",
+      headers: auth,
+    });
+    expect(listado.statusCode).toBe(200);
+    const fila = (
+      listado.json().holidays as { id: string; day: string; name: string; country: string }[]
+    ).find((h) => h.id === holidayId);
+    expect(fila).toMatchObject({ day: dia, name: "Día del Trabajador", country: "AR" });
+  });
+
+  it("rechaza sin permiso y sin fecha o nombre válidos", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: auth as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const sinRol = await app.inject({
+      method: "POST",
+      url: "/v1/org/holidays",
+      headers: sinPermiso.headers,
+      payload: { day: "2027-01-01", name: "Año Nuevo" },
+    });
+    expect(sinRol.statusCode).toBe(403);
+
+    const sinNombre = await app.inject({
+      method: "POST",
+      url: "/v1/org/holidays",
+      headers: auth,
+      payload: { day: "2027-01-01" },
+    });
+    expect(sinNombre.statusCode).toBe(400);
+  });
+
+  it("se puede borrar", async () => {
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/org/holidays",
+      headers: auth,
+      payload: { day: "2027-06-20", name: "Feriado a borrar" },
+    });
+    const holidayId = alta.json().id;
+
+    const borrado = await app.inject({
+      method: "DELETE",
+      url: `/v1/org/holidays/${holidayId}`,
+      headers: auth,
+    });
+    expect(borrado.statusCode).toBe(204);
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/org/holidays?year=2027",
+      headers: auth,
+    });
+    const fila = (listado.json().holidays as { id: string }[]).find((h) => h.id === holidayId);
+    expect(fila).toBeUndefined();
+  });
+});

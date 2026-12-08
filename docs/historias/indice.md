@@ -100,6 +100,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-099 | Alcance "cartera" real en el copiloto (`copilot`)                          | COP                | Must          | lista    |
 | HU-100 | Producción por profesional (REP-07)                                        | REP                | Must          | lista    |
 | HU-101 | Lotes y vencimientos (INV-05)                                              | INV                | Must          | lista    |
+| HU-102 | Feriados por país (ORG-03)                                                 | ORG                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

@@ -3457,3 +3457,23 @@ los dos.
 
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 126 tablas (+1).
 `check-authz`: 137/147 rutas mutantes con permiso (+2).
+
+**✅ 2026-12-08 · `HU-102` — feriados por país (`ORG-03`)**
+`ORG-03` pide "horario de atención por sucursal, con feriados por país y calendario propio". Las
+dos primeras piezas ya estaban resueltas desde `HU-027` (horario) — lo que faltaba era el feriado
+de todo el negocio. La tabla (`app.holiday`) ya existía desde la migración original de `org`
+(`0003-org.sql`) con una columna `country` que nunca se usó — la auditoría del 2026-12-06 ya la
+había señalado como "tabla creada, cero código". Se construyó el CRUD sobre esa misma tabla
+(`addHoliday`/`listHolidays`/`removeHoliday`, rutas `POST`/`GET`/`DELETE /v1/org/holidays`,
+permiso nuevo `org.holiday.write`) y se sumó a la consulta de feriados que `scheduling`
+ya hacía sobre su propio `scheduling.holiday` dentro de `conflictContext` — un `UNION ALL`, no un
+reemplazo, así que cubre automáticamente alta, reprogramación, disponibilidad y series sin tocar
+cada uno por separado.
+
+**Decisión de diseño anotada, no una ambigüedad sin resolver**: un feriado del negocio aplica a
+_todas_ sus sucursales — `app.branch` no declara un país propio (solo zona horaria) y agregarlo
+sería inventar un dato que ningún requisito pidió; si algún día un negocio con sucursales en más
+de un país lo necesita, ahí sí hace falta decidir cómo se filtra por sucursal.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls` sin cambios (tabla reutilizada).
+`check-authz`: 139/149 rutas mutantes con permiso (+2).

@@ -717,6 +717,23 @@ en "por_vencer" — eso es un enganche de `comms`, no construido, mismo criterio
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 126 tablas (+1, `inventory.lot`).
 `check-authz`: 137/147 rutas mutantes con permiso (+2, las dos nuevas de este módulo).
 
+## HU-102 — feriados por país (ORG-03)
+
+Última pieza de `ORG-03` (_Must_): horario por sucursal y calendario propio ya estaban resueltos
+desde `HU-027`; faltaba el feriado de todo el negocio, no por sucursal. La tabla ya existía
+(`app.holiday`, de la migración original de `org`) pero nunca tuvo código — se construyó el CRUD
+sobre ella (`POST`/`GET`/`DELETE /v1/org/holidays`) y se sumó a la consulta de feriados que
+`scheduling.conflictContext` ya hacía sobre `scheduling.holiday`: las dos fuentes bloquean juntas,
+ninguna reemplaza a la otra, y cubre automáticamente a quien ya usaba esa función (alta,
+reprogramación, disponibilidad, series) sin tocar cada uno por separado.
+
+Decisión documentada: un feriado del negocio aplica a todas sus sucursales — `app.branch` no
+tiene país propio y agregarlo sería inventar un dato que ningún requisito pidió; el resto del
+sistema ya asume un solo país por negocio (`COB`/AFIP, pesos).
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls` sin cambios (tabla reutilizada,
+no nueva). `check-authz`: 139/149 rutas mutantes con permiso (+2, las dos nuevas de `org`).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

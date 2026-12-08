@@ -9,13 +9,16 @@ import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kerne
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  addHoliday,
   createBranch,
   createLegalEntity,
   deactivateBranch,
   getTerminology,
   listBranches,
+  listHolidays,
   listLegalEntities,
   type OrgContext,
+  removeHoliday,
   resolveSettings,
   setSetting,
   setTerminology,
@@ -100,6 +103,43 @@ export async function orgRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const hard = (request.query as { hard?: string })?.hard === "true";
       reply.send(await deactivateBranch(context, id, { hard }));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Feriados del negocio (ORG-03): se suman al calendario propio de cada sucursal. */
+  app.post("/v1/org/holidays", async (request, reply) => {
+    try {
+      await requirePermission("org.holiday.write")(request as AuthedRequest, reply);
+      const context = devContext(request);
+      const body = request.body as { day?: string; name?: string; country?: string };
+      const result = await addHoliday(context, {
+        day: body?.day ?? "",
+        name: body?.name ?? "",
+        ...(body?.country ? { country: body.country } : {}),
+      });
+      reply.code(201).send(result);
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.get("/v1/org/holidays", async (request, reply) => {
+    try {
+      const query = request.query as { year?: string };
+      reply.send({ holidays: await listHolidays(devContext(request), query.year) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  app.delete("/v1/org/holidays/:id", async (request, reply) => {
+    try {
+      await requirePermission("org.holiday.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      await removeHoliday(devContext(request), id);
+      reply.code(204).send();
     } catch (error) {
       fail(reply, error);
     }

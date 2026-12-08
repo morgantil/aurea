@@ -51,6 +51,28 @@ export function assertCanDeleteBranch(dataCount: number): void {
   }
 }
 
+// ---------------------------------------------------------------- feriados
+
+export interface HolidayInput {
+  day: string;
+  name: string;
+  country?: string;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Valida un feriado antes de crearlo. Sin fecha ni nombre, no hay nada que bloquear. */
+export function assertHolidayInput(input: HolidayInput): void {
+  if (!DATE_RE.test(input.day)) {
+    throw new DomainError("VALIDATION_FAILED", "la fecha del feriado es inválida", {
+      day: input.day,
+    });
+  }
+  if (!input.name?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "el feriado necesita un nombre");
+  }
+}
+
 // ---------------------------------------------------------------- configuración
 
 export type ScopeType = "platform" | "tenant" | "branch";
