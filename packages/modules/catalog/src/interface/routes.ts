@@ -7,8 +7,13 @@ import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   type CatalogContext,
+  createCategory,
   createPackage,
   createService,
+  disableServiceBranch,
+  enableServiceBranch,
+  listCategories,
+  listServiceBranches,
   listServices,
   setPrice,
 } from "../application/catalog.ts";
@@ -91,6 +96,64 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
           ...(body.validFrom ? { validFrom: body.validFrom } : {}),
         }),
       );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Categorías del catálogo (CAT-10). */
+  app.post("/v1/catalog/categories", async (request, reply) => {
+    try {
+      await requirePermission("catalog.category.write")(request as AuthedRequest, reply);
+      const body = request.body as { name?: string; sortOrder?: number };
+      reply.code(201).send(
+        await createCategory(contexto(request), {
+          name: body?.name ?? "",
+          ...(body?.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/catalog/categories", async (request, reply) => {
+    try {
+      reply.send({ categories: await listCategories(contexto(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Disponibilidad de un servicio por sucursal (CAT-09). */
+  app.post("/v1/catalog/services/:id/branches", async (request, reply) => {
+    try {
+      await requirePermission("catalog.service.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { branchId?: string };
+      if (!body?.branchId) throw new DomainError("VALIDATION_FAILED", "branchId es obligatorio");
+      await enableServiceBranch(contexto(request), { serviceId: id, branchId: body.branchId });
+      reply.code(201).send({ serviceId: id, branchId: body.branchId });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/catalog/services/:id/branches", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send({ branchIds: await listServiceBranches(contexto(request), id) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.delete("/v1/catalog/services/:id/branches/:branchId", async (request, reply) => {
+    try {
+      await requirePermission("catalog.service.write")(request as AuthedRequest, reply);
+      const { id, branchId } = request.params as { id: string; branchId: string };
+      await disableServiceBranch(contexto(request), { serviceId: id, branchId });
+      reply.code(204).send();
     } catch (error) {
       fallo(reply, error);
     }

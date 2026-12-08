@@ -181,3 +181,187 @@ describe("catálogo", () => {
     expect(entrada.detail.before).toBeTruthy();
   });
 });
+
+describe("categorías (CAT-10)", () => {
+  it("crea una categoría y aparece en el listado", async () => {
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers,
+      payload: { name: "Faciales" },
+    });
+    expect(alta.statusCode, JSON.stringify(alta.json())).toBe(201);
+    const categoryId = alta.json().categoryId;
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/catalog/categories",
+      headers,
+    });
+    expect(listado.statusCode).toBe(200);
+    expect(
+      (listado.json().categories as { id: string; name: string }[]).find((c) => c.id === categoryId)
+        ?.name,
+    ).toBe("Faciales");
+  });
+
+  it("rechaza sin permiso y sin nombre", async () => {
+    const sinNombre = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers,
+      payload: {},
+    });
+    expect(sinNombre.statusCode).toBe(400);
+
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const rechazado = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers: sinPermiso.headers,
+      payload: { name: "Otra" },
+    });
+    expect(rechazado.statusCode).toBe(403);
+  });
+
+  it("un servicio queda asociado a su categoría, sin tocar nada de ventas", async () => {
+    const categoriaA = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers,
+      payload: { name: `Grupo-A-${Date.now()}` },
+    });
+    const categoriaB = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers,
+      payload: { name: `Grupo-B-${Date.now()}` },
+    });
+
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `mueve-categoria-${Date.now()}`,
+        name: "Peeling",
+        durationMinutes: 30,
+        price: "300.00",
+        categoryId: categoriaA.json().categoryId,
+      },
+    });
+    const idServicio = servicio.json().serviceId;
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/catalog/services",
+      headers,
+    });
+    // ventas guarda descripción y precio en el momento, nunca una referencia viva a la categoría
+    // (ver `sales.sale_line`) — así que no hay nada que "mover" pueda alterar retroactivamente;
+    // alcanza con confirmar que la categoría asignada es la que se pidió, no la otra.
+    expect(
+      (listado.json().services as { id: string; category_id: string }[]).find(
+        (s) => s.id === idServicio,
+      )?.category_id,
+    ).toBe(categoriaA.json().categoryId);
+    expect(categoriaA.json().categoryId).not.toBe(categoriaB.json().categoryId);
+  });
+});
+
+describe("disponibilidad por sucursal (CAT-09)", () => {
+  it("sin declarar sucursales, el servicio aparece en cualquiera", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/catalog/services?branchId=${SUCURSAL}`,
+      headers,
+    });
+    expect((response.json().services as { id: string }[]).some((s) => s.id === serviceId)).toBe(
+      true,
+    );
+  });
+
+  it("al declarar una sucursal, solo aparece ahí y no en otra", async () => {
+    const otraSucursal = "bbbbbbbb-0000-4000-8000-00000000000b";
+
+    const habilitar = await app.inject({
+      method: "POST",
+      url: `/v1/catalog/services/${serviceId}/branches`,
+      headers,
+      payload: { branchId: SUCURSAL },
+    });
+    expect(habilitar.statusCode, JSON.stringify(habilitar.json())).toBe(201);
+
+    const enSucursal = await app.inject({
+      method: "GET",
+      url: `/v1/catalog/services?branchId=${SUCURSAL}`,
+      headers,
+    });
+    expect((enSucursal.json().services as { id: string }[]).some((s) => s.id === serviceId)).toBe(
+      true,
+    );
+
+    const enOtra = await app.inject({
+      method: "GET",
+      url: `/v1/catalog/services?branchId=${otraSucursal}`,
+      headers,
+    });
+    expect((enOtra.json().services as { id: string }[]).some((s) => s.id === serviceId)).toBe(
+      false,
+    );
+
+    const listado = await app.inject({
+      method: "GET",
+      url: `/v1/catalog/services/${serviceId}/branches`,
+      headers,
+    });
+    expect(listado.json().branchIds).toEqual([SUCURSAL]);
+  });
+
+  it("al quitar la última sucursal declarada, vuelve a estar disponible en todas", async () => {
+    const quitar = await app.inject({
+      method: "DELETE",
+      url: `/v1/catalog/services/${serviceId}/branches/${SUCURSAL}`,
+      headers,
+    });
+    expect(quitar.statusCode).toBe(204);
+
+    const otraSucursal = "bbbbbbbb-0000-4000-8000-00000000000b";
+    const enOtra = await app.inject({
+      method: "GET",
+      url: `/v1/catalog/services?branchId=${otraSucursal}`,
+      headers,
+    });
+    expect((enOtra.json().services as { id: string }[]).some((s) => s.id === serviceId)).toBe(true);
+  });
+
+  it("sin pedir una sucursal puntual, no filtra disponibilidad", async () => {
+    await app.inject({
+      method: "POST",
+      url: `/v1/catalog/services/${serviceId}/branches`,
+      headers,
+      payload: { branchId: SUCURSAL },
+    });
+
+    const general = await app.inject({
+      method: "GET",
+      url: "/v1/catalog/services",
+      headers,
+    });
+    expect((general.json().services as { id: string }[]).some((s) => s.id === serviceId)).toBe(
+      true,
+    );
+
+    await app.inject({
+      method: "DELETE",
+      url: `/v1/catalog/services/${serviceId}/branches/${SUCURSAL}`,
+      headers,
+    });
+  });
+});

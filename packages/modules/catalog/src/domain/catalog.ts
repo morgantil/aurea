@@ -132,3 +132,27 @@ export function assertPackageInput(input: PackageInput): void {
 export function packageDuration(items: { durationMinutes: number; quantity: number }[]): number {
   return items.reduce((total, item) => total + item.durationMinutes * item.quantity, 0);
 }
+
+// ---------------------------------------------------------------- categorías (CAT-10)
+
+export interface CategoryInput {
+  name: string;
+  sortOrder?: number;
+}
+
+export function assertCategoryInput(input: CategoryInput): void {
+  if (!input.name?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "la categoría necesita un nombre");
+  }
+}
+
+// ---------------------------------------------------------------- disponibilidad (CAT-09)
+
+/**
+ * ¿Un servicio está disponible en una sucursal? Sin ninguna sucursal declarada, está disponible
+ * en todas — la ausencia de configuración nunca es una restricción sorpresa, mismo criterio que
+ * `scheduling.professional_service` (HU-030) usa para qué servicio puede agendar un profesional.
+ */
+export function isAvailableInBranch(declaredBranchIds: string[], branchId: string): boolean {
+  return declaredBranchIds.length === 0 || declaredBranchIds.includes(branchId);
+}

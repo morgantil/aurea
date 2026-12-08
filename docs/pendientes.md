@@ -3477,3 +3477,26 @@ de un país lo necesita, ahí sí hace falta decidir cómo se filtra por sucursa
 
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls` sin cambios (tabla reutilizada).
 `check-authz`: 139/149 rutas mutantes con permiso (+2).
+
+**✅ 2026-12-08 · `HU-103` — categorías y disponibilidad por sucursal (`CAT-09`/`CAT-10`)**
+Dos de los tres requisitos _Must_ que le faltaban a `CAT`. `CAT-10`: `catalog.category` ya
+existía desde la migración original (`0008-catalog.sql`) sin ningún código de aplicación — se
+construyó `createCategory`/`listCategories` sobre esa misma tabla. El texto del análisis también
+menciona "permisos por grupo", pero el único criterio de aceptación concreto es que mover una
+oferta de categoría no altere su histórico de ventas — ya garantizado porque `sales.sale_line`
+nunca referenció `category_id` (guarda descripción y precio del momento). Construir permisos por
+categoría necesitaría inventar un diseño que el análisis no especifica; queda documentado como
+fuera de alcance en la historia, no resuelto a medias.
+
+`CAT-09`: nueva tabla `catalog.service_branch`, mismo criterio que
+`scheduling.professional_service` (`HU-030`) — sin sucursales declaradas, disponible en
+cualquiera; con al menos una, solo ahí. El filtro en `listServices` solo se activa con una
+sucursal puntual, nunca en el catálogo general sin sucursal.
+
+**Queda afuera, con su propia decisión pendiente**: `CAT-02` (productos vendibles) es un
+concepto distinto de `catalog.service` — necesita decidir su relación con `inventory.product`
+(¿el mismo producto, o uno nuevo para catálogo de venta?) antes de tener sentido construirlo.
+`CAT-06`/`CAT-07`/`CAT-08` (todos _Should_) siguen sin tocar.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 127 tablas (+1).
+`check-authz`: 142/152 rutas mutantes con permiso (+3).

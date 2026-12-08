@@ -1,10 +1,12 @@
 import { DomainError } from "@aurea/kernel";
 import { describe, expect, it } from "vitest";
 import {
+  assertCategoryInput,
   assertPackageInput,
   assertServiceInput,
   closingDateFor,
   isActiveOn,
+  isAvailableInBranch,
   packageDuration,
   resolvePrice,
 } from "./catalog.ts";
@@ -128,5 +130,23 @@ describe("paquetes", () => {
         { durationMinutes: 30, quantity: 1 },
       ]),
     ).toBe(150);
+  });
+});
+
+describe("categorías (CAT-10)", () => {
+  it("valida el nombre", () => {
+    expect(() => assertCategoryInput({ name: "Faciales" })).not.toThrow();
+    expect(() => assertCategoryInput({ name: "  " })).toThrow(/nombre/);
+  });
+});
+
+describe("disponibilidad por sucursal (CAT-09)", () => {
+  it("sin sucursales declaradas, está disponible en cualquiera", () => {
+    expect(isAvailableInBranch([], SUCURSAL)).toBe(true);
+  });
+
+  it("con sucursales declaradas, solo está disponible en esas", () => {
+    expect(isAvailableInBranch([SUCURSAL], SUCURSAL)).toBe(true);
+    expect(isAvailableInBranch([SUCURSAL], "bbbbbbbb-0000-4000-8000-00000000000b")).toBe(false);
   });
 });

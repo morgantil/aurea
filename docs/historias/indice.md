@@ -101,6 +101,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-100 | Producción por profesional (REP-07)                                        | REP                | Must          | lista    |
 | HU-101 | Lotes y vencimientos (INV-05)                                              | INV                | Must          | lista    |
 | HU-102 | Feriados por país (ORG-03)                                                 | ORG                | Must          | lista    |
+| HU-103 | Categorías y disponibilidad por sucursal (CAT-09/CAT-10)                   | CAT                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

@@ -734,6 +734,23 @@ sistema ya asume un solo país por negocio (`COB`/AFIP, pesos).
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls` sin cambios (tabla reutilizada,
 no nueva). `check-authz`: 139/149 rutas mutantes con permiso (+2, las dos nuevas de `org`).
 
+## HU-103 — categorías y disponibilidad por sucursal (CAT-09/CAT-10)
+
+Dos de los tres requisitos _Must_ de `CAT` sin código. `CAT-10`: la tabla `catalog.category` ya
+existía desde la migración original sin ningún código de aplicación — se construyó el CRUD sobre
+ella. El "permisos por grupo" del texto del análisis queda documentado como fuera de alcance: no
+tiene un criterio de aceptación concreto que lo pida, y construirlo sin uno sería inventar un
+diseño. `CAT-09`: nueva tabla `catalog.service_branch`, mismo criterio que
+`scheduling.professional_service` (HU-030) — sin sucursales declaradas, disponible en todas; con
+al menos una, solo en esas. `listServices` filtra por disponibilidad solo cuando se pide una
+sucursal puntual, nunca en el catálogo general.
+
+`CAT-02` (productos vendibles) queda para otra historia: es un concepto distinto de
+`catalog.service`, con una decisión propia sobre su relación con `inventory.product`.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 127 tablas (+1). `check-authz`:
+142/152 rutas mutantes con permiso (+3, las tres nuevas de este cambio).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

@@ -6,9 +6,12 @@ import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
 import { record } from "@aurea/module-audit";
 import {
+  assertCategoryInput,
   assertPackageInput,
   assertServiceInput,
+  type CategoryInput,
   closingDateFor,
+  isAvailableInBranch,
   type PackageInput,
   type PriceRow,
   resolvePrice,
@@ -175,7 +178,13 @@ export async function setPrice(
   });
 }
 
-/** Lista de servicios con el precio vigente para la sucursal indicada. */
+/**
+ * Lista de servicios con el precio vigente para la sucursal indicada.
+ *
+ * Con `branchId` real (no el comodín de negocio), además filtra disponibilidad (CAT-09): un
+ * servicio con sucursales declaradas en `catalog.service_branch` que no incluyen esta sucursal
+ * no aparece. Sin `branchId` (catálogo general, no el de una sucursal puntual) no se filtra nada.
+ */
 export async function listServices(
   context: CatalogContext,
   options: { branchId?: string; onDate?: string; includeInactive?: boolean } = {},
@@ -212,22 +221,112 @@ export async function listServices(
       porServicio.set(precio.service_id, lista);
     }
 
-    return servicios.map((servicio: { id: string }) => {
-      const preciosDelServicio = porServicio.get(servicio.id) ?? [];
-      try {
-        const resuelto = resolvePrice(preciosDelServicio, { branchId, onDate });
-        return {
-          ...servicio,
-          price: {
-            amountMinor: resuelto.amountMinor.toString(),
-            currency: resuelto.currency,
-            source: resuelto.source,
-          },
-        };
-      } catch {
-        return { ...servicio, price: null };
-      }
-    });
+    const { rows: disponibilidad } = await tx.query(
+      "SELECT service_id, branch_id FROM catalog.service_branch",
+    );
+    const sucursalesPorServicio = new Map<string, string[]>();
+    for (const fila of disponibilidad) {
+      const lista = sucursalesPorServicio.get(fila.service_id) ?? [];
+      lista.push(fila.branch_id);
+      sucursalesPorServicio.set(fila.service_id, lista);
+    }
+
+    const resultado = servicios
+      .filter((servicio: { id: string }) => {
+        if (!options.branchId) return true;
+        return isAvailableInBranch(sucursalesPorServicio.get(servicio.id) ?? [], branchId);
+      })
+      .map((servicio: { id: string }) => {
+        const preciosDelServicio = porServicio.get(servicio.id) ?? [];
+        try {
+          const resuelto = resolvePrice(preciosDelServicio, { branchId, onDate });
+          return {
+            ...servicio,
+            price: {
+              amountMinor: resuelto.amountMinor.toString(),
+              currency: resuelto.currency,
+              source: resuelto.source,
+            },
+          };
+        } catch {
+          return { ...servicio, price: null };
+        }
+      });
+    return resultado;
+  });
+}
+
+// ---------------------------------------------------------------- categorías (CAT-10)
+
+export async function createCategory(
+  context: CatalogContext,
+  input: CategoryInput,
+): Promise<{ categoryId: string }> {
+  assertCategoryInput(input);
+  return withTenantTx(context, async (tx) => {
+    const categoryId = uuidv7();
+    await tx.query(
+      `INSERT INTO catalog.category (tenant_id, id, name, sort_order, created_by)
+       VALUES ($1,$2,$3,$4,$5)`,
+      [
+        context.tenantId,
+        categoryId,
+        input.name.trim(),
+        input.sortOrder ?? 0,
+        context.userId ?? null,
+      ],
+    );
+    return { categoryId };
+  });
+}
+
+export async function listCategories(context: CatalogContext) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT id, name, sort_order FROM catalog.category ORDER BY sort_order, name",
+    );
+    return rows;
+  });
+}
+
+// ---------------------------------------------------------------- disponibilidad (CAT-09)
+
+export async function enableServiceBranch(
+  context: CatalogContext,
+  input: { serviceId: string; branchId: string },
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query(
+      `INSERT INTO catalog.service_branch (tenant_id, service_id, branch_id, created_by)
+       VALUES ($1,$2,$3,$4)
+       ON CONFLICT (tenant_id, service_id, branch_id) DO NOTHING`,
+      [context.tenantId, input.serviceId, input.branchId, context.userId ?? null],
+    );
+  });
+}
+
+export async function disableServiceBranch(
+  context: CatalogContext,
+  input: { serviceId: string; branchId: string },
+): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    await tx.query("DELETE FROM catalog.service_branch WHERE service_id = $1 AND branch_id = $2", [
+      input.serviceId,
+      input.branchId,
+    ]);
+  });
+}
+
+export async function listServiceBranches(
+  context: CatalogContext,
+  serviceId: string,
+): Promise<string[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT branch_id FROM catalog.service_branch WHERE service_id = $1 ORDER BY branch_id",
+      [serviceId],
+    );
+    return rows.map((row: { branch_id: string }) => row.branch_id);
   });
 }
 

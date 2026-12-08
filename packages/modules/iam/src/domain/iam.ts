@@ -278,6 +278,7 @@ export const PERMISSIONS: Record<
   },
 
   "catalog.service.write": { description: "Crear y editar servicios", scope: "tenant" },
+  "catalog.category.write": { description: "Crear categorías del catálogo", scope: "tenant" },
   "catalog.price.write": {
     description: "Cambiar precios de servicios",
     scope: "tenant",
