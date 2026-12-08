@@ -11,7 +11,8 @@ import {
   type OpenSale,
   receiptNumber,
 } from "../domain/collections.ts";
-import type { FinanceContext } from "./ledger.ts";
+import { branchCashCode, patientAccountCode } from "../domain/ledger.ts";
+import { ensureAccount, type FinanceContext, postJournal } from "./ledger.ts";
 
 /** Ventas abiertas de un cliente con lo ya imputado. */
 export async function openSalesFor(tx: Tx, patientId: string): Promise<OpenSale[]> {
@@ -240,7 +241,12 @@ export async function paymentDetail(context: FinanceContext, paymentId: string) 
   });
 }
 
-/** Anula un pago: revierte la imputación y deja constancia. */
+/**
+ * Anula un pago (FIN-15): asienta su contrario (mismas cuentas que el cobro, débito y crédito
+ * invertidos, mismo patrón que `refundPayment`/COB-06), revierte la imputación y deja
+ * constancia. Si el cobro tenía costo financiero propio (FIN-07, HU-104), también se reversa —
+ * sin esto, la cuenta de caja/banco quedaría con un saldo que no cierra.
+ */
 export async function reversePayment(
   context: FinanceContext & { userId?: UserId },
   paymentId: string,
@@ -251,9 +257,10 @@ export async function reversePayment(
   }
 
   return withTenantTx(context, async (tx) => {
-    const pago = await tx.query("SELECT status, amount_minor FROM finance.payment WHERE id = $1", [
-      paymentId,
-    ]);
+    const pago = await tx.query(
+      "SELECT status, amount_minor, patient_id, branch_id, method FROM finance.payment WHERE id = $1 FOR UPDATE",
+      [paymentId],
+    );
     const fila = pago.rows[0];
     if (!fila) throw new DomainError("NOT_FOUND", "el pago no existe", { paymentId });
     if (fila.status === "reversed") return { paymentId, status: "reversed" as const };
@@ -264,6 +271,53 @@ export async function reversePayment(
     );
     await tx.query("DELETE FROM finance.payment_allocation WHERE payment_id = $1", [paymentId]);
 
+    const paciente = await ensureAccount(tx, context.tenantId, {
+      kind: "patient",
+      code: patientAccountCode(fila.patient_id as string),
+      patientId: fila.patient_id as string,
+    });
+    const contrapartida = await ensureAccount(tx, context.tenantId, {
+      kind: fila.method === "cash" ? "cash" : "bank",
+      code:
+        fila.method === "cash" ? branchCashCode(fila.branch_id as string) : `bank:${fila.method}`,
+      branchId: fila.branch_id as string,
+    });
+    const amountMinor = BigInt(fila.amount_minor);
+
+    const { entryId } = await postJournal(tx, context.tenantId, {
+      kind: "payment_reversal",
+      sourceType: "payment",
+      sourceId: paymentId,
+      memo: `Anulación de cobro: ${reason}`,
+      lines: [
+        { accountId: paciente, debitMinor: amountMinor, creditMinor: 0n },
+        { accountId: contrapartida, debitMinor: 0n, creditMinor: amountMinor },
+      ],
+    });
+
+    const { rows: costo } = await tx.query(
+      `SELECT jl.account_id, jl.debit_minor
+         FROM finance.journal_entry je
+         JOIN finance.journal_line jl ON jl.entry_id = je.id AND jl.debit_minor > 0
+        WHERE je.source_type = 'payment' AND je.source_id = $1 AND je.kind = 'fee'`,
+      [paymentId],
+    );
+    let feeReversalEntryId: string | undefined;
+    if (costo[0]) {
+      const costMinor = BigInt(costo[0].debit_minor);
+      const resultado = await postJournal(tx, context.tenantId, {
+        kind: "fee_reversal",
+        sourceType: "payment",
+        sourceId: paymentId,
+        memo: `Anulación del costo financiero: ${reason}`,
+        lines: [
+          { accountId: contrapartida, debitMinor: costMinor, creditMinor: 0n },
+          { accountId: costo[0].account_id, debitMinor: 0n, creditMinor: costMinor },
+        ],
+      });
+      feeReversalEntryId = resultado.entryId;
+    }
+
     await publishEvent(
       tx,
       createEvent({
@@ -273,6 +327,11 @@ export async function reversePayment(
       }),
     );
 
-    return { paymentId, status: "reversed" as const };
+    return {
+      paymentId,
+      status: "reversed" as const,
+      entryId,
+      ...(feeReversalEntryId ? { feeReversalEntryId } : {}),
+    };
   });
 }

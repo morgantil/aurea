@@ -317,6 +317,41 @@ describe("costo financiero por medio de pago (FIN-07)", () => {
     });
     expect(response.statusCode).toBe(403);
   });
+
+  it("anular un cobro con costo financiero también reversa el costo (FIN-15)", async () => {
+    const cobro = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers,
+      payload: { patientId: pacienteId, branchId: SUCURSAL_B, method: "card", amount: "100.00" },
+    });
+    expect(cobro.statusCode, JSON.stringify(cobro.json())).toBe(201);
+    expect(cobro.json().costMinor).toBe("290"); // 2,90% configurado al principio de este describe
+    const paymentId = cobro.json().paymentId;
+
+    const antes = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${pacienteId}/account`,
+      headers,
+    });
+    const saldoAntes = Number(antes.json().balanceMinor);
+
+    const anulado = await app.inject({
+      method: "POST",
+      url: `/v1/collections/payments/${paymentId}/reverse`,
+      headers,
+      payload: { reason: "la tarjeta fue rechazada después" },
+    });
+    expect(anulado.statusCode, JSON.stringify(anulado.json())).toBe(200);
+    expect(anulado.json().feeReversalEntryId).toBeTruthy();
+
+    const despues = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${pacienteId}/account`,
+      headers,
+    });
+    expect(Number(despues.json().balanceMinor)).toBe(saldoAntes + 10000);
+  });
 });
 
 describe("alcance de cartera en finanzas (HU-095)", () => {

@@ -807,6 +807,19 @@ opcional y se agrega `product_id`, con una restricción que exige exactamente un
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 131 tablas (+1). `check-authz`:
 148/158 rutas mutantes con permiso (+2).
 
+## HU-107 — reversa de un cobro con su asiento contrario (FIN-15)
+
+Bug de corrección, no un requisito sin construir: `reversePayment` pedía motivo, exigía el
+permiso sensible y marcaba el pago como `reversed`, pero nunca asentaba nada — el saldo del
+cliente seguía mostrando el cobro como recibido. Ahora asienta su contrario (mismas cuentas que
+el cobro, débito y crédito invertidos, mismo patrón que `refundPayment`/`COB-06`) y, si el cobro
+tenía costo financiero propio (`FIN-07`, `HU-104`), también reversa ese asiento — sin esto, la
+cuenta de caja/banco quedaba con un saldo que no cierra tras anular un cobro con costo.
+
+`pnpm verify` completo en verde salvo lo ya conocido, incluido el invariante de que el libro
+nunca queda desbalanceado. `check-rls`/`check-authz` sin cambios (ninguna tabla ni ruta nueva,
+corrección dentro de una función existente).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

@@ -171,7 +171,14 @@ describe("cobros", () => {
     expect(total).toHaveProperty("d90_plus");
   });
 
-  it("anular un cobro devuelve la deuda y exige motivo", async () => {
+  it("anular un cobro asienta su contrario, devuelve la deuda y exige motivo (FIN-15)", async () => {
+    const antes = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${patientId}/account`,
+      headers,
+    });
+    const saldoAntes = Number(antes.json().balanceMinor);
+
     const sinMotivo = await app.inject({
       method: "POST",
       url: `/v1/collections/payments/${pagoChico}/reverse`,
@@ -186,7 +193,8 @@ describe("cobros", () => {
       headers,
       payload: { reason: "el cheque rebotó" },
     });
-    expect(conMotivo.statusCode).toBe(200);
+    expect(conMotivo.statusCode, JSON.stringify(conMotivo.json())).toBe(200);
+    expect(conMotivo.json().entryId).toBeTruthy();
 
     const detalle = await app.inject({
       method: "GET",
@@ -195,6 +203,29 @@ describe("cobros", () => {
     });
     expect(detalle.json().status).toBe("reversed");
     expect(detalle.json().allocations).toEqual([]);
+
+    // el cobro era de $250 (25000 centavos): anularlo tiene que devolver exactamente eso al saldo
+    const despues = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${patientId}/account`,
+      headers,
+    });
+    expect(Number(despues.json().balanceMinor)).toBe(saldoAntes + 25000);
+
+    // anular de nuevo no asienta nada más: el saldo no se mueve una segunda vez
+    const segundaVez = await app.inject({
+      method: "POST",
+      url: `/v1/collections/payments/${pagoChico}/reverse`,
+      headers,
+      payload: { reason: "ya está anulado, no debería hacer nada" },
+    });
+    expect(segundaVez.statusCode, JSON.stringify(segundaVez.json())).toBe(200);
+    const final = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${patientId}/account`,
+      headers,
+    });
+    expect(Number(final.json().balanceMinor)).toBe(saldoAntes + 25000);
   });
 
   it("sin permiso, ninguna de las cuatro rutas deja pasar (hallazgo de HU-060)", async () => {

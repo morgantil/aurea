@@ -3588,3 +3588,24 @@ tres _Should_.
 
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 131 tablas (+1).
 `check-authz`: 148/158 rutas mutantes con permiso (+2).
+
+**✅ 2026-12-08 · `HU-107` — reversa de un cobro con su asiento contrario (`FIN-15`)**
+Encontrado al escanear qué _Must_ concreto y sin bloqueo quedaba pendiente, después de cerrar
+`HU-100` a `HU-106`: `reversePayment` (usado por `POST /v1/collections/payments/:id/reverse`)
+pedía motivo, exigía `finance.payment.reverse` y marcaba el pago como `reversed` — pero nunca
+asentaba nada en el libro. El saldo del cliente (siempre `SUM` de movimientos, nunca un campo
+editable, `FIN-01`) seguía mostrando el cobro como recibido después de "anularlo". Era un bug
+real, no un requisito sin construir: violaba la regla de `AGENTS.md` de que el dinero que tiene
+que cerrar se prueba en cada corrida.
+
+**Fix**: mismo patrón que `refundPayment` (`COB-06`, `HU-060`) — un asiento contrario con las
+mismas cuentas del cobro original, débito y crédito invertidos. Si el cobro tenía un asiento de
+costo financiero propio (`FIN-07`, `HU-104`), también se reversa: sin esto, la cuenta de
+caja/banco quedaba con un saldo que no cierra (el costo ya debitado nunca se devolvía). Se
+agregó `FOR UPDATE` sobre la fila del pago para que dos anulaciones simultáneas no dupliquen el
+asiento — ya existía la guarda de "si ya está `reversed`, no hacer nada", pero sin el lock dos
+pedidos a la vez podían leer el mismo estado antes de que el primero lo cambiara.
+
+`pnpm verify` completo en verde salvo lo ya conocido, incluido el invariante de que el libro
+nunca queda desbalanceado (prueba ya existente, `alcance de cartera en finanzas (HU-095) > el
+libro no tiene asientos desbalanceados`). `check-rls`/`check-authz` sin cambios.
