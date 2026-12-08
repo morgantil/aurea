@@ -96,6 +96,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-095 | Cartera en agenda, fichas, mensajería, portal y cuenta corriente           | AGE/HC/COM/POR/FIN | Must          | lista    |
 | HU-096 | Cifrado de campo del contenido clínico (RT-14)                             | HC/RET             | Must          | lista    |
 | HU-097 | Alcance "cartera" real en retención y fidelización (`engagement`)          | RET                | Must          | lista    |
+| HU-098 | Planes prepagos de sesiones del cliente (épica nueva)                      | PLN                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

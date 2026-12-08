@@ -626,6 +626,21 @@ no a un cliente). `copilot` sigue pendiente, mismo motivo que antes.
 versión de Node, el lint de Markdown de historias viejas, y las mismas pruebas dependientes del
 reloj de `HU-096` — ninguna relacionada con esta historia).
 
+## HU-098 — historia de `PLN` (planes prepagos de sesiones), sin código todavía
+
+Paso previo exigido por la regla 12: `packages/modules/plans` es un scaffold vacío desde siempre
+(hallazgo del 2026-12-06, ver `pendientes.md`) y no se toca código sin historia aprobada. `HU-098`
+decide el alcance (los 7 requisitos _Must_ de los 10: catálogo, alta, detalle, consumo vinculado a
+turno/profesional, movimientos, saldo derivado con concurrencia, excepción de consumo sin saldo) y
+el diseño (tres tablas — `plan_definition`/`plan`/`plan_movement` — con el `kind` del movimiento
+como `text` sin `CHECK`, a propósito, para que vencimiento/transferencia/congelamiento se agreguen
+después sin migrar el tipo de columna; consumo como acción explícita del staff, nunca automática;
+la excepción de saldo reutiliza `finance.chargePenalty`). `PLN-07`/`08`/`10` (_Should_/_Could_)
+quedan explícitamente afuera, cada uno con lo que haría falta decidir antes de construirlo.
+
+Esta historia **no** implementa nada: es la aprobación previa. La implementación (migraciones,
+dominio, aplicación, rutas, permisos y pruebas) es la rama que sigue, todavía no abierta.
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

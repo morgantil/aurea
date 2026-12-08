@@ -3328,3 +3328,25 @@ cliente — mismo motivo que excluyó `comms.dispatchDue` en `HU-095`. Definicio
 encuestas, conteo de segmentos) tampoco cambian con ningún alcance, por diseño.
 
 `copilot` sigue sin resolver, mismo motivo que `HU-093`/`HU-095`.
+
+**📝 2026-12-07 · `HU-098` escrita — `PLN` sigue sin código, ahora tiene historia aprobada**
+`packages/modules/plans` sigue siendo el scaffold vacío de siempre: esta entrada **no** cierra el
+hallazgo del 2026-12-06 ("el módulo completo nunca se construyó"), solo cumple el primer paso de
+la regla 12 (`AGENTS.md`): historia antes que código. `HU-098` cubre los 7 requisitos _Must_ de
+los 10 (`PLN-01` a `06`, `09`): catálogo de planes, alta a un cliente, detalle con saldo derivado
+de movimientos, consumo vinculado a turno y profesional (con bloqueo por vencimiento y por
+sucursal no habilitada), concurrencia (`SELECT ... FOR UPDATE` + clave de idempotencia por turno)
+y la excepción de consumo sin saldo (permiso sensible propio, genera deuda reutilizando
+`finance.chargePenalty`). Decide el esquema (tres tablas: `plan_definition`, `plan`,
+`plan_movement`, con `kind` de movimiento como `text` sin `CHECK`, a propósito, para que
+`PLN-07`/`08`/`10` se agreguen como código nuevo y no como migración de tipo) y los seis permisos
+nuevos (`plans.catalog.read`/`write`, `plans.plan.read`/`write`,
+`plans.consumption.override`/`reverse`).
+→ Quedan explícitamente afuera de `HU-098` (ver su sección "Fuera de alcance"): `PLN-07`
+(vencimiento con aviso previo, necesita una ejecución programada como `HU-038`), `PLN-08`
+(transferencia) y `PLN-10` (congelamiento) — los tres _Should_/_Could_, cada uno con lo que haría
+falta decidir antes de construirlo. También queda afuera el enganche automático
+`sales.createSale` → `plans.issuePlan`: por ahora la emisión por venta es una capacidad del
+módulo, no algo conectado solo.
+→ Lo destraba: implementar `HU-098` (migraciones, dominio, aplicación, rutas y pruebas) en su
+propia rama — recién ahí se puede marcar `PLN` como resuelto en `cobertura-requisitos.md`.
