@@ -1051,6 +1051,30 @@ corre en cada solicitud autenticada de cualquier módulo, así que hacía falta 
 rompía nada fuera de `iam` — no rompió nada. `check-rls`/`check-authz` sin cambios (columna
 nueva, no tabla; `iam` ya está exento de `check-authz` desde siempre).
 
+## HU-119 — archivo e imagen en fichas clínicas, cierra REG-02 (ADR-019)
+
+El usuario preguntó "¿el resto se puede desarrollar?" sobre lo que había quedado diferido —
+reviso de nuevo antes de responder y encontré que `ADR-019` se había equivocado otra vez (como
+con la firma en `HU-115`): "no hay ningún proveedor de almacenamiento elegido" era falso.
+`documents` ya tiene `StoragePort`/`LocalStorage` completo y `uploadDocument` ya admite
+`ownerType: "record"` desde antes de esta historia — el modelo ya contemplaba que una ficha sea
+dueña de un archivo.
+
+`records` pasa a depender de `@aurea/module-documents` (una sola puerta, solo su índice
+público). `TemplateField.type` gana `"file"/"image"`; `uploadRecordField` valida que la ficha
+exista, esté en borrador y que la clave sea de ese tipo, y delega toda la subida (tamaño, tipo,
+cupo de almacenamiento del plan, disco) a `documents.uploadDocument` — `records` no implementa
+nada de storage. El campo guarda el `documentId`, no el binario; completar el campo usa el
+mismo `PUT /v1/records/:id` de siempre, sin ninguna regla de fusión nueva. La lectura reusa
+`GET /v1/documents/:id`, ya existente.
+
+Con esto, **`REG-02` queda completo** (los cuatro tipos de campo que faltaban: firma, calculado,
+archivo e imagen).
+
+`pnpm verify` completo en verde, incluida la suite entera (1187 pruebas) y `check:boundaries`
+(nueva dependencia entre módulos, sin violar ninguna regla). `check-rls`: sin cambios (ninguna
+tabla nueva). `check-authz`: 152/162 (+1, la ruta nueva ya declara `requirePermission`).
+
 ## Decisiones de producto, ronda del 2026-12-08
 
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de

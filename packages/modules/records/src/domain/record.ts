@@ -11,11 +11,35 @@ export type RecordStatus = "draft" | "signed" | "amended";
 export interface TemplateField {
   key: string;
   label: string;
-  type: "text" | "number" | "boolean" | "date" | "select" | "signature" | "calculated";
+  type:
+    | "text"
+    | "number"
+    | "boolean"
+    | "date"
+    | "select"
+    | "signature"
+    | "calculated"
+    | "file"
+    | "image";
   required: boolean;
   options?: string[];
   /** Solo con `type: "calculated"`: fórmula sobre otros campos numéricos de la misma ficha. */
   formula?: string;
+}
+
+/**
+ * Confirma que `key` es un campo de tipo `file`/`image` antes de subir nada (REG-02, HU-119).
+ * El valor que termina en `content[key]` es el `documentId` que devuelve `documents`, no el
+ * binario — por eso no hace falta ninguna regla nueva de contenido, lo cubre el `required`
+ * genérico de `validateContent` (un `documentId` no vacío ya satisface el campo).
+ */
+export function assertFileField(template: TemplateDefinition, key: string): void {
+  const campo = template.fields.find((f) => f.key === key);
+  if (!campo || (campo.type !== "file" && campo.type !== "image")) {
+    throw new DomainError("VALIDATION_FAILED", "esa clave no es un campo de archivo ni imagen", {
+      key,
+    });
+  }
 }
 
 export interface TemplateDefinition {

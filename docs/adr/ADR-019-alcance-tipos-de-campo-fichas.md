@@ -1,6 +1,6 @@
-# ADR-019 · Alcance de los tipos de campo nuevos en fichas: firma y calculado ahora, archivo e imagen después (REG-02)
+# ADR-019 · Alcance de los tipos de campo nuevos en fichas (REG-02)
 
-**Estado**: aceptado · Diciembre 2026
+**Estado**: aceptado, revisado dos veces · Diciembre 2026
 **Decisores**: dueño del producto, confirmado explícitamente en conversación
 
 ## Contexto
@@ -9,40 +9,43 @@
 firma y campo calculado. El dueño del producto pidió explícitamente empezar por "lo más sencillo
 y más económico, después agregamos más" — había que traducir eso a cuáles construir primero.
 
-## Decisión
+## Primera decisión (2026-12-08): firma y calculado ahora, archivo e imagen después
 
-**Ahora: firma y campo calculado. Después: archivo e imagen.**
+Se aprobó construir primero firma y calculado, y diferir archivo/imagen por la supuesta falta de
+un proveedor de almacenamiento elegido en el proyecto.
 
-La diferencia de costo entre los dos grupos no es de esfuerzo de código, es de **infraestructura
-nueva**:
+**Corregido al implementar (mismo día), dos veces:**
 
-- **Firma**: corregido al implementar — `records.signRecord` **no** captura ningún trazo visual
-  hoy, solo cambia el estado a `signed` con autor y momento (es un evento, no una imagen). Aun
-  así, un campo de tipo "firma" sigue siendo barato: el trazo (una ruta SVG o una lista de
-  puntos, como texto) entra en la misma columna `content` (JSONB) que ya usa cualquier otro
-  campo de la ficha — no hace falta ninguna tabla nueva ni almacenamiento de archivos, porque un
-  trazo vectorial es texto, no un binario. Sigue sin tener validez legal de firma electrónica, es
-  evidencia visual dentro de la ficha, igual de informal que la firma de cierre de hoy.
-- **Campo calculado**: una fórmula simple sobre otros campos numéricos de la misma ficha (ej. IMC
-  a partir de peso y altura). Es lógica pura sobre datos que ya están en la ficha al momento de
-  calcularlo — no necesita ningún servicio externo ni almacenamiento nuevo.
-- **Archivo e imagen**: los dos necesitan subir un binario a algún lado y guardar su referencia.
-  Hoy no hay ningún proveedor de almacenamiento de archivos elegido en todo el proyecto (ni local
-  ni en la nube) — **elegir ese proveedor es una decisión aparte**, no algo que se pueda inventar
-  dentro de esta decisión. Hasta que se eligiera, cualquier implementación de archivo/imagen
-  sería un supuesto no pedido por nadie, violando la regla de no inventar requisitos.
+1. Firma: se asumió que `records.signRecord` ya capturaba un trazo visual — no es cierto, solo
+   cambia el estado a `signed` con autor y momento. Se construyó igual (el trazo entra como
+   texto en el mismo `content`, sin storage nuevo) — ver `HU-115`.
+2. Archivo e imagen: se asumió que "no hay ningún proveedor de almacenamiento elegido en todo el
+   proyecto" — **tampoco es cierto**. `documents` ya tiene un puerto de almacenamiento completo
+   (`StoragePort`/`LocalStorage`, bytes a disco con URL firmada) **y** un flujo de subida de
+   punta a punta (`uploadDocument`) que ya admite `ownerType: "record"` — una ficha ya puede ser
+   dueña de un archivo, el modelo lo contempla desde antes de esta historia. La premisa que
+   justificaba diferirlos era falsa.
+
+## Decisión final: se construyen los cuatro
+
+No queda ninguna pieza de `REG-02` sin decisión ni sin camino de construcción:
+
+- **Archivo/imagen** (`HU-119`): un campo de ese tipo guarda, no el binario, sino el
+  `documentId` que devuelve `documents.uploadDocument({ownerType: "record", ownerId:
+  recordId, ...})` — la ficha sube el archivo a través de `documents` (una sola puerta, no se
+  reimplementa storage en `records`), y el campo lo referencia como cualquier otro dato. La
+  lectura reusa `GET /v1/documents/:id`, ya construido.
 
 ## Cuándo revisar esto
 
-Cuando haga falta archivo o imagen de verdad (por ejemplo, alguien pide subir un estudio en PDF a
-una ficha), se abre esa decisión aparte: qué proveedor de almacenamiento usar (local en disco,
-algo tipo S3, u otro ya elegido para otra cosa del proyecto si existe) — recién ahí se construye,
-detrás de un puerto propio como ya manda `AGENTS.md` para proveedores externos.
+No queda nada por revisar: los cuatro tipos de campo de `REG-02` tienen su decisión y su
+construcción.
 
 ## Consecuencias
 
-**Se gana**: `REG-02` avanza de inmediato con las dos piezas que no tienen ninguna decisión
-pendiente debajo, sin esperar a elegir un proveedor de almacenamiento.
+**Se gana**: `REG-02` queda completo, sin inventar ningún mecanismo nuevo — se reusó lo que ya
+existía en `documents`, dos veces mal descartado por error antes de revisarlo.
 
-**Se pierde / queda pendiente**: `REG-02` sigue parcial — archivo e imagen quedan documentados en
-`pendientes.md` como bloqueados por la elección de proveedor, no como deuda silenciosa.
+**Se pierde / queda pendiente**: nada de `REG-02`. Queda como lección (ver `pendientes.md`):
+antes de declarar "no existe" algo en este proyecto, conviene buscarlo primero — ya pasó dos
+veces en el mismo ADR.

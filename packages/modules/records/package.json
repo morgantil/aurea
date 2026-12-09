@@ -12,6 +12,7 @@
     "@aurea/db": "workspace:*",
     "@aurea/kernel": "workspace:*",
     "@aurea/module-crm": "workspace:*",
+    "@aurea/module-documents": "workspace:*",
     "@aurea/module-iam": "workspace:*"
   }
 }

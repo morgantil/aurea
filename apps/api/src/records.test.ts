@@ -381,6 +381,94 @@ describe("fichas", () => {
     expect(detalle.json().content.imc).toBeCloseTo(72 / (1.8 * 1.8), 6);
     expect(detalle.json().content.consentimiento).toBe("M0,0 L10,10");
   });
+
+  it("sube un archivo a un campo de ese tipo, y queda disponible como cualquier documento (REG-02, HU-119)", async () => {
+    const plantilla = await app.inject({
+      method: "POST",
+      url: "/v1/records/templates",
+      headers,
+      payload: {
+        code: `con-estudio-${Date.now()}`,
+        name: "Control con estudio adjunto",
+        fields: [
+          { key: "motivo", label: "Motivo", type: "text", required: true },
+          { key: "estudio", label: "Estudio adjunto", type: "file", required: false },
+        ],
+      },
+    });
+    expect(plantilla.statusCode, JSON.stringify(plantilla.json())).toBe(201);
+    const plantillaId = plantilla.json().templateId;
+
+    const ficha = await app.inject({
+      method: "POST",
+      url: "/v1/records",
+      headers,
+      payload: {
+        patientId,
+        branchId: BRANCH,
+        templateId: plantillaId,
+        professionalId: PROFESSIONAL,
+        content: { motivo: "control con estudio" },
+      },
+    });
+    expect(ficha.statusCode, JSON.stringify(ficha.json())).toBe(201);
+    const recordId = ficha.json().recordId;
+
+    const contenidoPdf = Buffer.from("%PDF-1.4 estudio de prueba").toString("base64");
+    const subida = await app.inject({
+      method: "POST",
+      url: `/v1/records/${recordId}/fields/estudio/upload`,
+      headers,
+      payload: { filename: "estudio.pdf", contentType: "application/pdf", content: contenidoPdf },
+    });
+    expect(subida.statusCode, JSON.stringify(subida.json())).toBe(201);
+    const documentId = subida.json().documentId;
+    expect(typeof documentId).toBe("string");
+
+    // subir a una clave de texto se rechaza
+    const claveInvalida = await app.inject({
+      method: "POST",
+      url: `/v1/records/${recordId}/fields/motivo/upload`,
+      headers,
+      payload: { filename: "x.pdf", contentType: "application/pdf", content: contenidoPdf },
+    });
+    expect(claveInvalida.statusCode).toBe(400);
+
+    // completar el campo con el documentId usa el mismo PUT que cualquier otro valor
+    const guardado = await app.inject({
+      method: "PUT",
+      url: `/v1/records/${recordId}`,
+      headers,
+      payload: { content: { motivo: "control con estudio", estudio: documentId } },
+    });
+    expect(guardado.statusCode, JSON.stringify(guardado.json())).toBe(200);
+
+    // el documento ya se puede leer con la ruta genérica de documents
+    const documento = await app.inject({
+      method: "GET",
+      url: `/v1/documents/${documentId}`,
+      headers,
+    });
+    expect(documento.statusCode, JSON.stringify(documento.json())).toBe(200);
+    expect(documento.json()).toMatchObject({ owner_type: "record", owner_id: recordId });
+    expect(typeof documento.json().url).toBe("string");
+
+    // firmada la ficha, subir uno nuevo ya no se puede
+    const firmada = await app.inject({
+      method: "POST",
+      url: `/v1/records/${recordId}/sign`,
+      headers,
+    });
+    expect(firmada.statusCode, JSON.stringify(firmada.json())).toBe(200);
+
+    const subidaTardia = await app.inject({
+      method: "POST",
+      url: `/v1/records/${recordId}/fields/estudio/upload`,
+      headers,
+      payload: { filename: "otro.pdf", contentType: "application/pdf", content: contenidoPdf },
+    });
+    expect(subidaTardia.statusCode).toBe(412);
+  });
 });
 
 describe("alcance de cartera en fichas clínicas (HU-095)", () => {

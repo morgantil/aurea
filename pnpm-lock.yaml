@@ -758,6 +758,9 @@ importers:
       '@aurea/module-crm':
         specifier: workspace:*
         version: link:../crm
+      '@aurea/module-documents':
+        specifier: workspace:*
+        version: link:../documents
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam

@@ -4,6 +4,7 @@ import {
   assertBreakGlassReason,
   assertContentValid,
   assertEditable,
+  assertFileField,
   assertSignable,
   canSign,
   computeCalculatedFields,
@@ -102,6 +103,39 @@ describe("campo calculado (REG-02, HU-115)", () => {
       imc: "lo que sea",
     });
     expect(resultado.imc).toBeCloseTo(72 / (1.8 * 1.8), 6);
+  });
+});
+
+describe("campo de archivo e imagen (REG-02, HU-119)", () => {
+  const PLANTILLA_ARCHIVO: TemplateDefinition = {
+    fields: [
+      { key: "motivo", label: "Motivo", type: "text", required: true },
+      { key: "estudio", label: "Estudio adjunto", type: "file", required: false },
+      { key: "foto", label: "Foto clínica", type: "image", required: false },
+    ],
+  };
+
+  it("acepta subir a una clave de tipo archivo o imagen", () => {
+    expect(() => assertFileField(PLANTILLA_ARCHIVO, "estudio")).not.toThrow();
+    expect(() => assertFileField(PLANTILLA_ARCHIVO, "foto")).not.toThrow();
+  });
+
+  it("rechaza subir a una clave que no es de tipo archivo ni imagen", () => {
+    expect(() => assertFileField(PLANTILLA_ARCHIVO, "motivo")).toThrow(DomainError);
+    expect(() => assertFileField(PLANTILLA_ARCHIVO, "motivo")).toThrow(/archivo ni imagen/);
+  });
+
+  it("rechaza subir a una clave que no existe en la plantilla", () => {
+    expect(() => assertFileField(PLANTILLA_ARCHIVO, "inventado")).toThrow(DomainError);
+  });
+
+  it("un campo de archivo satisface el requerido con el identificador del documento como texto", () => {
+    expect(
+      validateContent(
+        { fields: [{ key: "estudio", label: "Estudio", type: "file", required: true }] },
+        { estudio: "0199...documentId" },
+      ).missing,
+    ).toEqual([]);
   });
 });
 

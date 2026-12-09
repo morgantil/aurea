@@ -19,6 +19,7 @@ import {
   saveDraft,
   signRecord,
   startRecord,
+  uploadRecordField,
 } from "../application/record.ts";
 import type { AccessAction, TemplateField } from "../domain/record.ts";
 
@@ -158,6 +159,35 @@ export async function recordsRoutes(app: FastifyInstance): Promise<void> {
       const authed = request as AuthedRequest;
       const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.send(await saveDraft(contexto(request), id, body.content, restrictToOwner));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Sube un archivo/imagen para un campo de la ficha (REG-02, HU-119). No completa el campo: eso se hace con el PUT de arriba, mandando el `documentId` que esto devuelve. */
+  app.post("/v1/records/:id/fields/:key/upload", async (request, reply) => {
+    try {
+      await requirePermission("records.record.write")(request as AuthedRequest, reply);
+      const { id, key } = request.params as { id: string; key: string };
+      const body = request.body as { filename?: string; contentType?: string; content?: string };
+      if (!body?.filename || !body?.contentType || !body?.content) {
+        throw new DomainError("VALIDATION_FAILED", "faltan datos del archivo");
+      }
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.code(201).send(
+        await uploadRecordField(
+          contexto(request),
+          id,
+          key,
+          {
+            filename: body.filename,
+            contentType: body.contentType,
+            content: body.content,
+          },
+          restrictToOwner,
+        ),
+      );
     } catch (error) {
       fallo(reply, error);
     }

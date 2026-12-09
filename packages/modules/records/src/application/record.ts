@@ -13,10 +13,12 @@ import {
   uuidv7,
 } from "@aurea/kernel";
 import { assertPatientInCartera } from "@aurea/module-crm";
+import { uploadDocument } from "@aurea/module-documents";
 import {
   type AccessAction,
   assertContentValid,
   assertEditable,
+  assertFileField,
   assertSignable,
   computeCalculatedFields,
   decideAccess,
@@ -247,6 +249,53 @@ export async function saveDraft(
 
     return { recordId, versionNumber: ficha.version_number as number };
   });
+}
+
+/**
+ * Sube un archivo o imagen para un campo de la ficha (REG-02, HU-119). No toca `content`: el
+ * llamador completa el campo con el `documentId` que devuelve esto, usando `saveDraft` como con
+ * cualquier otro valor — así no hace falta una regla de fusión nueva, y el mismo contrato sirve
+ * para cualquier campo, no solo archivo/imagen.
+ *
+ * La subida en sí (tamaño, tipo, cupo de almacenamiento del plan, disco) la resuelve `documents`
+ * por completo: acá solo se valida que la ficha exista, esté editable y que la clave sea
+ * realmente de tipo archivo/imagen en su plantilla.
+ */
+export async function uploadRecordField(
+  context: RecordsContext,
+  recordId: string,
+  fieldKey: string,
+  input: { filename: string; contentType: string; content: string },
+  restrictToOwner?: string,
+): Promise<{ documentId: string; sha256: string; sizeBytes: number }> {
+  const ficha = await withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT r.status, r.patient_id, r.branch_id, t.fields
+         FROM records.record r JOIN records.template t ON t.tenant_id = r.tenant_id AND t.id = r.template_id
+        WHERE r.id = $1`,
+      [recordId],
+    );
+    const fila = rows[0];
+    if (!fila) throw new DomainError("NOT_FOUND", "la ficha no existe", { recordId });
+    return fila;
+  });
+
+  await assertPatientInCartera(context, ficha.patient_id, restrictToOwner);
+  assertEditable(ficha.status as RecordStatus);
+  assertFileField(ficha.fields as TemplateDefinition, fieldKey);
+
+  return uploadDocument(
+    context,
+    {
+      ownerType: "record",
+      ownerId: recordId,
+      branchId: ficha.branch_id,
+      filename: input.filename,
+      contentType: input.contentType,
+      content: input.content,
+    },
+    restrictToOwner,
+  );
 }
 
 /**

@@ -3922,3 +3922,29 @@ Con esto se cierra el ciclo completo de la ronda de decisiones del 2026-12-08: d
 habilitaban trabajo nuevo, cinco se construyeron (`HU-114` a `HU-118`) y una (`INT-01`) quedó
 diferida por falta de caso real, igual que las que ya se habían diferido de entrada (`ADR-016`,
 `ADR-022`, `ADR-024`).
+
+**✅ 2026-12-08 · `HU-119` — archivo e imagen en fichas clínicas, cierra `REG-02` (`ADR-019`)**
+El usuario preguntó si lo diferido se podía desarrollar. Al revisar de nuevo antes de responder
+(en vez de repetir lo ya dicho), se encontró que `ADR-019` se había equivocado una segunda vez:
+la premisa de "no hay proveedor de almacenamiento elegido en el proyecto" era falsa —
+`documents` ya tenía `StoragePort`/`LocalStorage` completo y `uploadDocument` ya admitía
+`ownerType: "record"` desde antes. Mismo patrón de error que la firma en `HU-115` (asumir que
+algo no existe sin revisarlo en el código).
+
+`records` pasa a depender de `@aurea/module-documents` (solo su índice público).
+`uploadRecordField` valida ficha/estado/tipo de campo y delega toda la subida a
+`documents.uploadDocument` — sin reimplementar storage, cupos ni validación de tipo/tamaño. El
+campo guarda el `documentId`, se completa con el mismo `PUT` de siempre. Con esto, `REG-02`
+queda con sus cuatro tipos de campo completos.
+
+Al revisar de nuevo, con el mismo criterio, también se identificó que `COB-08/09/10`
+(facturación fiscal AFIP) está menos bloqueado de lo que se había dicho: el puerto
+`FiscalPort`/`FakeFiscal` ya existe (en `integrations`, usado hoy solo por `billing`); lo
+bloqueado por AFIP es específicamente el adaptador real (CUIT/certificado), no la lógica de
+negocio contra el simulado — queda anotado para una historia aparte. `audit.log` sin mecanismo
+de retención sigue genuinamente bloqueado (trigger compartido `forbid_mutation()` con otras 15
+tablas, más la pregunta de cumplimiento de si un registro de auditoría puede borrarse alguna
+vez). `INT-01`/`INT-07`/`CPL` siguen sin consumidor o por decisión explícita, sin cambios.
+
+`pnpm verify` completo en verde, suite entera (1187 pruebas) y `check:boundaries` sin violaciones
+nuevas por la dependencia agregada.
