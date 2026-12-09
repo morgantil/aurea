@@ -254,22 +254,33 @@ describe("pago de saldo con Mercado Pago", () => {
 });
 
 describe("conciliación con Mercado Pago (COB-07, HU-059)", () => {
-  const tokenOperador = `prueba-reconcile-${Date.now().toString(36)}-${"x".repeat(24)}`;
-  const authOperador = { authorization: `Bearer ${tokenOperador}` };
+  // PLT-12, ADR-014, HU-117: ya no hay token estático, se entra por /v1/platform/auth/login.
+  const emailOperador = `prueba-reconcile-${Date.now().toString(36)}@aurea.local`;
+  const passwordOperador = "Pr#ueba-reconciliacion-superadmin-2026";
+  let authOperador: { authorization: string };
   const desde = "2000-01-01";
   const hasta = "2100-01-01";
 
   beforeAll(async () => {
     const { withPlatformTx } = await import("@aurea/db");
-    const { hashToken } = await import("@aurea/module-platform");
+    const { hashPassword } = await import("@aurea/module-iam");
     await withPlatformTx(async (tx) => {
       await tx.query(
-        `INSERT INTO platform.operator (id, email, name, token_hash, active)
+        `INSERT INTO platform.operator (id, email, name, password_hash, active)
          VALUES (gen_random_uuid(), $1, 'Operador de conciliación', $2, true)
-         ON CONFLICT (email) DO UPDATE SET token_hash = EXCLUDED.token_hash, active = true`,
-        [`prueba-reconcile-${Date.now()}@aurea.local`, hashToken(tokenOperador)],
+         ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, active = true`,
+        [emailOperador, await hashPassword(passwordOperador)],
       );
     });
+    const login = await app.inject({
+      method: "POST",
+      url: "/v1/platform/auth/login",
+      payload: { email: emailOperador, password: passwordOperador },
+    });
+    if (login.statusCode !== 200) {
+      throw new Error(`no se pudo iniciar sesión de operador en la prueba: ${login.body}`);
+    }
+    authOperador = { authorization: `Bearer ${login.json().token}` };
   });
 
   it("rechaza sin token de operador", async () => {

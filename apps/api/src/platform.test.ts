@@ -8,26 +8,37 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
 import { crearSesionDePrueba } from "./test-helpers.ts";
 
-// el superadmin se crea en la base de prueba antes de ejercitar las rutas: ya no hay token global
-const tokenOperador = `prueba-${Date.now().toString(36)}-${"x".repeat(24)}`;
+// el superadmin se crea en la base de prueba antes de ejercitar las rutas, con contraseña real
+// (PLT-12, ADR-014, HU-117): ya no hay token estático, se entra por /v1/platform/auth/login.
+const emailOperador = `prueba-${Date.now().toString(36)}@aurea.local`;
+const passwordOperador = "Pr#ueba-superadmin-de-aceptacion-2026";
 const app = buildServer();
-const auth = { authorization: `Bearer ${tokenOperador}` };
+let auth: { authorization: string };
 const subdomain = `test-${Date.now().toString(36)}`;
 
 let tenantId = "";
 
 beforeAll(async () => {
   const { withPlatformTx } = await import("@aurea/db");
-  const { hashToken } = await import("@aurea/module-platform");
+  const { hashPassword } = await import("@aurea/module-iam");
   await withPlatformTx(async (tx) => {
     await tx.query(
-      `INSERT INTO platform.operator (id, email, name, token_hash, active)
+      `INSERT INTO platform.operator (id, email, name, password_hash, active)
        VALUES (gen_random_uuid(), $1, 'Operador de prueba', $2, true)
-       ON CONFLICT (email) DO UPDATE SET token_hash = EXCLUDED.token_hash, active = true`,
-      [`prueba-${Date.now()}@aurea.local`, hashToken(tokenOperador)],
+       ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, active = true`,
+      [emailOperador, await hashPassword(passwordOperador)],
     );
   });
   await app.ready();
+  const login = await app.inject({
+    method: "POST",
+    url: "/v1/platform/auth/login",
+    payload: { email: emailOperador, password: passwordOperador },
+  });
+  if (login.statusCode !== 200) {
+    throw new Error(`no se pudo iniciar sesión de operador en la prueba: ${login.body}`);
+  }
+  auth = { authorization: `Bearer ${login.json().token}` };
 });
 
 afterAll(async () => {
@@ -206,6 +217,98 @@ describe("plataforma", () => {
       payload: { status: "provisioning" },
     });
     expect(response.statusCode).toBe(412);
+  });
+});
+
+describe("sesión real de superadmin (PLT-12, ADR-014, HU-117)", () => {
+  const emailPropio = `sesion-${Date.now().toString(36)}@aurea.local`;
+  const password = "Pr#ueba-sesion-de-superadmin-2026";
+
+  it("inicia sesión con contraseña, y la sesión funciona contra una ruta de plataforma", async () => {
+    const { withPlatformTx } = await import("@aurea/db");
+    const { hashPassword } = await import("@aurea/module-iam");
+    await withPlatformTx(async (tx) => {
+      await tx.query(
+        `INSERT INTO platform.operator (id, email, name, password_hash, active)
+         VALUES (gen_random_uuid(), $1, 'Operador de sesión', $2, true)`,
+        [emailPropio, await hashPassword(password)],
+      );
+    });
+
+    const login = await app.inject({
+      method: "POST",
+      url: "/v1/platform/auth/login",
+      payload: { email: emailPropio, password },
+    });
+    expect(login.statusCode, JSON.stringify(login.json())).toBe(200);
+    expect(typeof login.json().token).toBe("string");
+
+    const usando = await app.inject({
+      method: "GET",
+      url: "/v1/platform/tenants",
+      headers: { authorization: `Bearer ${login.json().token}` },
+    });
+    expect(usando.statusCode, JSON.stringify(usando.json())).toBe(200);
+  });
+
+  it("rechaza una contraseña incorrecta, sin decir si el email existe", async () => {
+    const mala = await app.inject({
+      method: "POST",
+      url: "/v1/platform/auth/login",
+      payload: { email: emailPropio, password: "lo-que-sea-mal" },
+    });
+    expect(mala.statusCode).toBe(401);
+
+    const inexistente = await app.inject({
+      method: "POST",
+      url: "/v1/platform/auth/login",
+      payload: { email: "no-existe@aurea.local", password },
+    });
+    expect(inexistente.statusCode).toBe(401);
+    expect(inexistente.json().detail).toBe(mala.json().detail);
+  });
+
+  it("una sesión vencida deja de funcionar", async () => {
+    const { withPlatformTx } = await import("@aurea/db");
+    const { hashToken } = await import("@aurea/module-platform");
+    const tokenVencido = `vencido-${Date.now().toString(36)}-${"y".repeat(24)}`;
+    await withPlatformTx(async (tx) => {
+      const operador = await tx.query("SELECT id FROM platform.operator WHERE email = $1", [
+        emailPropio,
+      ]);
+      await tx.query(
+        `INSERT INTO platform.operator_session (operator_id, token_hash, expires_at)
+         VALUES ($1, $2, now() - interval '1 minute')`,
+        [operador.rows[0].id, hashToken(tokenVencido)],
+      );
+    });
+
+    const respuesta = await app.inject({
+      method: "GET",
+      url: "/v1/platform/tenants",
+      headers: { authorization: `Bearer ${tokenVencido}` },
+    });
+    expect(respuesta.statusCode).toBe(401);
+  });
+
+  it("el viejo token estático ya no autentica nada (el camino anterior quedó dado de baja)", async () => {
+    const { withPlatformTx } = await import("@aurea/db");
+    const { hashToken } = await import("@aurea/module-platform");
+    const tokenViejo = `viejo-${Date.now().toString(36)}-${"z".repeat(24)}`;
+    await withPlatformTx(async (tx) => {
+      await tx.query(
+        `INSERT INTO platform.operator (id, email, name, token_hash, active)
+         VALUES (gen_random_uuid(), $1, 'Operador con token viejo', $2, true)`,
+        [`viejo-${Date.now()}@aurea.local`, hashToken(tokenViejo)],
+      );
+    });
+
+    const respuesta = await app.inject({
+      method: "GET",
+      url: "/v1/platform/tenants",
+      headers: { authorization: `Bearer ${tokenViejo}` },
+    });
+    expect(respuesta.statusCode).toBe(401);
   });
 });
 

@@ -1007,6 +1007,27 @@ historia.
 `pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 133 tablas (+1,
 `platform.error_log`, ahora sí verificada). `check-authz`: sin cambios (ninguna ruta nueva).
 
+## HU-117 — sesión real para la consola de superadmin (PLT-12, ADR-014)
+
+`platform.operator` pasa de un token estático sin vencimiento a contraseña (`password_hash`,
+mismo argon2id que cualquier contraseña del sistema) + sesión (`platform.operator_session`,
+vence a las 12 h, mismo `SESSION_TTL_MS` que `iam`). `POST /v1/platform/auth/login` emite el
+token; `authenticateOperator` ya no mira `operator.token_hash` en absoluto — el viejo camino
+queda dado de baja, no las dos formas en paralelo (tal como pidió `ADR-014`). Con esto, **`PLT`
+queda en 12/12** (junto con `HU-116`, que cerró `PLT-09` el mismo día).
+
+Esto obligó a tocar los dos archivos de prueba que sembraban un operador insertando el
+`token_hash` directo y usándolo como bearer sin pasar por ningún login
+(`platform.test.ts`, `payments.test.ts`): ahora siembran `password_hash` y llaman a
+`/v1/platform/auth/login` una vez, en su propio `beforeAll` — el resto de cada archivo no
+cambió, porque `auth`/`authOperador` sigue siendo el mismo objeto de headers de siempre, solo que
+ahora se completa después de loguearse en vez de al definir la constante.
+
+`pnpm verify` completo en verde. `check-rls`: sin cambios (`platform.operator_session` es
+administrativa de plataforma, como el resto de ese esquema salvo `error_log`). `check-authz`:
+sin cambios (`platform` está exento de ese chequeo completo, por la misma razón de siempre: no
+usa `requirePermission`, usa `requireOperator`).
+
 ## Decisiones de producto, ronda del 2026-12-08
 
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de

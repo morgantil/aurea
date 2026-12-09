@@ -1,8 +1,8 @@
 /**
  * Rutas de plataforma.
  *
- * Solo operadores. En este paso la autenticación es un token de desarrollo; el paso 0.7 la
- * reemplaza por identidad real. El token se compara contra `PLATFORM_DEV_TOKEN`.
+ * Solo operadores: `POST /v1/platform/auth/login` emite un token de sesión con contraseña
+ * (PLT-12, ADR-014, HU-117); el resto de las rutas lo exige vía `requireOperator`.
  */
 
 import { withPlatformTx } from "@aurea/db";
@@ -16,7 +16,11 @@ import {
   listarFacturas,
 } from "../application/invoices.ts";
 import { enabledModules, setFlag, toggleModule } from "../application/modules.ts";
-import { authenticateOperator, type Operador } from "../application/operator-auth.ts";
+import {
+  authenticateOperator,
+  loginOperator,
+  type Operador,
+} from "../application/operator-auth.ts";
 import {
   asignarPlan,
   cambiarEstadoPlan,
@@ -52,6 +56,20 @@ function fail(reply: FastifyReply, error: unknown): void {
 }
 
 export async function platformRoutes(app: FastifyInstance): Promise<void> {
+  /** Login del superadmin (PLT-12, ADR-014, HU-117): sin sesión todavía, es justamente esto. */
+  app.post("/v1/platform/auth/login", async (request, reply) => {
+    try {
+      const body = request.body as { email?: string; password?: string };
+      if (!body?.email || !body?.password) {
+        throw new DomainError("VALIDATION_FAILED", "email y password son obligatorios");
+      }
+      const resultado = await loginOperator(body.email, body.password);
+      reply.code(200).send(resultado);
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
   app.post("/v1/platform/tenants", async (request, reply) => {
     try {
       const operador = await requireOperator(request);

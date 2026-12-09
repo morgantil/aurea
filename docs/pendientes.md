@@ -3874,3 +3874,19 @@ Se cambió a un allowlist explícito de las tablas de `platform` que sí son de 
 diseñaron en esta historia.
 
 `pnpm verify` completo en verde. `check-rls`: 133 tablas (+1). `check-authz`: sin cambios.
+
+**✅ 2026-12-08 · `HU-117` — sesión real para la consola de superadmin (`PLT-12`, `ADR-014`)**
+Cuarta historia tras la ronda de decisiones. `platform.operator` gana `password_hash`;
+`platform.operator_session` guarda el token de sesión hasheado con vencimiento (12 h, mismo
+`SESSION_TTL_MS` de `iam`). `POST /v1/platform/auth/login` lo emite; `authenticateOperator` ya
+no acepta el viejo `token_hash` estático — ese camino queda dado de baja del todo, no las dos
+formas en paralelo. Con esto `PLT` cierra 12/12.
+
+**Impacto en pruebas existentes**: `platform.test.ts` y `payments.test.ts` sembraban un operador
+con `token_hash` directo y lo usaban como bearer sin pasar por ningún login — dejó de funcionar
+porque ese camino se dio de baja. Se corrigieron sembrando `password_hash` y llamando a
+`/v1/platform/auth/login` una vez en cada `beforeAll`; el resto de cada archivo no cambió.
+
+`pnpm verify` completo en verde. `check-rls`/`check-authz` sin cambios (`platform.operator_session`
+es administrativa; `platform` está exento de `check-authz` desde siempre, no usa
+`requirePermission`).
