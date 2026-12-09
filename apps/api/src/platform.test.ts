@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
+import { crearSesionDePrueba } from "./test-helpers.ts";
 
 // el superadmin se crea en la base de prueba antes de ejercitar las rutas: ya no hay token global
 const tokenOperador = `prueba-${Date.now().toString(36)}-${"x".repeat(24)}`;
@@ -455,6 +456,40 @@ describe("uso y métricas por negocio, por período (PLT-09, HU-090)", () => {
     });
     expect(fuera.statusCode).toBe(200);
     expect(fuera.json()).toMatchObject({ activeUsers: 0, messagesSent: 0, copilotQueries: 0 });
+  });
+});
+
+describe("registro de errores por negocio (PLT-09, ADR-020, HU-116)", () => {
+  const HOY = new Date().toISOString().slice(0, 10);
+
+  it("un 5xx queda registrado y cuenta en el reporte de uso; un 4xx esperable no cuenta", async () => {
+    const tenantIdPropio = `116a0000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+    const headers = (await crearSesionDePrueba(app, tenantIdPropio)).headers;
+
+    // un branchId que no es un uuid rompe el cast `$3::uuid` dentro de la consulta: una
+    // excepción real de la base, no un DomainError — exactamente lo que ADR-020 cuenta como
+    // error (5xx), a diferencia del período inválido de más abajo (DomainError, 4xx esperable).
+    const quinientos = await app.inject({
+      method: "GET",
+      url: `/v1/reports/revenue?from=${HOY}&to=${HOY}&branchId=no-es-un-uuid`,
+      headers,
+    });
+    expect(quinientos.statusCode).toBe(500);
+
+    const cuatrocientos = await app.inject({
+      method: "GET",
+      url: `/v1/reports/revenue?from=${HOY}&to=2000-01-01`,
+      headers,
+    });
+    expect(cuatrocientos.statusCode).toBe(400);
+
+    const reporte = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${tenantIdPropio}/usage?from=${HOY}&to=${HOY}`,
+      headers: auth,
+    });
+    expect(reporte.statusCode, JSON.stringify(reporte.json())).toBe(200);
+    expect(reporte.json().errors).toBe(1);
   });
 });
 

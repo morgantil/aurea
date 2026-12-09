@@ -34,6 +34,9 @@ function contexto(request: FastifyRequest): SalesContext {
 }
 
 function fallo(reply: FastifyReply, error: unknown): void {
+  // PLT-09, ADR-020: el error original queda disponible para la observabilidad
+  // (registrarObservabilidad), que decide si vale la pena registrarlo (status >= 500).
+  (reply as { error?: unknown }).error = error;
   const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
   reply.code(problema.status).type("application/problem+json").send(problema);
 }

@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import type { TenantId } from "@aurea/kernel";
+import { recordError } from "@aurea/module-platform";
 import type { FastifyInstance } from "fastify";
 
 /**
@@ -67,6 +69,38 @@ export function registrarObservabilidad(app: FastifyInstance): void {
             : {}),
         }),
       );
+    }
+
+    // Registro de errores por negocio (PLT-09, ADR-020, HU-116): solo 5xx/excepciones no
+    // capturadas, nunca un rechazo de negocio esperable (eso ya no llega como `estado >= 500`).
+    // Sin `x-tenant-id` no hay a quién atribuirlo, así que no se registra.
+    if (estado >= 500) {
+      const tenantId = request.headers["x-tenant-id"];
+      if (typeof tenantId === "string" && tenantId) {
+        const fallo = (reply as { error?: { code?: string; message?: string } }).error;
+        try {
+          await recordError(tenantId as TenantId, {
+            method: request.method,
+            route: ruta,
+            status: estado,
+            code: fallo?.code ?? "INTERNAL",
+            ...(fallo?.message ? { message: fallo.message } : {}),
+            ...(typeof (request as { requestId?: string }).requestId === "string"
+              ? { requestId: (request as { requestId?: string }).requestId as string }
+              : {}),
+          });
+        } catch (error) {
+          // un fallo al registrar el error nunca debe impedir que la respuesta ya mandada siga
+          // su curso: esto corre después de enviarla.
+          console.error(
+            JSON.stringify({
+              nivel: "error",
+              mensaje: "no se pudo registrar el error en platform.error_log (PLT-09)",
+              causa: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
+      }
     }
   });
 

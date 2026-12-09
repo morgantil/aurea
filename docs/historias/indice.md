@@ -114,6 +114,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-113 | Filtro de sucursal transversal en los reportes restantes (REP-02)                   | REP                | Must          | lista    |
 | HU-114 | Asesor y origen en ventas, y los reportes que faltaban (REP-06, ADR-018)            | REP                | Must          | lista    |
 | HU-115 | Campos de firma y calculado en fichas clínicas (REG-02, ADR-019)                    | REG                | Must          | lista    |
+| HU-116 | Registro de errores por negocio (PLT-09, ADR-020)                                   | PLT                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

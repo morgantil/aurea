@@ -3853,3 +3853,24 @@ Se corrigió el ADR (commit `39f6b7d`, antes de esta historia) con la razón rea
 vectorial es texto, no necesita storage nuevo exista o no un mecanismo previo.
 
 `pnpm verify` completo en verde. `check-rls`/`check-authz` sin cambios.
+
+**✅ 2026-12-08 · `HU-116` — registro de errores por negocio (`PLT-09`, `ADR-020`)**
+Tercera historia tras la ronda de decisiones. `platform.error_log` (RLS real, no la exclusión
+habitual de `platform`) guarda cada 5xx con ruta/método/código/mensaje/momento; `usageReport`
+suma un campo `errors`. Lo escribe un único punto global (`onResponse` en
+`apps/api/src/observability.ts`), no cada módulo por separado.
+
+**Hallazgo**: el logueo de causa/traza de un 5xx ya estaba escrito en `observability.ts` desde
+antes, pero `reply.error` nunca se asignaba en ningún lado — se corrigió en los 23 `routes.ts`
+(`fallo`/`fail`, idénticos en cada módulo) agregando la misma línea. Pieza construida, nunca
+conectada, mismo patrón que `audit.recordAccess`/`occupancyRate()` en entradas anteriores.
+
+**`check-rls.mjs` se afinó, no se abrió de par en par**: se intentó primero "incluir `platform`
+pero perdonar las tablas sin `tenant_id`" — dio falsos positivos reales contra `feature_flag`,
+`invoice`, `tenant_module`, `tenant_provisioning` y `tenant_route` (tienen `tenant_id` como
+referencia administrativa, no como discriminador de RLS; las maneja solo el rol de plataforma).
+Se cambió a un allowlist explícito de las tablas de `platform` que sí son de negocio real
+(`error_log`, por ahora la única) — no se tocó el modelo de seguridad de tablas que no se
+diseñaron en esta historia.
+
+`pnpm verify` completo en verde. `check-rls`: 133 tablas (+1). `check-authz`: sin cambios.

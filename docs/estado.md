@@ -981,6 +981,32 @@ reutilice o no un mecanismo que ya existía.
 `pnpm verify` completo en verde. `check-rls`/`check-authz` sin cambios (sin tablas ni rutas
 nuevas — el campo nuevo vive dentro de `content`, ya cubierto por los permisos de `records`).
 
+## HU-116 — registro de errores por negocio (PLT-09, ADR-020)
+
+`platform.error_log` (tenant-aislado por RLS) guarda cada 5xx/excepción no capturada con ruta,
+método, código, mensaje y momento. `GET /v1/platform/tenants/:id/usage` gana `errors` con el
+conteo del período. Lo escribe un único lugar: el hook `onResponse` global de
+`apps/api/src/observability.ts`, para cualquier ruta de cualquier módulo.
+
+**Hallazgo de paso**: `observability.ts` ya tenía, desde antes, el código para loguear la causa y
+la traza de un 5xx (`(reply as { error?: Error }).error`) — pero nada en el proyecto asignaba
+nunca `reply.error`. Se corrigió en los 23 `routes.ts` que convierten errores a `problem+json`
+(uno por módulo, body idéntico en todos: `fallo`/`fail`), agregando la misma línea en cada uno.
+Mismo patrón que ya se vio con `audit.recordAccess` y `occupancyRate()`: pieza construida, nunca
+conectada.
+
+**`tools/ci/check-rls.mjs` ganó precisión**: excluía el esquema `platform` entero (sus tablas son
+globales por diseño), pero `platform.error_log` es una tabla de negocio real que vive ahí por
+conveniencia de módulo. Se agregó un allowlist explícito (`PLATFORM_TABLAS_DE_NEGOCIO`) en vez de
+inferir por la presencia de `tenant_id` — se probó esa heurística y dio falsos positivos contra
+tablas administrativas de `platform` que sí tienen `tenant_id` como referencia, no como
+discriminador de RLS (`feature_flag`, `invoice`, `tenant_module`, `tenant_provisioning`,
+`tenant_route`), así que se descartó por demasiado riesgosa para tablas que no diseñé en esta
+historia.
+
+`pnpm verify` completo en verde salvo lo ya conocido. `check-rls`: 133 tablas (+1,
+`platform.error_log`, ahora sí verificada). `check-authz`: sin cambios (ninguna ruta nueva).
+
 ## Decisiones de producto, ronda del 2026-12-08
 
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de

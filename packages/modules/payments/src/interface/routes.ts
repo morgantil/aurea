@@ -38,6 +38,9 @@ async function requireOperator(request: FastifyRequest) {
 }
 
 function fail(reply: FastifyReply, error: unknown): void {
+  // PLT-09, ADR-020: el error original queda disponible para la observabilidad
+  // (registrarObservabilidad), que decide si vale la pena registrarlo (status >= 500).
+  (reply as { error?: unknown }).error = error;
   const problem = toProblem(error, { production: process.env.NODE_ENV === "production" });
   reply.code(problem.status).type("application/problem+json").send(problem);
 }

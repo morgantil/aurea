@@ -10,22 +10,34 @@
  *
  * Una tabla sin RLS no es un pendiente: es una fuga esperando ocurrir.
  *
- * Queda fuera el esquema `platform`: sus tablas son globales por naturaleza (un negocio no se
- * puede scopear a un negocio). Se protegen por rol —solo `aurea_platform` escribe y la
- * aplicación solo recibe SELECT sobre lo que necesita para resolver el host—, no por política.
- * Si algún día una tabla de `platform` guarda datos de pacientes, tiene que entrar acá.
+ * El esquema `platform` queda fuera por defecto: la mayoría de sus tablas tienen un `tenant_id`
+ * que es solo una referencia a qué negocio describe la fila (a quién pertenece el plan, la
+ * factura, el módulo habilitado), no un discriminador de RLS — las administra exclusivamente el
+ * rol de plataforma, protegidas por permiso de rol, no por política. Tratarlas como cualquier
+ * tabla de negocio sería forzar un modelo que no es el suyo.
+ *
+ * Pero `platform` también puede alojar, por conveniencia de módulo, una tabla que SÍ es de
+ * negocio de verdad —con `tenant_id` como discriminador de RLS real, escrita y leída por
+ * cualquier negocio, no solo por el operador— como `platform.error_log` (HU-116: errores por
+ * negocio). Esas se declaran una por una en `PLATFORM_TABLAS_DE_NEGOCIO`: no se asume por tener
+ * `tenant_id` (eso ya demostró dar falsos positivos acá mismo), se declara a mano cada vez que
+ * se agrega una.
  *
  * Uso: node tools/ci/check-rls.mjs
  */
 import pg from "pg";
 
 /**
- * Esquemas que no son de negocio: catálogo del sistema, público y plataforma (global por diseño).
- * Todo lo demás con tablas se verifica: así una migración nueva no puede quedar sin control.
+ * Esquemas que no son de negocio: catálogo del sistema, público y plataforma (ver comentario de
+ * arriba). Todo lo demás con tablas se verifica: así una migración nueva no puede quedar sin
+ * control.
  */
 const EXCLUIDOS = new Set(
   (process.env.BUSINESS_SCHEMAS_EXCLUDE ?? "public,platform,information_schema").split(","),
 );
+
+/** Tablas de `platform` que SÍ son de negocio real (ver comentario de arriba) y se verifican. */
+const PLATFORM_TABLAS_DE_NEGOCIO = new Set(["error_log"]);
 
 async function esquemasDeNegocio(client) {
   const { rows } = await client.query(`
@@ -84,7 +96,12 @@ async function main() {
   }
 
   const esquemas = await esquemasDeNegocio(client);
-  const { rows } = await client.query(QUERY, [esquemas]);
+  const { rows: filas } = await client.query(QUERY, [[...esquemas, "platform"]]);
+  // de `platform` solo se exige lo declarado en PLATFORM_TABLAS_DE_NEGOCIO (ver comentario de
+  // arriba) — el resto de ese esquema es administrativo, protegido por rol, no por política.
+  const rows = filas.filter(
+    (row) => row.schema !== "platform" || PLATFORM_TABLAS_DE_NEGOCIO.has(row.table),
+  );
   await client.end();
 
   if (rows.length === 0) {
