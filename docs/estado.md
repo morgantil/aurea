@@ -1056,16 +1056,22 @@ nueva, no tabla; `iam` ya está exento de `check-authz` desde siempre).
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de
 opciones. Se repasó `cobertura-requisitos.md`/`pendientes.md` completos y se presentaron en tres
 rondas de preguntas; cada una quedó como su propio ADR (`docs/adr/ADR-014` a `ADR-024`), resumen
-en `pendientes.md`. Habilita, sin volver a preguntar: `ADR-014` (sesión real de superadmin,
-`PLT-12`), `ADR-015` (TOTP obligatorio con período de gracia, `IAM-03`), `ADR-017` (API pública
-versionada, `INT-01`), `ADR-018` (asesor y origen en ventas, `REP-06`), `ADR-019` (firma y campo
-calculado en fichas ahora, archivo/imagen después, `REG-02`), `ADR-020` (definición de "error" en
-el reporte de uso, `PLT-09`). Quedan diferidos por decisión explícita, no por deuda: `ADR-016`
-(historial de uso de credenciales a terceros, `INT-03`), `ADR-022` (calendario externo, `INT-07`),
-`ADR-024` (copiloto con ejecución de acciones, reconfirma la pausa del 2026-12-05). Dos se
-resolvieron sin ningún código nuevo: `ADR-021` (el alcance "cartera" no aplica a acciones
-agregadas de `engagement`/copiloto) y `ADR-023` (un lote insuficiente bloquea y pide elegir otro —
-`consumeLot` ya lo hacía).
+en `pendientes.md`. De las seis que habilitaban trabajo nuevo, **cinco se construyeron**:
+`ADR-014` (sesión real de superadmin, `PLT-12` → `HU-117`), `ADR-015` (TOTP obligatorio con
+período de gracia, `IAM-03` → `HU-118`), `ADR-018` (asesor y origen en ventas, `REP-06` →
+`HU-114`), `ADR-019` (firma y campo calculado en fichas, `REG-02` → `HU-115`), `ADR-020`
+(definición de "error" en el reporte de uso, `PLT-09` → `HU-116`). La sexta, `ADR-017` (API
+pública, `INT-01`), se había aprobado para construir ya — al ir a implementarla no había ningún
+consumidor concreto, así que el propio ADR se revisó el mismo día y quedó diferida, para no
+inventar el alcance (ver más abajo). Quedan diferidas por decisión explícita, no por deuda:
+`ADR-016` (historial de uso de credenciales a terceros, `INT-03`), `ADR-017` (API pública,
+`INT-01`), `ADR-022` (calendario externo, `INT-07`), `ADR-024` (copiloto con ejecución de
+acciones, reconfirma la pausa del 2026-12-05). Dos se resolvieron sin ningún código nuevo:
+`ADR-021` (el alcance "cartera" no aplica a acciones agregadas de `engagement`/copiloto) y
+`ADR-023` (un lote insuficiente bloquea y pide elegir otro — `consumeLot` ya lo hacía).
+
+Con esto, el ciclo completo de esta ronda de decisiones queda cerrado: nada pendiente de
+construir sin una decisión tomada, y nada diferido sin su razón documentada.
 
 ## Interfaz
 

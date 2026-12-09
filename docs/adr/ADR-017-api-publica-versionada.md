@@ -1,6 +1,6 @@
-# ADR-017 · Construir la API pública versionada (INT-01)
+# ADR-017 · API pública versionada (INT-01): construcción diferida por falta de consumidor real
 
-**Estado**: aceptado · Diciembre 2026
+**Estado**: aceptado, revisado · Diciembre 2026
 **Decisores**: dueño del producto, confirmado explícitamente en conversación
 
 ## Contexto
@@ -9,32 +9,35 @@
 las rutas actuales (`/v1/...`) son internas, pensadas para la propia interfaz, sin ninguna
 garantía de estabilidad hacia afuera. Faltaba decidir si construirla ahora o diferirla.
 
-## Decisión
+## Primera decisión (2026-12-08): construir, empezando ahora
 
-**Se construye, empezando ahora.**
+Se aprobó construirla ya, bajo su propio prefijo (separado de las rutas internas, para poder
+versionar sin arrastrar lo que usa la interfaz propia) y autenticada con las credenciales de
+servicio que ya existen (`iam.service_credential`, `IAM-13`) — sin inventar un mecanismo nuevo.
+Se dejó explícito que el alcance de la primera versión (qué recursos expone) no se definía en
+este ADR: dependía de qué integración concreta la necesitara primero.
 
-- Vive bajo su propio prefijo, separado de las rutas internas (por ejemplo `/public/v1/...`), para
-  poder versionar sin arrastrar ni romper nada de lo que usa la interfaz propia.
-- Se autentica con el mecanismo de credenciales de servicio que ya existe (`iam.service_credential`,
-  `IAM-13`) — no se inventa un mecanismo nuevo. Por `ADR-016`, el registro de uso de esas
-  credenciales sigue siendo el `last_used_at` actual (sin historial completo) hasta que ese ADR
-  se retome.
-- El alcance de la primera versión (qué recursos expone: ¿turnos?, ¿clientes?, ¿solo lectura?) no
-  se define en este ADR — es trabajo de la historia que lo implemente, guiado por qué integración
-  concreta lo necesite primero. No se construye "toda la API" de una sola vez sin un consumidor
-  real en mente.
+## Revisión, el mismo día: se difiere
+
+Al ir a implementarla, no hay ningún consumidor concreto todavía — ni turnos, ni clientes, ni
+ningún otro caso real identificado. Construir igual significaría inventar el alcance (qué
+recursos expone, con qué forma, con qué permisos) sin que nadie lo haya pedido, violando la
+regla de `AGENTS.md` de no inventar requisitos. Se revierte la primera decisión: **se difiere**,
+mismo criterio que ya se aplicó a `ADR-016` (credenciales con historial) e `INT-07` (calendario).
+
+El trabajo de diseño que sí quedó resuelto (prefijo propio, autenticación por credencial de
+servicio) sigue vigente para el día que se retome — no hay que volver a decidirlo, solo falta el
+caso real que le dé forma al primer recorte.
 
 ## Cuándo revisar esto
 
-Si en el camino aparece la necesidad de credenciales con historial de uso completo antes de lo
-esperado (por ejemplo, un tercero pide auditoría de su propio uso), se retoma `ADR-016` en
-paralelo, no se bloquea esta API por eso.
+Cuando aparezca un consumidor real y concreto (un tercero que necesite integrar algo puntual),
+se retoma con el alcance que ese caso defina — no antes, y no "toda la API" de una sola vez.
 
 ## Consecuencias
 
-**Se gana**: terceros pueden integrar con AUREA sin depender de rutas internas que pueden cambiar
-sin aviso.
+**Se gana**: no se construye superficie de API pública, con el costo de mantenimiento y
+seguridad que eso implica, para que nadie la use todavía.
 
-**Se pierde / queda pendiente**: documentación pública de la API (algo que esta historia también
-tiene que dejar, no solo el código) y, mientras no se retome `ADR-016`, un tercero con uso
-indebido de su credencial no deja más rastro que `last_used_at`.
+**Se pierde / queda pendiente**: `INT-01` sigue sin resolver — documentado como diferido por
+decisión, no como deuda silenciosa.

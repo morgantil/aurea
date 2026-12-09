@@ -3908,3 +3908,17 @@ API); se agregó `packages/modules/iam/src/domain/iam.test.ts` cubriendo solo la
 `pnpm verify` completo en verde, confirmado contra la suite entera (1182 pruebas): el guardián
 nuevo corre en cada solicitud autenticada de cualquier módulo, no solo de `iam`, así que había
 que probarlo contra todo. `check-rls`/`check-authz` sin cambios.
+
+**2026-12-08 · `ADR-017` revisado: `INT-01` (API pública) se difiere, no se construye**
+`ADR-017` había aprobado construir la API pública ya. Al ir a implementarla (siguiente paso
+después de cerrar `HU-118`) se confirmó con el usuario que no hay ningún consumidor concreto
+todavía (ni turnos, ni clientes, ni otro caso real) — construirla habría significado inventar el
+alcance (qué recursos expone, con qué forma) sin que nadie lo pidiera. Se revirtió la decisión en
+el propio `ADR-017`: queda diferida, mismo criterio que `ADR-016` (historial de credenciales) e
+`INT-07` (calendario). Lo ya decidido (prefijo propio, autenticación por credencial de servicio
+existente) sigue vigente para cuando aparezca un consumidor real.
+
+Con esto se cierra el ciclo completo de la ronda de decisiones del 2026-12-08: de las seis que
+habilitaban trabajo nuevo, cinco se construyeron (`HU-114` a `HU-118`) y una (`INT-01`) quedó
+diferida por falta de caso real, igual que las que ya se habían diferido de entrada (`ADR-016`,
+`ADR-022`, `ADR-024`).
