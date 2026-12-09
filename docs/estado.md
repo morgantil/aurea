@@ -937,6 +937,22 @@ producción por profesional, cuyo segundo turno cruzó a "mañana") que desapare
 real pasa la medianoche; no son de esta historia. `check-rls`/`check-authz` sin cambios (sin
 tablas nuevas; los parámetros nuevos son de lectura, ya cubiertos por `reports.read`).
 
+## Decisiones de producto, ronda del 2026-12-08
+
+El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de
+opciones. Se repasó `cobertura-requisitos.md`/`pendientes.md` completos y se presentaron en tres
+rondas de preguntas; cada una quedó como su propio ADR (`docs/adr/ADR-014` a `ADR-024`), resumen
+en `pendientes.md`. Habilita, sin volver a preguntar: `ADR-014` (sesión real de superadmin,
+`PLT-12`), `ADR-015` (TOTP obligatorio con período de gracia, `IAM-03`), `ADR-017` (API pública
+versionada, `INT-01`), `ADR-018` (asesor y origen en ventas, `REP-06`), `ADR-019` (firma y campo
+calculado en fichas ahora, archivo/imagen después, `REG-02`), `ADR-020` (definición de "error" en
+el reporte de uso, `PLT-09`). Quedan diferidos por decisión explícita, no por deuda: `ADR-016`
+(historial de uso de credenciales a terceros, `INT-03`), `ADR-022` (calendario externo, `INT-07`),
+`ADR-024` (copiloto con ejecución de acciones, reconfirma la pausa del 2026-12-05). Dos se
+resolvieron sin ningún código nuevo: `ADR-021` (el alcance "cartera" no aplica a acciones
+agregadas de `engagement`/copiloto) y `ADR-023` (un lote insuficiente bloquea y pide elegir otro —
+`consumeLot` ya lo hacía).
+
 ## Interfaz
 
 Nueve pantallas funcionando contra la API, con datos reales y capturas en `docs/capturas/`.

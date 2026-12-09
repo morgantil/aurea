@@ -3774,3 +3774,47 @@ campo que no existe) y `REP-08` (rentabilidad sin agrupar por servicio ni sucurs
 reagrupar la salida, no solo filtrarla) necesitan su propia historia cada uno — no son parte de
 este hallazgo transversal de filtro. `pnpm verify` completo en verde salvo lo ya conocido (las 3
 fronteras de módulos, y las fallas de reloj de la nota de arriba, no de esta historia).
+
+**✅ 2026-12-08 · Rondas de decisiones de producto, pedidas por el usuario ("decime todas mis
+decisiones de producto en formato de opciones")**
+Tras cerrar `HU-113`, se repasó `cobertura-requisitos.md` y `pendientes.md` completos buscando
+cada nota marcada "necesita una decisión de producto" o equivalente, y se le presentaron al
+usuario en tres rondas de preguntas con opciones. Cada decisión quedó registrada como su propio
+ADR, por la regla de `AGENTS.md` de "un ADR por decisión" — acá solo el resumen de qué se decidió
+y dónde:
+
+- `ADR-014` (`PLT-12`): la consola de superadmin pasa de un token estático sin vencimiento a
+  contraseña + sesión con vencimiento, sin TOTP.
+- `ADR-015` (`IAM-03`): TOTP se vuelve obligatorio para roles administrativos, forzado en el
+  próximo login con un período de gracia de 7 días.
+- `ADR-016` (`INT-03`): el historial de uso de credenciales a terceros queda diferido — se
+  construye más adelante, no bloquea nada de lo que sigue.
+- `ADR-017` (`INT-01`): se construye la API pública versionada, bajo su propio prefijo,
+  autenticada con las credenciales de servicio que ya existen (`IAM-13`).
+- `ADR-018` (`REP-06`): las ventas ganan asesor (referencia a un usuario) y origen (catálogo
+  cerrado de valores), los dos opcionales.
+- `ADR-019` (`REG-02`): de los cuatro tipos de campo que faltan en fichas, se construyen ahora
+  firma y campo calculado (sin infraestructura nueva); archivo e imagen quedan diferidos hasta
+  elegir un proveedor de almacenamiento, decisión aparte.
+- `ADR-020` (`PLT-09`): "error" en el reporte de uso por negocio son los 5xx/excepciones no
+  capturadas, registrados con el detalle necesario (tenant, ruta, código, mensaje, momento) para
+  diagnosticar sin perder horas — no se cuentan los rechazos de negocio esperables.
+- `ADR-021` (alcance "cartera" en acciones agregadas de `HU-093`): no aplica a campañas,
+  segmentos, el copiloto, etc. — confirma el comportamiento actual, sin código nuevo.
+- `ADR-022` (`INT-07`): la sincronización con calendario externo queda diferida, sin proveedor
+  elegido.
+- `ADR-023` (lote insuficiente en consumo puntual, nota pendiente de `HU-101`): se decide
+  bloquear y pedir elegir otro lote — y, al revisar el código, `consumeLot` **ya hace
+  exactamente esto**; la decisión cierra la nota sin escribir código nuevo.
+- `ADR-024` (`CPL-01` a `CPL-07`): se reconfirmó, preguntado de nuevo explícitamente, que el
+  copiloto con ejecución de acciones reales sigue pausado — sin cambios respecto al 2026-12-05.
+
+**Lo que esto desbloquea para seguir sin volver a preguntar**: `INT-01`, `REP-06`, `REG-02`
+(firma + calculado), `PLT-09`, `PLT-12` e `IAM-03` ya tienen su decisión tomada — falta
+construirlos, cada uno su propia historia. `INT-03`, `INT-07` y `CPL-01-07` quedan diferidos por
+decisión explícita, no por deuda. `ADR-021` y `ADR-023` ya están resueltos sin código pendiente.
+
+**No se tocó en esta ronda** (fuera del pedido, siguen como estaban): `AFIP`/facturación fiscal
+(bloqueado externamente, sin CUIT/certificado) y la política de retención de `audit.log`
+(pendiente de consulta legal) — ninguno de los dos es una decisión que el usuario pudiera resolver
+en el momento con una opción múltiple, así que no se forzó una pregunta sobre ellos.
