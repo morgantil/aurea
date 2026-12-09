@@ -12,6 +12,7 @@ import {
   assertCanDeleteBranch,
   assertHolidayInput,
   type BranchInput,
+  certificateStatus,
   resolveSetting,
   resolveTerminology,
   type ScopeType,
@@ -24,6 +25,10 @@ export interface OrgContext {
 }
 
 const WHOLE_TENANT = "00000000-0000-0000-0000-000000000000";
+
+/** Días de aviso previo al vencimiento del certificado fiscal (COB-08) — mismo criterio de
+ * valor por defecto que ya usa `inventory.lot.notice_days`. */
+const CERTIFICATE_NOTICE_DAYS = 30;
 
 // ---------------------------------------------------------------- entidades legales
 
@@ -74,10 +79,67 @@ export async function createLegalEntity(
 export async function listLegalEntities(context: OrgContext) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT id, legal_name, tax_id, tax_condition, address, active
+      `SELECT id, legal_name, tax_id, tax_condition, address, active,
+              certificate_expires_at::text AS certificate_expires_at
          FROM app.legal_entity ORDER BY legal_name`,
     );
-    return rows;
+    return rows.map((fila: { certificate_expires_at: string | null }) => ({
+      ...fila,
+      certificate_status: certificateStatus(fila.certificate_expires_at, CERTIFICATE_NOTICE_DAYS),
+    }));
+  });
+}
+
+/**
+ * Configura el vencimiento del certificado fiscal de una entidad legal (COB-08, HU-120).
+ * `userId` opcional en el contexto, igual que `nextSequenceValue`: no hace falta un usuario para
+ * leer o resolver configuración, solo para las acciones que de verdad lo auditan.
+ */
+export async function setCertificateExpiry(
+  context: { tenantId: TenantId; userId?: UserId },
+  legalEntityId: string,
+  expiresAt: string,
+): Promise<void> {
+  return withTenantTx(context, async (tx) => {
+    const resultado = await tx.query(
+      `UPDATE app.legal_entity
+          SET certificate_expires_at = $2::date, updated_at = now(), version = version + 1
+        WHERE id = $1`,
+      [legalEntityId, expiresAt],
+    );
+    if (resultado.rowCount === 0) {
+      throw new DomainError("NOT_FOUND", "la entidad legal no existe", { legalEntityId });
+    }
+  });
+}
+
+/**
+ * Entidad legal y punto de venta de una sucursal, con el estado del certificado ya resuelto —
+ * lectura puntual para quien va a emitir un comprobante (`finance.issueFiscalInvoice`, COB-09).
+ */
+export async function fiscalConfigForBranch(
+  context: { tenantId: TenantId; userId?: UserId },
+  branchId: string,
+) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT e.id AS legal_entity_id, e.tax_id, e.tax_condition,
+              e.certificate_expires_at::text AS certificate_expires_at, b.fiscal_point
+         FROM app.branch b
+         JOIN app.legal_entity e ON e.tenant_id = b.tenant_id AND e.id = b.legal_entity_id
+        WHERE b.id = $1`,
+      [branchId],
+    );
+    const fila = rows[0];
+    if (!fila)
+      throw new DomainError("NOT_FOUND", "la sucursal no tiene entidad legal", { branchId });
+    return {
+      legalEntityId: fila.legal_entity_id as string,
+      taxId: fila.tax_id as string,
+      taxCondition: fila.tax_condition as string,
+      fiscalPoint: fila.fiscal_point as string | null,
+      certificateStatus: certificateStatus(fila.certificate_expires_at, CERTIFICATE_NOTICE_DAYS),
+    };
   });
 }
 

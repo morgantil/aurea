@@ -470,3 +470,127 @@ describe("alcance de cartera en finanzas (HU-095)", () => {
     expect(intactos).toBe(0);
   });
 });
+
+describe("comprobante fiscal contra el adaptador simulado (COB-08/COB-09, HU-120)", () => {
+  async function crearVenta(branchId: string, monto: string): Promise<string> {
+    const quote = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId, patientId },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/lines`,
+      headers,
+      payload: { description: "Sesión fiscal de prueba", quantity: 1, unitPrice: monto },
+    });
+    const conversion = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/convert`,
+      headers,
+    });
+    expect(conversion.statusCode, JSON.stringify(conversion.json())).toBe(201);
+    return conversion.json().saleId as string;
+  }
+
+  async function crearSucursalPropia(certificateExpiresAt?: string): Promise<string> {
+    const entidad = await app.inject({
+      method: "POST",
+      url: "/v1/org/legal-entities",
+      headers,
+      payload: {
+        legalName: `Entidad Fiscal ${Date.now()}`,
+        taxId: "30000000007",
+        taxCondition: "responsable_inscripto",
+      },
+    });
+    expect(entidad.statusCode, JSON.stringify(entidad.json())).toBe(201);
+    const legalEntityId = entidad.json().id;
+
+    if (certificateExpiresAt) {
+      const certificado = await app.inject({
+        method: "PUT",
+        url: `/v1/org/legal-entities/${legalEntityId}/certificate`,
+        headers,
+        payload: { expiresAt: certificateExpiresAt },
+      });
+      expect(certificado.statusCode, JSON.stringify(certificado.json())).toBe(200);
+    }
+
+    const sucursal = await app.inject({
+      method: "POST",
+      url: "/v1/org/branches",
+      headers,
+      payload: { name: `Sucursal Fiscal ${Date.now()}`, legalEntityId, fiscalPoint: "0001" },
+    });
+    expect(sucursal.statusCode, JSON.stringify(sucursal.json())).toBe(201);
+    return sucursal.json().id as string;
+  }
+
+  it("sin certificado configurado, no se emite", async () => {
+    const branchId = await crearSucursalPropia();
+    const saleId = await crearVenta(branchId, "100.00");
+
+    const emision = await app.inject({
+      method: "POST",
+      url: `/v1/finance/sales/${saleId}/fiscal-invoice`,
+      headers,
+    });
+    expect(emision.statusCode, JSON.stringify(emision.json())).toBe(412);
+  });
+
+  it("con certificado vencido, tampoco se emite", async () => {
+    const branchId = await crearSucursalPropia("2000-01-01");
+    const saleId = await crearVenta(branchId, "100.00");
+
+    const emision = await app.inject({
+      method: "POST",
+      url: `/v1/finance/sales/${saleId}/fiscal-invoice`,
+      headers,
+    });
+    expect(emision.statusCode, JSON.stringify(emision.json())).toBe(412);
+  });
+
+  it("con certificado vigente, se emite, queda vinculado a la venta y consultable desde la cuenta del cliente", async () => {
+    const vigencia = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+    const branchId = await crearSucursalPropia(vigencia);
+    const saleId = await crearVenta(branchId, "150.00");
+
+    const emision = await app.inject({
+      method: "POST",
+      url: `/v1/finance/sales/${saleId}/fiscal-invoice`,
+      headers,
+    });
+    expect(emision.statusCode, JSON.stringify(emision.json())).toBe(201);
+    expect(emision.json()).toMatchObject({ saleId, totalMinor: "15000" });
+    expect(typeof emision.json().number).toBe("string");
+    expect(typeof emision.json().cae).toBe("string");
+
+    // no se puede emitir dos veces
+    const repetida = await app.inject({
+      method: "POST",
+      url: `/v1/finance/sales/${saleId}/fiscal-invoice`,
+      headers,
+    });
+    expect(repetida.statusCode).toBe(409);
+
+    const porVenta = await app.inject({
+      method: "GET",
+      url: `/v1/finance/sales/${saleId}/fiscal-invoice`,
+      headers,
+    });
+    expect(porVenta.statusCode, JSON.stringify(porVenta.json())).toBe(200);
+    expect(porVenta.json().provider_number).toBe(emision.json().number);
+
+    const porCliente = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${patientId}/fiscal-invoices`,
+      headers,
+    });
+    expect(porCliente.statusCode, JSON.stringify(porCliente.json())).toBe(200);
+    expect(
+      porCliente.json().fiscalInvoices.some((f: { sale_id: string }) => f.sale_id === saleId),
+    ).toBe(true);
+  });
+});

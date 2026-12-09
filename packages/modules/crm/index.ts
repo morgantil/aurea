@@ -24,6 +24,7 @@ export {
   createTag,
   getPatient,
   listTags,
+  patientTaxId,
   type SearchInput,
   searchPatients,
   setConsent,

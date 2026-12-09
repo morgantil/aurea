@@ -4,6 +4,8 @@ import {
   assertBranchInput,
   assertCanDeleteBranch,
   assertHolidayInput,
+  canIssueInvoice,
+  certificateStatus,
   formatSequence,
   resolveSetting,
   resolveTerminology,
@@ -109,5 +111,33 @@ describe("feriados (ORG-03)", () => {
   it("rechaza sin fecha válida o sin nombre", () => {
     expect(() => assertHolidayInput({ day: "25-12-2026", name: "Navidad" })).toThrow(/fecha/);
     expect(() => assertHolidayInput({ day: "2026-12-25", name: "  " })).toThrow(/nombre/);
+  });
+});
+
+describe("certificado fiscal (COB-08, HU-120)", () => {
+  const HOY = new Date("2026-12-10T00:00:00.000Z");
+
+  it("sin certificado configurado, no se puede emitir", () => {
+    expect(certificateStatus(null, 30, HOY)).toBe("sin_certificado");
+    expect(canIssueInvoice("sin_certificado")).toBe(false);
+  });
+
+  it("vencido, no se puede emitir", () => {
+    expect(certificateStatus("2026-12-01", 30, HOY)).toBe("vencido");
+    expect(canIssueInvoice("vencido")).toBe(false);
+  });
+
+  it("por vencer dentro del aviso previo, todavía se puede emitir", () => {
+    expect(certificateStatus("2026-12-20", 30, HOY)).toBe("por_vencer");
+    expect(canIssueInvoice("por_vencer")).toBe(true);
+  });
+
+  it("vigente, fuera del aviso previo, se puede emitir", () => {
+    expect(certificateStatus("2027-06-01", 30, HOY)).toBe("vigente");
+    expect(canIssueInvoice("vigente")).toBe(true);
+  });
+
+  it("vence al terminar su día: el mismo día todavía es vigente/por vencer, no vencido", () => {
+    expect(certificateStatus("2026-12-10", 30, HOY)).not.toBe("vencido");
   });
 });

@@ -20,6 +20,7 @@ import {
   type OrgContext,
   removeHoliday,
   resolveSettings,
+  setCertificateExpiry,
   setSetting,
   setTerminology,
 } from "../application/org.ts";
@@ -62,6 +63,22 @@ export async function orgRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/org/legal-entities", async (request, reply) => {
     try {
       reply.send({ legalEntities: await listLegalEntities(devContext(request)) });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Configura el vencimiento del certificado fiscal (COB-08, HU-120). */
+  app.put("/v1/org/legal-entities/:id/certificate", async (request, reply) => {
+    try {
+      await requirePermission("org.legal_entity.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { expiresAt?: string };
+      if (!body?.expiresAt) {
+        throw new DomainError("VALIDATION_FAILED", "expiresAt es obligatorio");
+      }
+      await setCertificateExpiry(devContext(request), id, body.expiresAt);
+      reply.code(200).send({ ok: true });
     } catch (error) {
       fail(reply, error);
     }

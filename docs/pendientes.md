@@ -3948,3 +3948,26 @@ vez). `INT-01`/`INT-07`/`CPL` siguen sin consumidor o por decisión explícita, 
 
 `pnpm verify` completo en verde, suite entera (1187 pruebas) y `check:boundaries` sin violaciones
 nuevas por la dependencia agregada.
+
+**✅ 2026-12-08 · `HU-120` — configuración fiscal y emisión de comprobante simulado (`COB-08`,
+`COB-09`)**
+Al responder "¿el resto se puede desarrollar?" se revisó `COB-08/09/10` (hasta entonces
+"bloqueado por completo") y se encontró que casi todo el modelo ya existía, sin usarse:
+`app.legal_entity.tax_id`/`tax_condition` y `app.branch.fiscal_point` (capturado al crear una
+sucursal, nunca leído). Solo faltaba el certificado — se agregó `certificate_expires_at` +
+`org.certificateStatus` (mismo patrón que `inventory.lotStatus`, `HU-101`).
+
+`finance` ganó su propio `FiscalPort`/`FakeFiscalProvider`, separado a propósito del scaffold
+genérico `integrations.issueFiscal` (que además usaba el campo equivocado del cliente —
+`document` en vez de `crm.patient.tax_id` — otra razón para no reusarlo). `issueFiscalInvoice`
+bloquea sin certificado vigente (`COB-08`), emite y guarda en `finance.fiscal_invoice` vinculado
+a la venta, consultable por venta o por cliente (`COB-09`).
+
+**Queda afuera, documentado**: `COB-10` (cola de reintentos, _Should_, decisión propia pendiente
+de qué cuenta como "para reintentar"), el adaptador real de AFIP (bloqueado: sin CUIT ni
+certificado reales — sin cambios respecto a lo ya documentado), automatizar cuándo se factura
+(decisión de producto no pedida), y tipos de comprobante A/B/C (no pedidos por `COB-09`).
+
+`pnpm verify` completo en verde, suite entera (1195 pruebas), incluido `check:boundaries` por las
+dos dependencias nuevas entre módulos (`finance`→`org` ya existía; `finance`→`crm` también).
+`check-rls`: 134 tablas (+1). `check-authz`: 154/164 mutantes (+2), 70 lecturas sensibles (+2).

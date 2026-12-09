@@ -166,3 +166,30 @@ export function resolveTerminology(
 export function formatSequence(prefix: string, value: bigint, padding = 8): string {
   return `${prefix}-${value.toString().padStart(padding, "0")}`;
 }
+
+// ---------------------------------------------------------------- certificado fiscal (COB-08)
+
+export type CertificateStatus = "sin_certificado" | "vigente" | "por_vencer" | "vencido";
+
+/**
+ * Estado del certificado fiscal de una entidad legal (COB-08, HU-120): sin configurar, vencido,
+ * por vencer dentro de `noticeDays`, o vigente. Mismo criterio que `inventory.lotStatus`
+ * (`HU-101`) — vence al terminar su día, el mismo día todavía sirve.
+ */
+export function certificateStatus(
+  expiresAt: string | null,
+  noticeDays: number,
+  asOf: Date = new Date(),
+): CertificateStatus {
+  if (!expiresAt) return "sin_certificado";
+  const hoy = asOf.toISOString().slice(0, 10);
+  if (hoy > expiresAt.slice(0, 10)) return "vencido";
+  const avisoDesde = new Date(`${expiresAt}T00:00:00.000Z`);
+  avisoDesde.setUTCDate(avisoDesde.getUTCDate() - noticeDays);
+  return hoy >= avisoDesde.toISOString().slice(0, 10) ? "por_vencer" : "vigente";
+}
+
+/** Sin certificado vigente no se emite (COB-08): "por vencer" todavía permite, es un aviso. */
+export function canIssueInvoice(status: CertificateStatus): boolean {
+  return status === "vigente" || status === "por_vencer";
+}

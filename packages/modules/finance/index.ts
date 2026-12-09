@@ -10,6 +10,15 @@ export {
   reversePayment,
 } from "./src/application/collections.ts";
 export {
+  FakeFiscalProvider,
+  type FiscalInvoiceContext,
+  type FiscalPort,
+  getFiscalInvoiceForSale,
+  issueFiscalInvoice,
+  listFiscalInvoicesForPatient,
+  setFiscalPort,
+} from "./src/application/fiscal-invoice.ts";
+export {
   accountStatement,
   cashSummary,
   chargeForSale,

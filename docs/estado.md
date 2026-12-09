@@ -1075,6 +1075,31 @@ archivo e imagen).
 (nueva dependencia entre módulos, sin violar ninguna regla). `check-rls`: sin cambios (ninguna
 tabla nueva). `check-authz`: 152/162 (+1, la ruta nueva ya declara `requirePermission`).
 
+## HU-120 — configuración fiscal y emisión de comprobante simulado (COB-08, COB-09)
+
+Al revisar si `COB-08/09/10` (facturación fiscal AFIP, hasta ahora dada por completo bloqueada)
+se podía desarrollar, se encontró que casi todo el modelo de `COB-08` ya existía sin usarse:
+`app.legal_entity.tax_id`/`tax_condition` (identificador fiscal y condición impositiva) y
+`app.branch.fiscal_point` (punto de venta, capturado al crear una sucursal, nunca leído por
+nada). Solo faltaba el certificado y su vencimiento — se agregó
+`app.legal_entity.certificate_expires_at`, con `org.certificateStatus` (mismo patrón que
+`inventory.lotStatus`, `HU-101`: `sin_certificado`/`vigente`/`por_vencer`/`vencido`).
+
+`finance` ganó su propio puerto fiscal (`FiscalPort`/`FakeFiscalProvider`, deliberadamente
+separado del scaffold genérico `integrations.issueFiscal` — mismo criterio que ya separó a
+`payments` de `integrations` para Mercado Pago; ese scaffold además usaba el campo equivocado
+del cliente, `document` en vez de `tax_id`, otro motivo más para no reusarlo).
+`finance.issueFiscalInvoice` carga la sucursal y su entidad legal, rechaza si el certificado no
+está vigente (`PRECONDITION_FAILED`, `COB-08`), y si está bien emite contra el adaptador
+simulado y guarda el comprobante en `finance.fiscal_invoice`, vinculado a la venta.
+
+`COB-10` (cola de reintentos, _Should_) y el adaptador real de AFIP (bloqueado: sin CUIT ni
+certificado reales) quedan fuera, documentados.
+
+`pnpm verify` completo en verde, suite entera (1195 pruebas). `check-rls`: 134 tablas (+1).
+`check-authz`: 154/164 rutas mutantes (+2: el `PUT` de certificado en `org`, el `POST` de emisión
+en `finance`) y 70 lecturas sensibles (+2, los dos `GET` de consulta de comprobantes).
+
 ## Decisiones de producto, ronda del 2026-12-08
 
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de

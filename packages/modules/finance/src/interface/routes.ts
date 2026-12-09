@@ -8,6 +8,11 @@ import { recordAccess } from "@aurea/module-audit";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  getFiscalInvoiceForSale,
+  issueFiscalInvoice,
+  listFiscalInvoicesForPatient,
+} from "../application/fiscal-invoice.ts";
+import {
   accountStatement,
   cashSummary,
   chargeForSale,
@@ -57,6 +62,17 @@ async function marcarSucursalDeLaCaja(
   }
 }
 
+/** Mismo criterio que `marcarSucursalDeLaCaja`: resuelve la sucursal de la venta antes del permiso. */
+async function marcarSucursalDeLaVenta(request: FastifyRequest, saleId: string): Promise<void> {
+  const fila = await withTenantTx(contexto(request), async (tx) => {
+    const { rows } = await tx.query("SELECT branch_id FROM sales.sale WHERE id = $1", [saleId]);
+    return rows[0] as { branch_id?: string } | undefined;
+  });
+  if (fila?.branch_id) {
+    (request.query as Record<string, unknown>).branchId = fila.branch_id;
+  }
+}
+
 function fallo(reply: FastifyReply, error: unknown): void {
   // PLT-09, ADR-020: el error original queda disponible para la observabilidad
   // (registrarObservabilidad), que decide si vale la pena registrarlo (status >= 500).
@@ -92,6 +108,45 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           totalMinor: parse(body.amount, "ARS").amount,
         }),
       );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Emite el comprobante fiscal de una venta (COB-08/COB-09, HU-120). */
+  app.post("/v1/finance/sales/:id/fiscal-invoice", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      await marcarSucursalDeLaVenta(request, id);
+      await requirePermission("finance.fiscal_invoice.write")(request as AuthedRequest, reply);
+      reply.code(201).send(await issueFiscalInvoice(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/finance/sales/:id/fiscal-invoice", async (request, reply) => {
+    try {
+      await requirePermission("finance.fiscal_invoice.read")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const resultado = await getFiscalInvoiceForSale(contexto(request), id);
+      if (!resultado) {
+        throw new DomainError("NOT_FOUND", "esta venta todavía no tiene comprobante emitido", {
+          saleId: id,
+        });
+      }
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Comprobantes del cliente (COB-09: "consultable desde su cuenta"). */
+  app.get("/v1/finance/patients/:id/fiscal-invoices", async (request, reply) => {
+    try {
+      await requirePermission("finance.fiscal_invoice.read")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      reply.send({ fiscalInvoices: await listFiscalInvoicesForPatient(contexto(request), id) });
     } catch (error) {
       fallo(reply, error);
     }

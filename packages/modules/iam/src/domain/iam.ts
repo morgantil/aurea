@@ -248,6 +248,14 @@ export const PERMISSIONS: Record<
     scope: "tenant",
   },
   "finance.cash.open": { description: "Abrir un turno de caja", scope: "branch" },
+  "finance.fiscal_invoice.write": {
+    description: "Emitir el comprobante fiscal de una venta",
+    scope: "branch",
+  },
+  "finance.fiscal_invoice.read": {
+    description: "Ver los comprobantes fiscales emitidos",
+    scope: "tenant",
+  },
 
   "records.template.write": {
     description: "Crear plantillas de ficha clínica",

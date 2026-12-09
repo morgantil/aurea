@@ -176,6 +176,19 @@ export async function assertPatientInCartera(
   });
 }
 
+/**
+ * Identificación fiscal del cliente (COB-09, HU-120) — función mínima y dedicada, aparte de
+ * `getPatient`, para no tocar una forma de respuesta ya usada en otros lados. `null` (sin
+ * `tax_id` configurado) se factura igual, como consumidor final.
+ */
+export async function patientTaxId(context: CrmContext, patientId: string): Promise<string | null> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query("SELECT tax_id FROM crm.patient WHERE id = $1", [patientId]);
+    if (!rows[0]) throw new DomainError("NOT_FOUND", "el cliente no existe", { patientId });
+    return rows[0].tax_id ?? null;
+  });
+}
+
 export async function getPatient(context: CrmContext, patientId: string, restrictToOwner?: string) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(

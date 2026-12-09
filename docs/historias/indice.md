@@ -118,6 +118,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-117 | Sesión real para la consola de superadmin (PLT-12, ADR-014)                         | PLT                | Must          | lista    |
 | HU-118 | TOTP obligatorio para roles administrativos, con margen (IAM-03, ADR-015)           | IAM                | Must          | lista    |
 | HU-119 | Archivo e imagen en fichas clínicas, cierra REG-02 (ADR-019)                        | REG                | Must          | lista    |
+| HU-120 | Configuración fiscal y comprobante simulado (COB-08, COB-09)                        | COB                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 
