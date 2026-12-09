@@ -3838,3 +3838,18 @@ pero corresponde que estén para que la lista sea representativa de verdad.
 corriendo `HU-113` muy cerca de la medianoche UTC — confirmado que eran justamente eso, ya no
 aparecen pasada la medianoche. `check-rls`: 132 tablas (columnas nuevas, no tablas nuevas).
 `check-authz`: 68 lecturas sensibles (+4).
+
+**✅ 2026-12-08 · `HU-115` — campos de firma y calculado en fichas clínicas (`REG-02`, `ADR-019`)**
+Segunda historia tras la ronda de decisiones de producto. `TemplateField.type` gana
+`"signature"`/`"calculated"`; `evaluateFormula` (parser propio, sin `eval()`) resuelve una
+fórmula aritmética simple sobre otros campos numéricos, y `computeCalculatedFields` la aplica en
+los tres puntos donde se escribe contenido (`startRecord`, `saveDraft`, `amendRecord`) — siempre
+recalculando, nunca aceptando lo que mande el cliente para esa clave. Un campo `signature` no
+necesitó ninguna regla nueva: su trazo es texto dentro del mismo `content` ya existente.
+
+**Corrección encontrada al implementar**: `ADR-019` decía que "firma" reutilizaría una captura de
+trazo que `records.signRecord` ya tenía — no existe tal cosa, `signRecord` solo marca un estado.
+Se corrigió el ADR (commit `39f6b7d`, antes de esta historia) con la razón real: un trazo
+vectorial es texto, no necesita storage nuevo exista o no un mecanismo previo.
+
+`pnpm verify` completo en verde. `check-rls`/`check-authz` sin cambios.

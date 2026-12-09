@@ -959,6 +959,28 @@ cerca de la medianoche UTC ya no aparecen, confirmando que eran justamente eso. 
 132 tablas (sin cambio, solo columnas nuevas). `check-authz`: 68 lecturas sensibles (+4: las dos
 de esta historia y las dos que faltaban de antes).
 
+## HU-115 — campos de firma y calculado en fichas clínicas (REG-02, ADR-019)
+
+`TemplateField.type` gana `"signature"`/`"calculated"`. Un campo `calculated` lleva una
+`formula` (ej. `"peso/(altura*altura)"` para IMC) que `evaluateFormula` resuelve con un parser
+propio chico (`+ - * /`, paréntesis, números y nombres de campo — nunca `eval()`/`Function()`);
+`computeCalculatedFields` lo recalcula siempre contra el contenido que se está guardando, en los
+tres puntos donde se escribe (`startRecord`, `saveDraft`, `amendRecord`) — lo que el cliente
+mande para esa clave se descarta, es un valor derivado. Sin los datos que la fórmula necesita, el
+campo queda ausente, no en cero. Un campo `signature` no necesitó ninguna regla nueva: su trazo
+entra como texto en el mismo `content` (JSONB) que ya usa cualquier campo, y el
+`required`/`unknown` genérico ya lo trata como un campo de texto obligatorio.
+
+**Corrección sobre la marcha**: `ADR-019` asumía que `records` ya capturaba un trazo de firma al
+cerrar una ficha (`signRecord`) y que el campo nuevo reutilizaría eso. Al revisar el código,
+`signRecord` solo cambia el estado a `signed` con autor y momento — nunca capturó ninguna imagen
+ni trazo. El ADR se corrigió (commit aparte, `39f6b7d`) explicando la razón real por la que
+"firma" sigue siendo barata: un trazo vectorial es texto, entra en `content` sin storage nuevo,
+reutilice o no un mecanismo que ya existía.
+
+`pnpm verify` completo en verde. `check-rls`/`check-authz` sin cambios (sin tablas ni rutas
+nuevas — el campo nuevo vive dentro de `content`, ya cubierto por los permisos de `records`).
+
 ## Decisiones de producto, ronda del 2026-12-08
 
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de

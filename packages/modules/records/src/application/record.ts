@@ -18,6 +18,7 @@ import {
   assertContentValid,
   assertEditable,
   assertSignable,
+  computeCalculatedFields,
   decideAccess,
   type RecordStatus,
   type TemplateDefinition,
@@ -192,7 +193,7 @@ export async function startRecord(
       });
     }
     const definicion = plantilla.rows[0].fields as TemplateDefinition;
-    const contenido = input.content ?? {};
+    const contenido = computeCalculatedFields(definicion, input.content ?? {});
     assertContentValid(definicion, contenido);
 
     const id = uuidv7();
@@ -235,11 +236,13 @@ export async function saveDraft(
     if (!ficha) throw new DomainError("NOT_FOUND", "la ficha no existe", { recordId });
     await assertPatientInCartera(context, ficha.patient_id, restrictToOwner);
     assertEditable(ficha.status as RecordStatus);
-    assertContentValid(ficha.fields as TemplateDefinition, content);
+    const definicion = ficha.fields as TemplateDefinition;
+    const contenido = computeCalculatedFields(definicion, content);
+    assertContentValid(definicion, contenido);
 
     await tx.query(
       "UPDATE records.record SET content = $2, updated_at = now(), updated_by = $3, version = version + 1 WHERE id = $1",
-      [recordId, cifrarContenido(content), context.userId ?? null],
+      [recordId, cifrarContenido(contenido), context.userId ?? null],
     );
 
     return { recordId, versionNumber: ficha.version_number as number };
@@ -340,8 +343,10 @@ export async function amendRecord(
         "la ficha no está firmada: editala directamente",
       );
     }
-    assertContentValid(original.fields as TemplateDefinition, input.content);
-    const contenidoCifrado = cifrarContenido(input.content);
+    const definicion = original.fields as TemplateDefinition;
+    const contenido = computeCalculatedFields(definicion, input.content);
+    assertContentValid(definicion, contenido);
+    const contenidoCifrado = cifrarContenido(contenido);
 
     const nuevoId = uuidv7();
     const version = Number(original.version_number) + 1;

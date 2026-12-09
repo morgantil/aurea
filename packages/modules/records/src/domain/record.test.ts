@@ -6,7 +6,9 @@ import {
   assertEditable,
   assertSignable,
   canSign,
+  computeCalculatedFields,
   decideAccess,
+  evaluateFormula,
   redactForLog,
   type TemplateDefinition,
   validateContent,
@@ -44,6 +46,87 @@ describe("contenido", () => {
     expect(() =>
       assertContentValid(PLANTILLA, { motivo: "control", alergias: "ninguna", inventado: 1 }),
     ).toThrow(/no define/);
+  });
+});
+
+describe("campo calculado (REG-02, HU-115)", () => {
+  const PLANTILLA_IMC: TemplateDefinition = {
+    fields: [
+      { key: "peso", label: "Peso (kg)", type: "number", required: true },
+      { key: "altura", label: "Altura (m)", type: "number", required: true },
+      {
+        key: "imc",
+        label: "IMC",
+        type: "calculated",
+        required: false,
+        formula: "peso/(altura*altura)",
+      },
+    ],
+  };
+
+  it("evalúa una fórmula simple con los valores de otros campos", () => {
+    expect(evaluateFormula("peso/(altura*altura)", { peso: 72, altura: 1.8 })).toBeCloseTo(
+      72 / (1.8 * 1.8),
+      6,
+    );
+    expect(evaluateFormula("(a+b)*c", { a: 2, b: 3, c: 4 })).toBe(20);
+  });
+
+  it("devuelve undefined si falta un campo que la fórmula necesita", () => {
+    expect(evaluateFormula("peso/(altura*altura)", { peso: 72 })).toBeUndefined();
+  });
+
+  it("devuelve undefined ante una fórmula inválida, no lanza", () => {
+    expect(evaluateFormula("peso/(altura", { peso: 72, altura: 1.8 })).toBeUndefined();
+    expect(evaluateFormula("", {})).toBeUndefined();
+  });
+
+  it("una división por cero no rompe, queda sin valor", () => {
+    expect(evaluateFormula("peso/altura", { peso: 72, altura: 0 })).toBeUndefined();
+  });
+
+  it("computeCalculatedFields completa el campo calculado a partir de los demás", () => {
+    const resultado = computeCalculatedFields(PLANTILLA_IMC, { peso: 72, altura: 1.8 });
+    expect(resultado.imc).toBeCloseTo(72 / (1.8 * 1.8), 6);
+  });
+
+  it("sin los datos que la fórmula necesita, el campo calculado queda ausente, no en cero", () => {
+    const resultado = computeCalculatedFields(PLANTILLA_IMC, { peso: 72 });
+    expect(resultado).not.toHaveProperty("imc");
+  });
+
+  it("lo que mande el cliente para un campo calculado se ignora y se recalcula", () => {
+    const resultado = computeCalculatedFields(PLANTILLA_IMC, {
+      peso: 72,
+      altura: 1.8,
+      imc: "lo que sea",
+    });
+    expect(resultado.imc).toBeCloseTo(72 / (1.8 * 1.8), 6);
+  });
+});
+
+describe("campo de firma (REG-02, HU-115)", () => {
+  const PLANTILLA_FIRMA: TemplateDefinition = {
+    fields: [
+      {
+        key: "consentimiento",
+        label: "Firma de consentimiento",
+        type: "signature",
+        required: true,
+      },
+    ],
+  };
+
+  it("un campo de firma obligatorio y vacío cuenta como faltante, igual que cualquier texto", () => {
+    expect(validateContent(PLANTILLA_FIRMA, {}).missing).toEqual(["consentimiento"]);
+    expect(validateContent(PLANTILLA_FIRMA, { consentimiento: "" }).missing).toEqual([
+      "consentimiento",
+    ]);
+  });
+
+  it("un trazo guardado como texto satisface el campo de firma", () => {
+    const trazo = "M0,0 L10,10 L20,0";
+    expect(validateContent(PLANTILLA_FIRMA, { consentimiento: trazo }).missing).toEqual([]);
   });
 });
 

@@ -11,9 +11,11 @@ export type RecordStatus = "draft" | "signed" | "amended";
 export interface TemplateField {
   key: string;
   label: string;
-  type: "text" | "number" | "boolean" | "date" | "select";
+  type: "text" | "number" | "boolean" | "date" | "select" | "signature" | "calculated";
   required: boolean;
   options?: string[];
+  /** Solo con `type: "calculated"`: fórmula sobre otros campos numéricos de la misma ficha. */
+  formula?: string;
 }
 
 export interface TemplateDefinition {
@@ -58,6 +60,96 @@ export function assertContentValid(
       unknown,
     });
   }
+}
+
+/**
+ * Evalúa una fórmula aritmética simple (`+ - * /`, paréntesis, números y nombres de campo) para
+ * un campo `calculated` (REG-02, HU-115). Parser propio, chico a propósito: nunca usa `eval()`
+ * ni `new Function()`, para no abrir una puerta de ejecución de código arbitrario sobre una
+ * fórmula que, en el futuro, podría venir de la configuración de un negocio.
+ *
+ * Devuelve `undefined` ante cualquier problema (fórmula inválida, campo faltante, división por
+ * cero) en vez de lanzar: un campo calculado que no se puede resolver queda sin valor, no rompe
+ * el guardado de la ficha.
+ */
+export function evaluateFormula(
+  formula: string,
+  values: Record<string, number>,
+): number | undefined {
+  const tokens = formula.match(/[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?|[()+\-*/]/g);
+  if (!tokens || tokens.length === 0) return undefined;
+
+  let posicion = 0;
+  const vienen = () => tokens[posicion];
+  const tomar = () => tokens[posicion++];
+
+  function expresion(): number | undefined {
+    let izquierda = termino();
+    if (izquierda === undefined) return undefined;
+    while (vienen() === "+" || vienen() === "-") {
+      const operador = tomar();
+      const derecha = termino();
+      if (derecha === undefined) return undefined;
+      izquierda = operador === "+" ? izquierda + derecha : izquierda - derecha;
+    }
+    return izquierda;
+  }
+
+  function termino(): number | undefined {
+    let izquierda = factor();
+    if (izquierda === undefined) return undefined;
+    while (vienen() === "*" || vienen() === "/") {
+      const operador = tomar();
+      const derecha = factor();
+      if (derecha === undefined) return undefined;
+      if (operador === "/" && derecha === 0) return undefined;
+      izquierda = operador === "*" ? izquierda * derecha : izquierda / derecha;
+    }
+    return izquierda;
+  }
+
+  function factor(): number | undefined {
+    const token = tomar();
+    if (token === undefined) return undefined;
+    if (token === "(") {
+      const valor = expresion();
+      if (vienen() !== ")") return undefined;
+      tomar();
+      return valor;
+    }
+    if (/^\d/.test(token)) return Number(token);
+    const valor = values[token];
+    return typeof valor === "number" && Number.isFinite(valor) ? valor : undefined;
+  }
+
+  const resultado = expresion();
+  return posicion === tokens.length ? resultado : undefined;
+}
+
+/**
+ * Recalcula todos los campos `calculated` de la plantilla contra los valores numéricos ya
+ * presentes en `content` — nunca contra lo que el cliente haya mandado para ese mismo campo, que
+ * se descarta: es un valor derivado, no algo que se edite a mano. Si falta algún dato que la
+ * fórmula necesita, el campo queda ausente del resultado, no en cero.
+ */
+export function computeCalculatedFields(
+  template: TemplateDefinition,
+  content: Record<string, unknown>,
+): Record<string, unknown> {
+  const numericos: Record<string, number> = {};
+  for (const campo of template.fields) {
+    const valor = content[campo.key];
+    if (typeof valor === "number") numericos[campo.key] = valor;
+  }
+
+  const resultado = { ...content };
+  for (const campo of template.fields) {
+    if (campo.type !== "calculated") continue;
+    const calculado = campo.formula ? evaluateFormula(campo.formula, numericos) : undefined;
+    if (calculado === undefined) delete resultado[campo.key];
+    else resultado[campo.key] = calculado;
+  }
+  return resultado;
 }
 
 /** Solo un borrador se edita. Una ficha firmada se enmienda. */

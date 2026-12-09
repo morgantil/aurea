@@ -305,6 +305,82 @@ describe("fichas", () => {
     expect(detalle.statusCode, JSON.stringify(detalle.json())).toBe(200);
     expect(detalle.json().template_version).toBe(2);
   });
+
+  it("un campo calculado se resuelve solo, y uno de firma se trata como cualquier texto obligatorio (REG-02, HU-115)", async () => {
+    const plantilla = await app.inject({
+      method: "POST",
+      url: "/v1/records/templates",
+      headers,
+      payload: {
+        code: `imc-${Date.now()}`,
+        name: "Control con IMC y firma",
+        fields: [
+          { key: "peso", label: "Peso (kg)", type: "number", required: true },
+          { key: "altura", label: "Altura (m)", type: "number", required: true },
+          {
+            key: "imc",
+            label: "IMC",
+            type: "calculated",
+            required: false,
+            formula: "peso/(altura*altura)",
+          },
+          {
+            key: "consentimiento",
+            label: "Firma de consentimiento",
+            type: "signature",
+            required: true,
+          },
+        ],
+      },
+    });
+    expect(plantilla.statusCode, JSON.stringify(plantilla.json())).toBe(201);
+    const plantillaId = plantilla.json().templateId;
+
+    // sin firma, el campo calculado sí se resuelve pero falta el obligatorio "consentimiento"
+    const sinFirma = await app.inject({
+      method: "POST",
+      url: "/v1/records",
+      headers,
+      payload: {
+        patientId,
+        branchId: BRANCH,
+        templateId: plantillaId,
+        professionalId: PROFESSIONAL,
+        content: { peso: 72, altura: 1.8, imc: "esto se ignora" },
+      },
+    });
+    expect(sinFirma.statusCode, JSON.stringify(sinFirma.json())).toBe(400);
+
+    const ficha = await app.inject({
+      method: "POST",
+      url: "/v1/records",
+      headers,
+      payload: {
+        patientId,
+        branchId: BRANCH,
+        templateId: plantillaId,
+        professionalId: PROFESSIONAL,
+        content: { peso: 72, altura: 1.8, consentimiento: "M0,0 L10,10" },
+      },
+    });
+    expect(ficha.statusCode, JSON.stringify(ficha.json())).toBe(201);
+
+    const firmada = await app.inject({
+      method: "POST",
+      url: `/v1/records/${ficha.json().recordId}/sign`,
+      headers,
+    });
+    expect(firmada.statusCode, JSON.stringify(firmada.json())).toBe(200);
+
+    const detalle = await app.inject({
+      method: "GET",
+      url: `/v1/records/${ficha.json().recordId}?reason=${encodeURIComponent("verificar el IMC calculado")}`,
+      headers,
+    });
+    expect(detalle.statusCode, JSON.stringify(detalle.json())).toBe(200);
+    expect(detalle.json().content.imc).toBeCloseTo(72 / (1.8 * 1.8), 6);
+    expect(detalle.json().content.consentimiento).toBe("M0,0 L10,10");
+  });
 });
 
 describe("alcance de cartera en fichas clínicas (HU-095)", () => {
