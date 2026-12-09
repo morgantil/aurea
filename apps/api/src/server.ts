@@ -23,7 +23,13 @@ import {
 } from "@aurea/module-engagement";
 import { collectionsRoutes, financeRoutes } from "@aurea/module-finance";
 import { hrRoutes } from "@aurea/module-hr";
-import { countUsers, iamRoutes, serviceCredentialFor, sessionUser } from "@aurea/module-iam";
+import {
+  assertTotpNotOverdue,
+  countUsers,
+  iamRoutes,
+  serviceCredentialFor,
+  sessionUser,
+} from "@aurea/module-iam";
 import { integrationsRoutes } from "@aurea/module-integrations";
 import { inventoryRoutes } from "@aurea/module-inventory";
 import { orgRoutes } from "@aurea/module-org";
@@ -141,6 +147,36 @@ export function buildServer() {
       detail: "la sesión no existe, expiró o fue revocada",
       status: 401,
     });
+  });
+
+  /**
+   * TOTP obligatorio para roles administrativos, vencido el margen de gracia (IAM-03, ADR-015,
+   * HU-118). Exime inscribirse/confirmar (es justamente el camino de salida) y salir de sesión
+   * (no hay motivo para dejar a alguien sin poder cerrar una sesión bloqueada) — deliberadamente
+   * no exime apagar el segundo factor: eso sería la forma trivial de evitar la regla.
+   */
+  const RUTAS_EXENTAS_DE_TOTP_OBLIGATORIO = new Set([
+    "/v1/iam/mfa/enroll",
+    "/v1/iam/mfa/confirm",
+    "/v1/auth/logout",
+  ]);
+  app.addHook("preHandler", async (request, reply) => {
+    const url = request.url.split("?")[0] ?? request.url;
+    if (RUTAS_EXENTAS_DE_TOTP_OBLIGATORIO.has(url)) return;
+    if (RUTAS_SIN_GUARDIAN.some((ruta) => ruta.url === url) || tieneAutenticacionPropia(url)) {
+      return;
+    }
+    const tenantId = request.headers["x-tenant-id"];
+    const userId = request.headers["x-user-id"];
+    if (typeof tenantId !== "string" || !tenantId || typeof userId !== "string" || !userId) {
+      return; // sin usuario resuelto (ej. credencial de servicio): el guardián de arriba ya decidió
+    }
+    try {
+      await assertTotpNotOverdue({ tenantId: tenantId as TenantId }, userId);
+    } catch (error) {
+      const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
+      reply.code(problema.status).type("application/problem+json").send(problema);
+    }
   });
 
   /**

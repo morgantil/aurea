@@ -116,6 +116,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-115 | Campos de firma y calculado en fichas clínicas (REG-02, ADR-019)                    | REG                | Must          | lista    |
 | HU-116 | Registro de errores por negocio (PLT-09, ADR-020)                                   | PLT                | Must          | lista    |
 | HU-117 | Sesión real para la consola de superadmin (PLT-12, ADR-014)                         | PLT                | Must          | lista    |
+| HU-118 | TOTP obligatorio para roles administrativos, con margen (IAM-03, ADR-015)           | IAM                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

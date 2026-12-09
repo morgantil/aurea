@@ -622,6 +622,33 @@ export function assertKnownPermission(permission: string): void {
   }
 }
 
+// --------------------------------------------- TOTP obligatorio para roles administrativos
+
+/** Mismo criterio que ya usa `assertNotLastAdminForTenant`: "administrativo" es admin u owner. */
+export const ADMINISTRATIVE_ROLE_KEYS = ["admin", "owner"] as const;
+
+export const TOTP_GRACE_MS = 7 * 24 * 60 * 60 * 1000; // ADR-015: 7 días de margen
+
+/**
+ * IAM-03 pide TOTP obligatorio para roles administrativos (ADR-015, 2026-12-08): se fuerza en
+ * el próximo login, con un período de gracia. Mientras el margen no venza, el administrador
+ * sigue entrando con normalidad (solo con un aviso); vencido, cualquier ruta que no sea
+ * inscribirse queda bloqueada.
+ *
+ * `graceUntil === null` significa que a este usuario nunca se le marcó el margen (nunca tuvo un
+ * rol administrativo, o ya tenía TOTP confirmado cuando se le asignó uno) — no hay nada que
+ * exigir.
+ */
+export function totpEnrollmentOverdue(input: {
+  confirmed: boolean;
+  graceUntil: string | null;
+  now?: Date;
+}): boolean {
+  if (input.confirmed || !input.graceUntil) return false;
+  const ahora = input.now ?? new Date();
+  return ahora > new Date(input.graceUntil);
+}
+
 // ---------------------------------------------------------------- último administrador
 
 /**

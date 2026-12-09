@@ -161,7 +161,12 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
       });
       reply.header("set-cookie", sessionCookie(result.token));
       // el token va en la cookie (navegador) y en el cuerpo (clientes de API y pruebas)
-      reply.send({ userId: result.userId, token: result.token, mfaRequired: result.mfaRequired });
+      reply.send({
+        userId: result.userId,
+        token: result.token,
+        mfaRequired: result.mfaRequired,
+        totpEnrollmentDue: result.totpEnrollmentDue,
+      });
     } catch (error) {
       fail(reply, error);
     }

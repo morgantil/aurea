@@ -5,6 +5,7 @@
 export {
   type ApprovalRequestSummary,
   type ApprovalStatus,
+  assertTotpNotOverdue,
   assignRole,
   authorizeForUser,
   bootstrapAdmin,

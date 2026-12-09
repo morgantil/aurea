@@ -13,6 +13,7 @@ import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@a
 import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
 import { authenticator } from "otplib";
 import {
+  ADMINISTRATIVE_ROLE_KEYS,
   assertKnownPermission,
   assertNotLastAdmin,
   assertPassword,
@@ -22,6 +23,8 @@ import {
   PERMISSIONS,
   type PermissionGrant,
   type Scope,
+  TOTP_GRACE_MS,
+  totpEnrollmentOverdue,
 } from "../domain/iam.ts";
 
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -601,6 +604,8 @@ export interface LoginResult {
   token: string;
   userId: string;
   mfaRequired: boolean;
+  /** IAM-03, ADR-015: tiene un margen de TOTP corriendo y todavía no lo confirmó. */
+  totpEnrollmentDue: boolean;
 }
 
 export async function login(context: IamContext, input: LoginInput): Promise<LoginResult> {
@@ -614,7 +619,7 @@ export async function login(context: IamContext, input: LoginInput): Promise<Log
 async function loginInTx(context: IamContext, input: LoginInput): Promise<LoginResult | null> {
   return withTenantTx(context, async (tx) => {
     const user = await tx.query(
-      "SELECT id, email, status FROM iam.app_user WHERE lower(email) = lower($1)",
+      "SELECT id, email, status, totp_grace_until FROM iam.app_user WHERE lower(email) = lower($1)",
       [input.email],
     );
     const row = user.rows[0];
@@ -716,7 +721,12 @@ async function loginInTx(context: IamContext, input: LoginInput): Promise<LoginR
       }),
     );
 
-    return { token, userId: row.id, mfaRequired: Boolean(mfa?.confirmed) };
+    return {
+      token,
+      userId: row.id,
+      mfaRequired: Boolean(mfa?.confirmed),
+      totpEnrollmentDue: !mfa?.confirmed && row.totp_grace_until !== null,
+    };
   });
 }
 
@@ -921,6 +931,36 @@ export async function disableTotp(context: IamContext, userId: string): Promise<
   });
 }
 
+/**
+ * IAM-03, ADR-015: lo revisa el guardián de sesión global (`apps/api/src/server.ts`) en cada
+ * solicitud de un usuario con sesión, salvo las rutas de inscripción/confirmación y logout.
+ * Deliberadamente no exime `disableTotp`: si se dejara, apagar el segundo factor sería la forma
+ * trivial de evitar justo lo que esta regla obliga.
+ */
+export async function assertTotpNotOverdue(context: IamContext, userId: string): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT u.totp_grace_until, COALESCE(mf.confirmed, false) AS confirmed
+         FROM iam.app_user u
+         LEFT JOIN iam.mfa_factor mf ON mf.user_id = u.id AND mf.kind = 'totp'
+        WHERE u.id = $1`,
+      [userId],
+    );
+    const row = rows[0];
+    if (!row) return; // usuario no resuelto acá: no es este guardián el que lo rechaza
+    const vencido = totpEnrollmentOverdue({
+      confirmed: row.confirmed,
+      graceUntil: row.totp_grace_until,
+    });
+    if (vencido) {
+      throw new DomainError(
+        "PRECONDITION_FAILED",
+        "el segundo factor es obligatorio para tu rol y el margen ya venció: inscribilo antes de seguir",
+      );
+    }
+  });
+}
+
 // ---------------------------------------------------------------- autorización
 
 /**
@@ -985,14 +1025,33 @@ export async function authorizeForUser(
 
 // ---------------------------------------------------------------- roles
 
+/**
+ * IAM-03, ADR-015: la primera vez que alguien recibe un rol administrativo y todavía no tiene
+ * TOTP confirmado, se le fija el margen de 7 días — nunca se reinicia después (un segundo rol
+ * administrativo no lo extiende, y ya tener TOTP confirmado no necesita margen).
+ */
+async function ensureTotpGraceStarted(tx: Tx, userId: string): Promise<void> {
+  await tx.query(
+    `UPDATE iam.app_user SET totp_grace_until = now() + ($2 || ' milliseconds')::interval
+      WHERE id = $1 AND totp_grace_until IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM iam.mfa_factor WHERE user_id = $1 AND kind = 'totp' AND confirmed
+        )`,
+    [userId, TOTP_GRACE_MS],
+  );
+}
+
 export async function assignRole(
   context: IamContext,
   input: { userId: string; roleId: string; branchId?: string },
 ): Promise<void> {
   await withTenantTx(context, async (tx) => {
-    const role = await tx.query("SELECT 1 FROM iam.role WHERE id = $1", [input.roleId]);
+    const role = await tx.query("SELECT key FROM iam.role WHERE id = $1", [input.roleId]);
     if ((role.rowCount ?? 0) === 0) {
       throw new DomainError("NOT_FOUND", "el rol no existe", { roleId: input.roleId });
+    }
+    if ((ADMINISTRATIVE_ROLE_KEYS as readonly string[]).includes(role.rows[0].key)) {
+      await ensureTotpGraceStarted(tx, input.userId);
     }
     await tx.query(
       `INSERT INTO iam.role_assignment (tenant_id, user_id, role_id, branch_id, created_by)
@@ -1176,6 +1235,7 @@ export async function bootstrapAdmin(context: IamContext, userId: string): Promi
        ON CONFLICT (tenant_id, user_id, role_id, branch_id) DO NOTHING`,
       [context.tenantId, userId, realRoleId],
     );
+    await ensureTotpGraceStarted(tx, userId);
   });
 }
 

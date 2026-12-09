@@ -1028,6 +1028,29 @@ administrativa de plataforma, como el resto de ese esquema salvo `error_log`). `
 sin cambios (`platform` está exento de ese chequeo completo, por la misma razón de siempre: no
 usa `requirePermission`, usa `requireOperator`).
 
+## HU-118 — TOTP obligatorio para roles administrativos, con margen (IAM-03, ADR-015)
+
+`iam.app_user.totp_grace_until` se fija la primera vez que alguien recibe un rol administrativo
+(`admin`/`owner`) sin TOTP confirmado — desde `bootstrapAdmin` (primer usuario) y desde
+`assignRole` (cualquier alta posterior), nunca se reinicia después. `login` avisa con
+`totpEnrollmentDue` mientras corre; vencido sin confirmar, un tercer `preHandler` global en
+`apps/api/src/server.ts` (mismo patrón que el cupo de usuarios del plan) bloquea cualquier ruta
+salvo inscribirse, confirmar y cerrar sesión — deliberadamente **no** exime desactivar el
+segundo factor, para que eso no sea la forma trivial de evadir la regla.
+
+Administradores ya existentes (antes de esta historia) recibieron el mismo margen de 7 días
+desde el día del despliegue, por un backfill en la migración — no desde que recibieron el rol
+hace tiempo, para no bloquear a nadie el primer día.
+
+`packages/modules/iam/src/domain/iam.test.ts` es el primer archivo de pruebas de dominio de
+`iam` (no existía ninguno) — cubre solo la función nueva (`totpEnrollmentOverdue`), no todo el
+dominio del módulo.
+
+`pnpm verify` completo en verde, incluida la suite entera (no solo `iam`): el nuevo guardián
+corre en cada solicitud autenticada de cualquier módulo, así que hacía falta confirmar que no
+rompía nada fuera de `iam` — no rompió nada. `check-rls`/`check-authz` sin cambios (columna
+nueva, no tabla; `iam` ya está exento de `check-authz` desde siempre).
+
 ## Decisiones de producto, ronda del 2026-12-08
 
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de

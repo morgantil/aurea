@@ -3890,3 +3890,21 @@ porque ese camino se dio de baja. Se corrigieron sembrando `password_hash` y lla
 `pnpm verify` completo en verde. `check-rls`/`check-authz` sin cambios (`platform.operator_session`
 es administrativa; `platform` está exento de `check-authz` desde siempre, no usa
 `requirePermission`).
+
+**✅ 2026-12-08 · `HU-118` — TOTP obligatorio para roles administrativos, con margen (`IAM-03`,
+`ADR-015`)**
+Quinta historia tras la ronda de decisiones. `iam.app_user.totp_grace_until` se fija una sola vez
+(primer rol administrativo sin TOTP confirmado); `login` avisa con `totpEnrollmentDue`; vencido,
+un tercer guardián global en `apps/api/src/server.ts` bloquea todo salvo inscribirse, confirmar y
+cerrar sesión — desactivar el segundo factor también queda bloqueado, a propósito (si no, sería
+la forma trivial de evadir la regla). Administradores ya existentes recibieron el margen desde el
+día del despliegue por backfill de migración, no desde que recibieron el rol.
+
+**Primer archivo de pruebas de dominio de `iam`**: no existía ninguno (todo se probaba a nivel
+API); se agregó `packages/modules/iam/src/domain/iam.test.ts` cubriendo solo la función nueva
+(`totpEnrollmentOverdue`), no todo el módulo — mismo criterio de alcance que ya se usó con
+`copilot` en `HU-110`.
+
+`pnpm verify` completo en verde, confirmado contra la suite entera (1182 pruebas): el guardián
+nuevo corre en cada solicitud autenticada de cualquier módulo, no solo de `iam`, así que había
+que probarlo contra todo. `check-rls`/`check-authz` sin cambios.

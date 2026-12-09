@@ -485,6 +485,132 @@ describe("segundo factor (TOTP, IAM-03/HU-080)", () => {
   });
 });
 
+describe("TOTP obligatorio para roles administrativos, con margen (IAM-03, ADR-015, HU-118)", () => {
+  async function crearAdminPropio(): Promise<{
+    tenantId: string;
+    headers: Record<string, string>;
+    token: string;
+    userId: string;
+  }> {
+    const tenantPropio = crypto.randomUUID();
+    const headersPropios = { "x-tenant-id": tenantPropio };
+    const email = `admin-totp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@demo.test`;
+    const password = "una-clave-larga-para-el-margen-2026";
+
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers: headersPropios,
+      payload: { email, fullName: "Admin con margen", password },
+    });
+    expect(alta.statusCode, JSON.stringify(alta.json())).toBe(201);
+
+    const sesion = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      headers: headersPropios,
+      payload: { email, password },
+    });
+    expect(sesion.statusCode, JSON.stringify(sesion.json())).toBe(200);
+    // el primer usuario del negocio queda administrador (bootstrap): el login ya avisa que el
+    // margen de TOTP está corriendo, sin esperar a que venza.
+    expect(sesion.json().totpEnrollmentDue).toBe(true);
+    return {
+      tenantId: tenantPropio,
+      headers: headersPropios,
+      token: sesion.json().token,
+      userId: alta.json().userId,
+    };
+  }
+
+  it("dentro del margen, el administrador sigue operando con normalidad", async () => {
+    const { headers: headersPropios, token } = await crearAdminPropio();
+    const respuesta = await app.inject({
+      method: "GET",
+      url: "/v1/auth/me",
+      headers: { ...headersPropios, authorization: `Bearer ${token}` },
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(200);
+  });
+
+  it("vencido el margen, cualquier ruta que no sea inscribirse/confirmar queda bloqueada, y se destraba al confirmar", async () => {
+    const {
+      headers: headersPropios,
+      token,
+      userId,
+      tenantId: tenantPropio,
+    } = await crearAdminPropio();
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantPropio as never }, async (tx) => {
+      await tx.query(
+        "UPDATE iam.app_user SET totp_grace_until = now() - interval '1 minute' WHERE id = $1",
+        [userId],
+      );
+    });
+
+    const bloqueada = await app.inject({
+      method: "GET",
+      url: "/v1/auth/me",
+      headers: { ...headersPropios, authorization: `Bearer ${token}` },
+    });
+    expect(bloqueada.statusCode, JSON.stringify(bloqueada.json())).toBe(412);
+
+    const inscripcion = await app.inject({
+      method: "POST",
+      url: "/v1/iam/mfa/enroll",
+      headers: { ...headersPropios, authorization: `Bearer ${token}` },
+    });
+    expect(inscripcion.statusCode, JSON.stringify(inscripcion.json())).toBe(200);
+
+    const confirmacion = await app.inject({
+      method: "POST",
+      url: "/v1/iam/mfa/confirm",
+      headers: { ...headersPropios, authorization: `Bearer ${token}` },
+      payload: { code: authenticator.generate(inscripcion.json().secret) },
+    });
+    expect(confirmacion.statusCode, JSON.stringify(confirmacion.json())).toBe(200);
+
+    const yaDestrabada = await app.inject({
+      method: "GET",
+      url: "/v1/auth/me",
+      headers: { ...headersPropios, authorization: `Bearer ${token}` },
+    });
+    expect(yaDestrabada.statusCode, JSON.stringify(yaDestrabada.json())).toBe(200);
+  });
+
+  it("vencido el margen, apagar el segundo factor también queda bloqueado (no es una salida válida), pero cerrar sesión sí", async () => {
+    const {
+      headers: headersPropios,
+      token,
+      userId,
+      tenantId: tenantPropio,
+    } = await crearAdminPropio();
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantPropio as never }, async (tx) => {
+      await tx.query(
+        "UPDATE iam.app_user SET totp_grace_until = now() - interval '1 minute' WHERE id = $1",
+        [userId],
+      );
+    });
+
+    const disable = await app.inject({
+      method: "POST",
+      url: "/v1/iam/mfa/disable",
+      headers: { ...headersPropios, authorization: `Bearer ${token}` },
+    });
+    expect(disable.statusCode, JSON.stringify(disable.json())).toBe(412);
+
+    const logout = await app.inject({
+      method: "POST",
+      url: "/v1/auth/logout",
+      headers: { ...headersPropios, authorization: `Bearer ${token}` },
+    });
+    expect(logout.statusCode, JSON.stringify(logout.json())).toBe(200);
+  });
+});
+
 async function tokenDelUltimoEvento(tipo: string, email: string): Promise<string> {
   const { withTenantTx } = await import("@aurea/db");
   return withTenantTx({ tenantId: tenantId as never }, async (tx) => {
