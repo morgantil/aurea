@@ -616,6 +616,99 @@ export async function professionalProduction(
 }
 
 /**
+ * Ventas por período, agrupadas por asesor, origen y estado (REP-06). Filtra por `converted_at`,
+ * mismo criterio que `revenueSummary`/`topServices` — es cuando la venta existe como tal, no
+ * cuando se creó el presupuesto que la originó.
+ *
+ * El total general suma exactamente los grupos: no hay ningún filtro adicional entre una
+ * consulta y la otra, así que la aceptación de REP-06 ("la suma de ventas coincide con la cuenta
+ * corriente del mismo período") se cumple por construcción, sin necesitar cruzar con `finance`.
+ */
+export async function salesReport(context: ReportsContext, period: Period, branchId?: string) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT s.advisor_id, u.full_name AS advisor_name, s.origin, s.status,
+              count(*)::int AS cantidad, COALESCE(sum(s.total_minor), 0) AS total_minor
+         FROM sales.sale s
+         LEFT JOIN iam.app_user u ON u.tenant_id = s.tenant_id AND u.id = s.advisor_id
+        WHERE s.converted_at >= $1::date AND s.converted_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR s.branch_id = $3::uuid)
+        GROUP BY s.advisor_id, u.full_name, s.origin, s.status
+        ORDER BY total_minor DESC`,
+      [period.from, period.to, branchId ?? null],
+    );
+
+    const sales = rows.map(
+      (row: {
+        advisor_id: string | null;
+        advisor_name: string | null;
+        origin: string | null;
+        status: string;
+        cantidad: number;
+        total_minor: string;
+      }) => ({
+        advisorId: row.advisor_id,
+        advisorName: row.advisor_name,
+        origin: row.origin,
+        status: row.status,
+        count: row.cantidad,
+        totalMinor: String(row.total_minor),
+      }),
+    );
+
+    const totalMinor = sales.reduce(
+      (acumulado: bigint, fila: { totalMinor: string }) => acumulado + BigInt(fila.totalMinor),
+      0n,
+    );
+
+    return {
+      period,
+      sales,
+      totals: {
+        salesCount: sales.reduce((n: number, f: { count: number }) => n + f.count, 0),
+        totalMinor: totalMinor.toString(),
+      },
+    };
+  });
+}
+
+/**
+ * Presupuestos del período por estado, separando pendientes (`draft`/`sent`/`accepted`/
+ * `pending_authorization`) de convertidos y del resto (vencidos, cancelados) — la parte de
+ * REP-06 sobre "presupuestos pendientes y convertidos". Filtra por `created_at`: a diferencia de
+ * una venta, un presupuesto puede no convertirse nunca, así que no tiene sentido anclarlo a
+ * `converted_at`.
+ */
+export async function quotesReport(context: ReportsContext, period: Period, branchId?: string) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT status, count(*)::int AS n
+         FROM sales.quote
+        WHERE created_at >= $1::date AND created_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR branch_id = $3::uuid)
+        GROUP BY status`,
+      [period.from, period.to, branchId ?? null],
+    );
+
+    const porEstado: Record<string, number> = {};
+    for (const row of rows as { status: string; n: number }[]) porEstado[row.status] = row.n;
+
+    const pending =
+      (porEstado.draft ?? 0) +
+      (porEstado.sent ?? 0) +
+      (porEstado.accepted ?? 0) +
+      (porEstado.pending_authorization ?? 0);
+    const converted = porEstado.converted ?? 0;
+
+    return { period, byStatus: porEstado, pending, converted };
+  });
+}
+
+/**
  * Inasistencias del período, filtrables por cliente, profesional y sucursal (AGE-16, parte de
  * REP-05). El registro de la inasistencia ya existía (`status = 'no_show'`); lo que faltaba era
  * esta consulta para poder filtrarlo.

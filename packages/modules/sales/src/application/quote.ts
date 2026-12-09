@@ -12,6 +12,7 @@ import {
   assertDiscountWithinSubtotal,
   assertLine,
   assertNotSelfAuthorized,
+  assertOrigin,
   buildSaleLines,
   exceedsDiscountCap,
   type QuoteLine,
@@ -28,15 +29,24 @@ export interface SalesContext {
 
 export async function createQuote(
   context: SalesContext,
-  input: { branchId: string; patientId: string; validUntil?: string; notes?: string },
+  input: {
+    branchId: string;
+    patientId: string;
+    validUntil?: string;
+    notes?: string;
+    advisorId?: string;
+    origin?: string;
+  },
   restrictToOwner?: string,
 ): Promise<{ quoteId: string }> {
   await assertPatientInCartera(context, input.patientId, restrictToOwner);
+  assertOrigin(input.origin);
   return withTenantTx(context, async (tx) => {
     const quoteId = uuidv7();
     await tx.query(
-      `INSERT INTO sales.quote (tenant_id, id, branch_id, patient_id, valid_until, notes, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      `INSERT INTO sales.quote
+         (tenant_id, id, branch_id, patient_id, valid_until, notes, advisor_id, origin, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         context.tenantId,
         quoteId,
@@ -44,6 +54,8 @@ export async function createQuote(
         input.patientId,
         input.validUntil ?? null,
         input.notes ?? null,
+        input.advisorId ?? null,
+        input.origin ?? null,
         context.userId ?? null,
       ],
     );
@@ -335,7 +347,8 @@ export async function convertQuote(
 ): Promise<{ saleId: string; totalMinor: string; lines: number }> {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT id, branch_id, patient_id, status, valid_until::text AS valid_until
+      `SELECT id, branch_id, patient_id, status, valid_until::text AS valid_until,
+              advisor_id, origin
          FROM sales.quote WHERE id = $1 FOR UPDATE`,
       [quoteId],
     );
@@ -374,8 +387,9 @@ export async function convertQuote(
 
     const saleId = uuidv7();
     await tx.query(
-      `INSERT INTO sales.sale (tenant_id, id, branch_id, patient_id, quote_id, total_minor, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      `INSERT INTO sales.sale
+         (tenant_id, id, branch_id, patient_id, quote_id, total_minor, advisor_id, origin, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [
         context.tenantId,
         saleId,
@@ -383,6 +397,8 @@ export async function convertQuote(
         quote.patient_id,
         quoteId,
         total,
+        quote.advisor_id,
+        quote.origin,
         context.userId ?? null,
       ],
     );

@@ -17,6 +17,20 @@ export const QUOTE_STATUSES = [
 ] as const;
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 
+/** Catálogo cerrado de origen del cliente para una venta (REP-06, ADR-018). */
+export const ORIGIN_VALUES = ["redes", "referido", "web", "local", "otro"] as const;
+export type Origin = (typeof ORIGIN_VALUES)[number];
+
+export function assertOrigin(origin?: string): void {
+  if (origin === undefined) return;
+  if (!ORIGIN_VALUES.includes(origin as Origin)) {
+    throw new DomainError("VALIDATION_FAILED", "origen inválido", {
+      origin,
+      permitidos: ORIGIN_VALUES,
+    });
+  }
+}
+
 export interface QuoteLine {
   id: string;
   kind: "service" | "product" | "package" | "discount";

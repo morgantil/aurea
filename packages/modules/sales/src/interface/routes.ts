@@ -43,7 +43,13 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("sales.quote.create")(request as AuthedRequest, reply);
       const authed = request as AuthedRequest;
-      const body = request.body as { branchId?: string; patientId?: string; validUntil?: string };
+      const body = request.body as {
+        branchId?: string;
+        patientId?: string;
+        validUntil?: string;
+        advisorId?: string;
+        origin?: string;
+      };
       if (!body?.branchId || !body?.patientId) {
         throw new DomainError("VALIDATION_FAILED", "branchId y patientId son obligatorios");
       }
@@ -55,6 +61,8 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
             branchId: body.branchId,
             patientId: body.patientId,
             ...(body.validUntil ? { validUntil: body.validUntil } : {}),
+            ...(body.advisorId ? { advisorId: body.advisorId } : {}),
+            ...(body.origin ? { origin: body.origin } : {}),
           },
           restrictToOwner,
         ),

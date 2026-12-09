@@ -937,6 +937,28 @@ producción por profesional, cuyo segundo turno cruzó a "mañana") que desapare
 real pasa la medianoche; no son de esta historia. `check-rls`/`check-authz` sin cambios (sin
 tablas nuevas; los parámetros nuevos son de lectura, ya cubiertos por `reports.read`).
 
+## HU-114 — asesor y origen en ventas, y los reportes que faltaban (REP-06, ADR-018)
+
+`sales.quote`/`sales.sale` ganan `advisor_id`/`origin` (catálogo cerrado: `redes`/`referido`/
+`web`/`local`/`otro`), los dos opcionales — se capturan al crear el presupuesto y `convertQuote`
+los copia a la venta, no se piden de nuevo al convertir. Dos reportes nuevos resuelven el resto
+de `REP-06` ("ventas por período, sucursal, asesor, origen y estado; presupuestos pendientes y
+convertidos"): `GET /v1/reports/sales` agrupa `sales.sale` por asesor/origen/estado del período
+(filtra por `converted_at`, mismo criterio que `revenueSummary`), con el total general sumando
+exactamente los grupos; `GET /v1/reports/quotes` agrupa `sales.quote` por estado (filtra por
+`created_at`), separando pendientes (`draft`/`sent`/`accepted`/`pending_authorization`) de
+convertidos.
+
+`check-authz` también sumó al catálogo de lecturas sensibles dos rutas de una historia anterior
+que habían quedado afuera por descuido (`professional-production`, `payment-method-
+profitability`, de `HU-100`/`HU-104`) — el chequeo no fallaba por su ausencia (la lista solo
+valida lo que está, no exige que todo lo sensible esté listado), pero corresponde que estén.
+
+`pnpm verify` completo en verde — las fallas de reloj que habían aparecido corriendo `HU-113`
+cerca de la medianoche UTC ya no aparecen, confirmando que eran justamente eso. `check-rls`:
+132 tablas (sin cambio, solo columnas nuevas). `check-authz`: 68 lecturas sensibles (+4: las dos
+de esta historia y las dos que faltaban de antes).
+
 ## Decisiones de producto, ronda del 2026-12-08
 
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de

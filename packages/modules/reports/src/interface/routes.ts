@@ -21,9 +21,11 @@ import {
   professionalProduction,
   profitability,
   profitabilityByPaymentMethod,
+  quotesReport,
   type ReportsContext,
   retention,
   revenueSummary,
+  salesReport,
   topServices,
 } from "../application/reports.ts";
 import { toCsv } from "../domain/export.ts";
@@ -296,6 +298,40 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
       );
       if (await siCsv(request, reply, "payment-method-profitability", resultado.methods)) return;
       reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Ventas por asesor, origen y estado del período (REP-06). */
+  app.get("/v1/reports/sales", async (request, reply) => {
+    try {
+      await requirePermission("reports.read")(request as AuthedRequest, reply);
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      const resultado = await salesReport(contexto(request), periodo(query), query.branchId);
+      if (await siCsv(request, reply, "sales", resultado.sales)) return;
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Presupuestos del período: pendientes vs. convertidos (REP-06). */
+  app.get("/v1/reports/quotes", async (request, reply) => {
+    try {
+      await requirePermission("reports.read")(request as AuthedRequest, reply);
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      reply.send(await quotesReport(contexto(request), periodo(query), query.branchId));
     } catch (error) {
       fallo(reply, error);
     }

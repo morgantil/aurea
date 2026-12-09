@@ -112,6 +112,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-111 | Un insumo inactivo no interrumpe el consumo automático al atender (fix de HU-109)   | INV                | Must          | lista    |
 | HU-112 | Conciliación con Mercado Pago también por credencial propia (COB-07)                | COB                | Must          | lista    |
 | HU-113 | Filtro de sucursal transversal en los reportes restantes (REP-02)                   | REP                | Must          | lista    |
+| HU-114 | Asesor y origen en ventas, y los reportes que faltaban (REP-06, ADR-018)            | REP                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

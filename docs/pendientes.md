@@ -3818,3 +3818,23 @@ decisión explícita, no por deuda. `ADR-021` y `ADR-023` ya están resueltos si
 (bloqueado externamente, sin CUIT/certificado) y la política de retención de `audit.log`
 (pendiente de consulta legal) — ninguno de los dos es una decisión que el usuario pudiera resolver
 en el momento con una opción múltiple, así que no se forzó una pregunta sobre ellos.
+
+**✅ 2026-12-08 · `HU-114` — asesor y origen en ventas, y los reportes que faltaban (`REP-06`,
+`ADR-018`)**
+Primera historia construida tras la ronda de decisiones de producto del mismo día.
+`sales.quote`/`sales.sale` ganan `advisor_id`/`origin` (catálogo cerrado), los dos opcionales;
+`convertQuote` copia los dos de la cotización a la venta. Dos reportes nuevos en `reports`:
+`GET /v1/reports/sales` (ventas por asesor/origen/estado, con filtro de sucursal como el resto
+de los reportes desde `HU-113`) y `GET /v1/reports/quotes` (presupuestos pendientes vs.
+convertidos). Cierra `REP-06` salvo lo que ya estaba fuera de alcance por otras historias
+(`REP-08`, agrupar rentabilidad por servicio/sucursal).
+
+**De paso**: se agregaron a la lista de lecturas sensibles de `tools/check-authz.mjs` dos rutas
+de `HU-100`/`HU-104` (`professional-production`, `payment-method-profitability`) que habían
+quedado afuera por descuido — el chequeo no fallaba por eso (solo valida lo que está listado),
+pero corresponde que estén para que la lista sea representativa de verdad.
+
+`pnpm verify` completo en verde, sin ninguna de las fallas de reloj que habían aparecido
+corriendo `HU-113` muy cerca de la medianoche UTC — confirmado que eran justamente eso, ya no
+aparecen pasada la medianoche. `check-rls`: 132 tablas (columnas nuevas, no tablas nuevas).
+`check-authz`: 68 lecturas sensibles (+4).

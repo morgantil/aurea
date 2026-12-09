@@ -129,6 +129,56 @@ describe("ventas", () => {
     expect(response.statusCode).toBe(409);
   });
 
+  it("el asesor y el origen del presupuesto pasan a la venta al convertir (REP-06, ADR-018)", async () => {
+    const asesorId = `5a1e5000-9999-4999-8999-${Date.now().toString().slice(-12)}`;
+    const quote = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId, advisorId: asesorId, origin: "referido" },
+    });
+    expect(quote.statusCode, JSON.stringify(quote.json())).toBe(201);
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/lines`,
+      headers,
+      payload: { description: "Consulta", quantity: 1, unitPrice: "100.00" },
+    });
+    const conversion = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/convert`,
+      headers,
+    });
+    expect(conversion.statusCode, JSON.stringify(conversion.json())).toBe(201);
+
+    const { withTenantTx } = await import("@aurea/db");
+    const fila = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query("SELECT advisor_id, origin FROM sales.sale WHERE id = $1", [
+        conversion.json().saleId,
+      ]);
+      return rows[0];
+    });
+    expect(fila).toMatchObject({ advisor_id: asesorId, origin: "referido" });
+  });
+
+  it("un origen fuera del catálogo se rechaza, y sin asesor ni origen el presupuesto se crea igual", async () => {
+    const invalido = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId, origin: "inventado" },
+    });
+    expect(invalido.statusCode).toBe(400);
+
+    const sinDatos = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId },
+    });
+    expect(sinDatos.statusCode, JSON.stringify(sinDatos.json())).toBe(201);
+  });
+
   it("un descuento sobre el tope deja el presupuesto pendiente de autorización (CA-03)", async () => {
     // rol propio con permiso de crear presupuesto pero SIN la excepción al tope: admin ya tiene
     // todo el catálogo, igual que en scheduling.test.ts para sobrecupo.

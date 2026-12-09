@@ -1114,4 +1114,85 @@ describe("reportes", () => {
     });
     expect(otraSucursalFiltrada.json()).toMatchObject({ eligible: 0, returned: 0 });
   });
+
+  it("el reporte de ventas agrupa por asesor, origen y estado, y el de presupuestos separa pendientes de convertidos (REP-06)", async () => {
+    const asesorUno = `4e900000-1919-4119-8119-${Date.now().toString().slice(-12)}`;
+    const asesorDos = `4e900000-2020-4120-8120-${Date.now().toString().slice(-12)}`;
+
+    const quoteConvertido = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId, advisorId: asesorUno, origin: "referido" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quoteConvertido.json().quoteId}/lines`,
+      headers,
+      payload: { description: "Venta REP-06 convertida", quantity: 1, unitPrice: "80.00" },
+    });
+    const conversion = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quoteConvertido.json().quoteId}/convert`,
+      headers,
+    });
+    expect(conversion.statusCode, JSON.stringify(conversion.json())).toBe(201);
+
+    const quotePendiente = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId, advisorId: asesorDos, origin: "web" },
+    });
+    expect(quotePendiente.statusCode, JSON.stringify(quotePendiente.json())).toBe(201);
+
+    const reporteVentas = await app.inject({
+      method: "GET",
+      url: `/v1/reports/sales?from=${hoy}&to=${hoy}&branchId=${BRANCH}`,
+      headers,
+    });
+    expect(reporteVentas.statusCode, JSON.stringify(reporteVentas.json())).toBe(200);
+    const grupo = (
+      reporteVentas.json().sales as {
+        advisorId: string | null;
+        origin: string | null;
+        status: string;
+        count: number;
+        totalMinor: string;
+      }[]
+    ).find((g) => g.advisorId === asesorUno && g.origin === "referido");
+    expect(grupo).toMatchObject({ status: "open", count: 1, totalMinor: "8000" });
+    const sumaGrupos = (reporteVentas.json().sales as { totalMinor: string }[]).reduce(
+      (acumulado, g) => acumulado + BigInt(g.totalMinor),
+      0n,
+    );
+    expect(sumaGrupos.toString()).toBe(reporteVentas.json().totals.totalMinor);
+
+    const sinDatos = await app.inject({
+      method: "GET",
+      url: `/v1/reports/sales?from=${hoy}&to=${hoy}&branchId=${`4e900000-2121-4121-8121-${Date.now().toString().slice(-12)}`}`,
+      headers,
+    });
+    expect(sinDatos.json().sales).toEqual([]);
+
+    const csv = await app.inject({
+      method: "GET",
+      url: `/v1/reports/sales?from=${hoy}&to=${hoy}&format=csv`,
+      headers,
+    });
+    expect(csv.statusCode, csv.body).toBe(200);
+    expect(csv.headers["content-type"]).toContain("text/csv");
+
+    const reportePresupuestos = await app.inject({
+      method: "GET",
+      url: `/v1/reports/quotes?from=${hoy}&to=${hoy}&branchId=${BRANCH}`,
+      headers,
+    });
+    expect(reportePresupuestos.statusCode, JSON.stringify(reportePresupuestos.json())).toBe(200);
+    const cuerpo = reportePresupuestos.json();
+    expect(cuerpo.converted).toBeGreaterThanOrEqual(1);
+    expect(cuerpo.pending).toBeGreaterThanOrEqual(1);
+    expect(cuerpo.byStatus.converted).toBeGreaterThanOrEqual(1);
+    expect(cuerpo.byStatus.draft).toBeGreaterThanOrEqual(1);
+  });
 });
