@@ -16,11 +16,13 @@ y más económico, después agregamos más" — había que traducir eso a cuále
 La diferencia de costo entre los dos grupos no es de esfuerzo de código, es de **infraestructura
 nueva**:
 
-- **Firma**: `records` ya tiene captura de trazo de firma para congelar una ficha completa
-  (`sign`). Un campo de tipo "firma" dentro de una ficha reutiliza exactamente ese mecanismo
-  (el trazo se guarda igual, solo que atado a un campo en vez de a la ficha entera) — no hace
-  falta ninguna pieza nueva. Sigue sin tener validez legal de firma electrónica, es evidencia
-  visual dentro de la ficha, igual que la firma de cierre.
+- **Firma**: corregido al implementar — `records.signRecord` **no** captura ningún trazo visual
+  hoy, solo cambia el estado a `signed` con autor y momento (es un evento, no una imagen). Aun
+  así, un campo de tipo "firma" sigue siendo barato: el trazo (una ruta SVG o una lista de
+  puntos, como texto) entra en la misma columna `content` (JSONB) que ya usa cualquier otro
+  campo de la ficha — no hace falta ninguna tabla nueva ni almacenamiento de archivos, porque un
+  trazo vectorial es texto, no un binario. Sigue sin tener validez legal de firma electrónica, es
+  evidencia visual dentro de la ficha, igual de informal que la firma de cierre de hoy.
 - **Campo calculado**: una fórmula simple sobre otros campos numéricos de la misma ficha (ej. IMC
   a partir de peso y altura). Es lógica pura sobre datos que ya están en la ficha al momento de
   calcularlo — no necesita ningún servicio externo ni almacenamiento nuevo.
