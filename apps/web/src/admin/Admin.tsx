@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { pesos } from "../api.ts";
 import { textoMetrica } from "../api-suscripcion.ts";
+import { Cargando } from "../componentes/Cargando.tsx";
 import {
   altaCentro,
   type Centro,
@@ -227,7 +228,7 @@ export function Admin() {
           </div>
         </div>
 
-        {cargando ? <p className="ayuda">Cargando centros…</p> : null}
+        {cargando ? <Cargando grande>Cargando centros…</Cargando> : null}
 
         {!cargando && lista.length === 0 ? (
           <div className="vacio">

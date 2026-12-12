@@ -113,7 +113,7 @@ export function Suscripcion({ sesion }: { sesion: Sesion }) {
     }
   }
 
-  if (cargando) return <Cargando>Cargando plan…</Cargando>;
+  if (cargando) return <Cargando grande>Cargando plan…</Cargando>;
 
   return (
     <>

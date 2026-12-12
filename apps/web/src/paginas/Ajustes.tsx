@@ -97,7 +97,7 @@ export function Ajustes({ sesion, branchId }: { sesion: Sesion; branchId: string
         <p className="ayuda">Elegí una sucursal en el panel para configurarla.</p>
       ) : null}
 
-      {cargando ? <Cargando>Cargando configuración…</Cargando> : null}
+      {cargando ? <Cargando grande>Cargando configuración…</Cargando> : null}
 
       {!cargando && branchId
         ? CLAVES.map((clave) => {

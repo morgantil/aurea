@@ -463,7 +463,7 @@ export function Portal({ token }: { token: string }) {
           </section>
         </>
       ) : (
-        <Cargando>Cargando…</Cargando>
+        <Cargando grande>Cargando…</Cargando>
       )}
     </main>
   );

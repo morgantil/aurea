@@ -116,7 +116,7 @@ export function Panel({
         </h2>
 
         {cargandoSucursales ? (
-          <Cargando>Cargando sucursales…</Cargando>
+          <Cargando grande>Cargando sucursales…</Cargando>
         ) : branches.length === 0 ? (
           <p className="ayuda">Todavía no hay sucursales cargadas para este negocio.</p>
         ) : (

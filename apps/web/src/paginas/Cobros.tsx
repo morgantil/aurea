@@ -106,7 +106,7 @@ export function Cobros({ sesion, branchId }: { sesion: Sesion; branchId: string 
     }
   }
 
-  if (cargando) return <Cargando>Cargando cobros…</Cargando>;
+  if (cargando) return <Cargando grande>Cargando cobros…</Cargando>;
 
   const filas = datos?.clients ?? [];
   const deudaTotal = filas.reduce((suma, fila) => suma + BigInt(fila.total), 0n);

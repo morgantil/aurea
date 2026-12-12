@@ -4117,3 +4117,15 @@ valor no tiene forma de correo. Se cambió ese campo a `type="text"` y la etique
 poder usarse contra Neon y no solo contra Postgres local. El operador real en producción
 (`platform.operator`, antes `demo@aurea.app`) se renombró a esas credenciales directamente en la
 base — entregadas al usuario en el chat, no en este archivo.
+
+## Indicador de carga "protagonista" y separación de los botones del Panel
+
+El usuario pidió (al ver el Panel recién logueado) que el "Cargando…" se vea centrado y con más
+presencia en vez de una línea de texto perdida arriba a la izquierda, y que los botones de
+"Trabajo del día" no queden tan pegados entre sí. `Cargando.tsx` gana un prop `grande` (centra el
+spinner y el texto, con `min-block-size: 14rem`) usado en todo indicador que es el contenido
+principal de su pantalla o tarjeta: Auditoría, Caja, Cobros, Suscripción, Inventario, Ajustes, el
+portal del paciente, la sección "Sucursal activa" del Panel, y de paso la lista de centros de la
+consola de superadmin (que todavía tenía el texto plano de antes del relevamiento del 2026-12-12,
+sin el componente compartido). El `gap` de `.accesos` (fila de botones de acción, usada en varias
+pantallas) pasó de `var(--e-2)` (0.5rem) a `var(--e-4)` (1rem).

@@ -136,7 +136,7 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
 
   if (!branchId)
     return <p className="ayuda">Elegí una sucursal en el panel para ver el inventario.</p>;
-  if (cargando) return <Cargando>Cargando inventario…</Cargando>;
+  if (cargando) return <Cargando grande>Cargando inventario…</Cargando>;
 
   return (
     <>

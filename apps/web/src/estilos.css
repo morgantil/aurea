@@ -447,6 +447,14 @@
     gap: 0.5rem;
   }
 
+  .cargando-grande {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 14rem;
+    text-align: center;
+  }
+
   .spinner {
     inline-size: 1rem;
     block-size: 1rem;
@@ -586,7 +594,7 @@
 
   .accesos {
     display: flex;
-    gap: var(--e-2);
+    gap: var(--e-4);
     flex-wrap: wrap;
   }
 

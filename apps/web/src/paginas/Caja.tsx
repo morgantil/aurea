@@ -103,7 +103,7 @@ export function Caja({ sesion, branchId }: { sesion: Sesion; branchId: string })
     }
   }
 
-  if (cargando) return <Cargando>Cargando caja…</Cargando>;
+  if (cargando) return <Cargando grande>Cargando caja…</Cargando>;
 
   return (
     <>

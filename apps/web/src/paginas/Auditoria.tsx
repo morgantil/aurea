@@ -54,7 +54,7 @@ export function Auditoria({ sesion }: { sesion: Sesion }) {
     };
   }, [sesion]);
 
-  if (cargando) return <Cargando>Cargando auditoría…</Cargando>;
+  if (cargando) return <Cargando grande>Cargando auditoría…</Cargando>;
 
   const elegibles = vencidos.filter((fila) => fila.eligible).length;
 
