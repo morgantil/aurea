@@ -58,6 +58,7 @@ export function App() {
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [vista, setVistaState] = useState<Vista>(vistaDelHash());
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [cargandoSucursales, setCargandoSucursales] = useState(true);
   const [branchId, setBranchId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [soporte, setSoporte] = useState<SesionDeSoporte | null>(null);
@@ -121,6 +122,9 @@ export function App() {
         if (!cancelado) {
           setError(fallo instanceof Error ? fallo.message : "No pudimos cargar las sucursales.");
         }
+      })
+      .finally(() => {
+        if (!cancelado) setCargandoSucursales(false);
       });
     return () => {
       cancelado = true;
@@ -162,6 +166,7 @@ export function App() {
         <Panel
           sesion={sesion}
           branches={branches}
+          cargandoSucursales={cargandoSucursales}
           branchId={branchId}
           onBranch={setBranchId}
           onVista={setVista}

@@ -105,9 +105,16 @@ export function Marco({
             <ul className="site-menu-mas">
               <li>
                 <details className="mas">
+                  {/*
+                   * Siempre dice "Más", aunque la vista activa sea una secundaria: si cambiara al
+                   * nombre de la sección (p. ej. "Inventario") deja de leerse como un menú con más
+                   * opciones, y el ancho variable corre al resto de la cabecera entre un toque y el
+                   * siguiente. El resaltado de "activo" (mismo color que las principales) ya avisa
+                   * que hay una sección secundaria elegida, sin tocar el texto.
+                   */}
                   <summary className={`enlace-nav ${enSecundarias ? "activo" : ""}`}>
                     <Icono nombre="ajustes" />
-                    {enSecundarias ? ETIQUETAS[vista] : "Más"}
+                    Más
                   </summary>
                   <ul className="menu-mas">
                     {SECUNDARIAS.map((id) => (

@@ -4047,3 +4047,22 @@ usuario. Se corrigió sacando el `<details class="mas">` a su propio `<ul>` (`si
 del contenedor con `overflow-x: auto`, sin tocar el scroll horizontal de la lista principal.
 Confirmado en vivo con Chromium headless a 768px y 1024px de ancho: el desplegable ahora se ve
 completo en ambos.
+
+## Dos correcciones de UX del relevamiento del 2026-12-12 (mejoras.md)
+
+Del relevamiento registrado en `mejoras.md` el mismo día, se corrigieron de una vez (son arreglos
+de algo ya construido, no funcionalidad nueva — mismo criterio que el bug del menú «Más» de
+arriba, no requieren historia):
+
+- **El botón «Más» ya no cambia de texto al nombre de la sección elegida** (`Marco.tsx`): siempre
+  dice "Más"; el resaltado de color (`activo`) sigue avisando que hay una sección secundaria
+  elegida. Evita el corrimiento de la cabecera entre un toque y el siguiente que reportó el
+  usuario.
+- **El Panel distingue "cargando sucursales" de "no hay ninguna"** (`App.tsx`/`Panel.tsx`): nuevo
+  estado `cargandoSucursales` (arranca en `true`, se apaga en el `finally` del mismo efecto que ya
+  traía las sucursales). Antes mostraba "Todavía no hay sucursales cargadas" también mientras
+  esperaba la respuesta.
+
+Quedan sin tocar, a propósito, los dos temas más grandes del mismo relevamiento (la demora de
+10-15s por pantalla con el backend de Render en frío, y la falta de pantalla de superadmin) —
+quedan anotados en `mejoras.md` para decidir por separado.

@@ -24,12 +24,14 @@ interface Resumen {
 export function Panel({
   sesion,
   branches,
+  cargandoSucursales,
   branchId,
   onBranch,
   onVista,
 }: {
   sesion: Sesion;
   branches: Branch[];
+  cargandoSucursales: boolean;
   branchId: string;
   onBranch: (id: string) => void;
   onVista: (vista: Vista) => void;
@@ -112,7 +114,9 @@ export function Panel({
           Sucursal activa
         </h2>
 
-        {branches.length === 0 ? (
+        {cargandoSucursales ? (
+          <p className="ayuda">Cargando sucursales…</p>
+        ) : branches.length === 0 ? (
           <p className="ayuda">Todavía no hay sucursales cargadas para este negocio.</p>
         ) : (
           <div className="campo">
