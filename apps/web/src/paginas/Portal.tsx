@@ -20,6 +20,7 @@ import {
   textoEstado,
   turnos,
 } from "../api-portal.ts";
+import { Cargando } from "../componentes/Cargando.tsx";
 import { ConsentimientosPortal } from "../componentes/ConsentimientosPortal.tsx";
 
 const NOMBRE_CANAL: Record<PreferenciaKind, string> = {
@@ -462,7 +463,7 @@ export function Portal({ token }: { token: string }) {
           </section>
         </>
       ) : (
-        <p className="ayuda">Cargando…</p>
+        <Cargando>Cargando…</Cargando>
       )}
     </main>
   );

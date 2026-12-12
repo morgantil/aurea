@@ -441,6 +441,33 @@
     color: var(--texto-tenue);
   }
 
+  .ayuda.cargando {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .spinner {
+    inline-size: 1rem;
+    block-size: 1rem;
+    border-radius: 50%;
+    border: 2px solid var(--borde);
+    border-block-start-color: var(--marca);
+    animation: girar 0.7s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .spinner {
+      animation: none;
+    }
+  }
+
+  @keyframes girar {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
   .consumo-lista {
     margin: 0;
     padding: 0;

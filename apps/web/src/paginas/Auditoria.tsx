@@ -8,6 +8,7 @@ import {
   vencimientos,
 } from "../api-auditoria.ts";
 import { mesActual } from "../api-reportes.ts";
+import { Cargando } from "../componentes/Cargando.tsx";
 import type { Sesion } from "../sesion.ts";
 
 /**
@@ -53,7 +54,7 @@ export function Auditoria({ sesion }: { sesion: Sesion }) {
     };
   }, [sesion]);
 
-  if (cargando) return <p className="ayuda">Cargando auditoría…</p>;
+  if (cargando) return <Cargando>Cargando auditoría…</Cargando>;
 
   const elegibles = vencidos.filter((fila) => fila.eligible).length;
 

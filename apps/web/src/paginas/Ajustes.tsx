@@ -6,6 +6,7 @@ import {
   guardarAjuste,
   textoOrigen,
 } from "../api-ajustes.ts";
+import { Cargando } from "../componentes/Cargando.tsx";
 import type { Sesion } from "../sesion.ts";
 
 /**
@@ -96,7 +97,7 @@ export function Ajustes({ sesion, branchId }: { sesion: Sesion; branchId: string
         <p className="ayuda">Elegí una sucursal en el panel para configurarla.</p>
       ) : null}
 
-      {cargando ? <p className="ayuda">Cargando configuración…</p> : null}
+      {cargando ? <Cargando>Cargando configuración…</Cargando> : null}
 
       {!cargando && branchId
         ? CLAVES.map((clave) => {

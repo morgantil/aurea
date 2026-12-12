@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { agenda, type Branch, hoy, pesos } from "../api.ts";
 import { antiguedad } from "../api-cobros.ts";
 import { mesActual, tablero } from "../api-reportes.ts";
+import { Cargando } from "../componentes/Cargando.tsx";
 import type { Vista } from "../componentes/Marco.tsx";
 import { PrimerosPasos } from "../componentes/PrimerosPasos.tsx";
 import type { Sesion } from "../sesion.ts";
@@ -115,7 +116,7 @@ export function Panel({
         </h2>
 
         {cargandoSucursales ? (
-          <p className="ayuda">Cargando sucursales…</p>
+          <Cargando>Cargando sucursales…</Cargando>
         ) : branches.length === 0 ? (
           <p className="ayuda">Todavía no hay sucursales cargadas para este negocio.</p>
         ) : (

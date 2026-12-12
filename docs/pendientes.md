@@ -4066,3 +4066,20 @@ arriba, no requieren historia):
 Quedan sin tocar, a propósito, los dos temas más grandes del mismo relevamiento (la demora de
 10-15s por pantalla con el backend de Render en frío, y la falta de pantalla de superadmin) —
 quedan anotados en `mejoras.md` para decidir por separado.
+
+## Indicador de carga compartido (sigue al relevamiento del 2026-12-12)
+
+La demora real (Render en frío + sucursales antes que el dato propio de cada pantalla) no se
+puede eliminar sin pagar un plan — pero el texto plano "Cargando…" se leía igual a "esto se
+colgó", sin ninguna señal de que seguía en curso. Se agregó `componentes/Cargando.tsx` (un `<p>`
+con un giro simple en CSS, `prefers-reduced-motion` respetado) y se usó en los bloques de página
+completa que antes mostraban solo texto: Caja, Auditoría, Ajustes, Cobros, Inventario, Suscripción,
+Portal del paciente y "Sucursal activa" del Panel.
+
+Deliberadamente sin tocar los textos de carga **inline** (el contador de turnos de Agenda, el
+"Buscando…" de Pacientes, el "Calculando…" de Reportes y del KPI "Facturado del mes" del Panel):
+viven dentro de un `<span>`/línea de una sola palabra, y el componente nuevo es un bloque (`<p>`)
+pensado para remplazar una pantalla entera, no para incrustarse en medio de una oración.
+
+No reduce la demora real de la red — eso sigue abierto en `mejoras.md` — pero evita que se lea como
+que la pantalla se trabó.

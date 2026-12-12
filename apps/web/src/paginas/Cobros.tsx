@@ -7,6 +7,7 @@ import {
   imputarCobro,
   registrarCobro,
 } from "../api-cobros.ts";
+import { Cargando } from "../componentes/Cargando.tsx";
 import type { Sesion } from "../sesion.ts";
 
 const MEDIOS = [
@@ -105,7 +106,7 @@ export function Cobros({ sesion, branchId }: { sesion: Sesion; branchId: string 
     }
   }
 
-  if (cargando) return <p className="ayuda">Cargando cobros…</p>;
+  if (cargando) return <Cargando>Cargando cobros…</Cargando>;
 
   const filas = datos?.clients ?? [];
   const deudaTotal = filas.reduce((suma, fila) => suma + BigInt(fila.total), 0n);

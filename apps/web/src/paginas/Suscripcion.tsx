@@ -15,6 +15,7 @@ import {
   type Uso,
   uso,
 } from "../api-suscripcion.ts";
+import { Cargando } from "../componentes/Cargando.tsx";
 import type { Sesion } from "../sesion.ts";
 
 /**
@@ -112,7 +113,7 @@ export function Suscripcion({ sesion }: { sesion: Sesion }) {
     }
   }
 
-  if (cargando) return <p className="ayuda">Cargando plan…</p>;
+  if (cargando) return <Cargando>Cargando plan…</Cargando>;
 
   return (
     <>

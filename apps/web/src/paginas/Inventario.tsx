@@ -9,6 +9,7 @@ import {
   stock,
   textoUnidad,
 } from "../api-inventario.ts";
+import { Cargando } from "../componentes/Cargando.tsx";
 import { ConsumoPorTratamiento } from "../componentes/ConsumoPorTratamiento.tsx";
 import type { Sesion } from "../sesion.ts";
 
@@ -135,7 +136,7 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
 
   if (!branchId)
     return <p className="ayuda">Elegí una sucursal en el panel para ver el inventario.</p>;
-  if (cargando) return <p className="ayuda">Cargando inventario…</p>;
+  if (cargando) return <Cargando>Cargando inventario…</Cargando>;
 
   return (
     <>

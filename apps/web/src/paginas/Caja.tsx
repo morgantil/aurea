@@ -7,6 +7,7 @@ import {
   type ResumenCaja,
   resumenCaja,
 } from "../api.ts";
+import { Cargando } from "../componentes/Cargando.tsx";
 import type { Sesion } from "../sesion.ts";
 
 const MEDIOS: Record<string, string> = {
@@ -102,7 +103,7 @@ export function Caja({ sesion, branchId }: { sesion: Sesion; branchId: string })
     }
   }
 
-  if (cargando) return <p className="ayuda">Cargando caja…</p>;
+  if (cargando) return <Cargando>Cargando caja…</Cargando>;
 
   return (
     <>
