@@ -3994,3 +3994,30 @@ entorno.
 
 `pnpm verify` completo en verde (1196 pruebas). `check-rls` sin cambios. `check-authz`: 71
 lecturas sensibles (+1).
+
+**✅ 2026-12-12 · Ambiente de prueba compartida, listo (infraestructura, no historia de producto)**
+El usuario pidió dejar lo ya construido disponible para que su equipo lo probara. Al revisar
+qué hacía falta, se encontró que **ya existía** un backend desplegado en Render
+(`aurea-api-v33z.onrender.com`) conectado a una base Neon (`aurea-dev`) y un frontend público en
+Vercel (`aurea-web-mocha.vercel.app`, fuera del alcance de la protección SSO del equipo) — nada
+de esto se sabía de antes en esta conversación, se descubrió recién al ir a desplegar desde cero.
+
+Lo que de verdad faltaba: la base de Neon tenía las migraciones desactualizadas (se había quedado
+en `hr/0050`, de mediados de sesión), así que cualquier ruta nueva de las últimas historias
+(`HU-117` en adelante) daba 500 por columnas/tablas que no existían ahí. Se corrigió:
+
+- `tools/db/migrate.mjs` ganó soporte opcional de TLS (`POSTGRES_SSL=require`) — Neon lo exige,
+  el Postgres local de desarrollo no. Cambio chico, sin tocar el comportamiento por defecto.
+- Se corrieron las 101 migraciones (51 pendientes) contra `aurea-dev` — queda igual a lo que
+  tiene local `main`.
+- Se creó un operador de plataforma de prueba (`demo@aurea.app`, contraseña propia, no la del
+  usuario) y, con ese login, se provisionó un negocio de demostración real
+  (`POST /v1/platform/tenants`) con su propio administrador — probado de punta a punta contra el
+  sitio real: login, alta de paciente, todo con código 200/201.
+
+**No se tocó nada de comms ni de Mercado Pago**, a pedido explícito del usuario — esas dos
+integraciones siguen sin configurar en este ambiente.
+
+Credenciales del negocio de demostración (para el equipo, no son secretas: es un ambiente de
+prueba con datos ficticios) quedaron entregadas directamente al usuario en el chat, no en este
+archivo.

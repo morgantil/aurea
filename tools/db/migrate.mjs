@@ -51,6 +51,8 @@ const config = {
   database: process.env.POSTGRES_DB ?? "aurea",
   user: process.env.POSTGRES_USER ?? "aurea_migrator",
   password: process.env.POSTGRES_PASSWORD ?? "dev_migrator_cambiar",
+  // una base administrada (Neon, RDS) exige TLS; el Postgres de desarrollo local no lo pide.
+  ...(process.env.POSTGRES_SSL === "require" ? { ssl: { rejectUnauthorized: false } } : {}),
 };
 
 const checksum = (text) => createHash("sha256").update(text).digest("hex");
