@@ -437,6 +437,92 @@ export async function profitability(context: ReportsContext, period: Period, bra
 }
 
 /**
+ * Rentabilidad agrupada por servicio y sucursal (REP-08): ingreso, costo y margen sumados por
+ * cada combinación servicio/sucursal del período, no una fila por sesión como `profitability`
+ * — mismo criterio de costo y de "sesión no atendida no suma", solo que agregado.
+ */
+export async function profitabilityByService(
+  context: ReportsContext,
+  period: Period,
+  branchId?: string,
+) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT a.branch_id, COALESCE(b.name, 'Sucursal eliminada') AS branch_name,
+              a.service_id, s.name AS service_name,
+              count(*)::int AS sesiones,
+              COALESCE(sum(a.price_minor), 0) AS revenue_minor,
+              COALESCE(sum(costos.cost_minor), 0) AS cost_minor
+         FROM scheduling.appointment a
+         JOIN catalog.service s ON s.tenant_id = a.tenant_id AND s.id = a.service_id
+         LEFT JOIN app.branch b ON b.tenant_id = a.tenant_id AND b.id = a.branch_id
+         LEFT JOIN (
+           SELECT m.tenant_id, m.reference, sum(round(m.quantity * pr.cost_minor)) AS cost_minor
+             FROM inventory.movement m
+             JOIN inventory.product pr ON pr.tenant_id = m.tenant_id AND pr.id = m.product_id
+            WHERE m.kind = 'out'
+            GROUP BY m.tenant_id, m.reference
+         ) costos ON costos.tenant_id = a.tenant_id AND costos.reference = a.id::text
+        WHERE a.status = 'attended'
+          AND a.starts_at >= $1::date AND a.starts_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR a.branch_id = $3::uuid)
+        GROUP BY a.branch_id, b.name, a.service_id, s.name
+        ORDER BY revenue_minor DESC`,
+      [period.from, period.to, branchId ?? null],
+    );
+
+    const services = rows.map(
+      (row: {
+        branch_id: string;
+        branch_name: string;
+        service_id: string;
+        service_name: string;
+        sesiones: number;
+        revenue_minor: string;
+        cost_minor: string;
+      }) => {
+        const revenue = BigInt(row.revenue_minor);
+        const cost = BigInt(row.cost_minor);
+        const profit = revenue - cost;
+        return {
+          branchId: row.branch_id,
+          branchName: row.branch_name,
+          serviceId: row.service_id,
+          serviceName: row.service_name,
+          sessions: row.sesiones,
+          revenueMinor: revenue.toString(),
+          costMinor: cost.toString(),
+          profitMinor: profit.toString(),
+          marginPercent: percent(Number(profit), Number(revenue)),
+        };
+      },
+    );
+
+    const totales = services.reduce(
+      (acumulado: { revenue: bigint; cost: bigint; profit: bigint }, fila) => ({
+        revenue: acumulado.revenue + BigInt(fila.revenueMinor),
+        cost: acumulado.cost + BigInt(fila.costMinor),
+        profit: acumulado.profit + BigInt(fila.profitMinor),
+      }),
+      { revenue: 0n, cost: 0n, profit: 0n },
+    );
+
+    return {
+      period,
+      services,
+      totals: {
+        revenueMinor: totales.revenue.toString(),
+        costMinor: totales.cost.toString(),
+        profitMinor: totales.profit.toString(),
+        marginPercent: percent(Number(totales.profit), Number(totales.revenue)),
+      },
+    };
+  });
+}
+
+/**
  * Agenda detallada del período: un turno por fila, de cualquier estado.
  *
  * Distinto de `appointmentsSummary` (que cuenta por estado) y de la agenda del día a día

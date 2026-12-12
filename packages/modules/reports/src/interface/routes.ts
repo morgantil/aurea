@@ -21,6 +21,7 @@ import {
   professionalProduction,
   profitability,
   profitabilityByPaymentMethod,
+  profitabilityByService,
   quotesReport,
   type ReportsContext,
   retention,
@@ -230,6 +231,28 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
       };
       const resultado = await profitability(contexto(request), periodo(query), query.branchId);
       if (await siCsv(request, reply, "profitability", resultado.sessions)) return;
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Rentabilidad agrupada por servicio y sucursal del período (REP-08, HU-121). */
+  app.get("/v1/reports/profitability-by-service", async (request, reply) => {
+    try {
+      await requirePermission("reports.read")(request as AuthedRequest, reply);
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      const resultado = await profitabilityByService(
+        contexto(request),
+        periodo(query),
+        query.branchId,
+      );
+      if (await siCsv(request, reply, "profitability-by-service", resultado.services)) return;
       reply.send(resultado);
     } catch (error) {
       fallo(reply, error);

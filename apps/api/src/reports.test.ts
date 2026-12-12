@@ -431,6 +431,140 @@ describe("reportes", () => {
     });
   });
 
+  it("la rentabilidad agrupada por servicio y sucursal suma las sesiones del mismo grupo, no una por sesión (REP-08, HU-121)", async () => {
+    const professionalId = `4e900000-2121-4121-8121-${Date.now().toString().slice(-12)}`;
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Dra. Agrupada') ON CONFLICT DO NOTHING`,
+        [tenantId, professionalId, BRANCH],
+      );
+    });
+
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `agrupada-${Date.now()}`,
+        name: "Hidratación",
+        durationMinutes: 30,
+        price: "100.00",
+      },
+    });
+    const serviceId = servicio.json().serviceId;
+
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: { code: `insumo-agrupada-${Date.now()}`, name: "Suero", unit: "unit", cost: "5.00" },
+    });
+    const productId = producto.json().productId;
+    await app.inject({
+      method: "POST",
+      url: "/v1/inventory/movements",
+      headers,
+      payload: { branchId: BRANCH, productId, kind: "in", quantity: 20, reason: "compra" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/inventory/services/${serviceId}/consumption`,
+      headers,
+      payload: { productId, quantity: 1 },
+    });
+
+    let proximoInicio = new Date(Date.now() + 15 * 60_000);
+    function siguienteHora(): string {
+      const inicio = proximoInicio;
+      proximoInicio = new Date(proximoInicio.getTime() + 45 * 60_000);
+      return inicio.toISOString();
+    }
+
+    async function turnoAtendido(): Promise<void> {
+      const turno = await app.inject({
+        method: "POST",
+        url: "/v1/scheduling/appointments",
+        headers,
+        payload: {
+          branchId: BRANCH,
+          patientId,
+          serviceId,
+          professionalId,
+          startsAt: siguienteHora(),
+          durationMinutes: 30,
+        },
+      });
+      const appointmentId = turno.json().appointmentId;
+      await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+        await tx.query("UPDATE scheduling.appointment SET price_minor = 10000 WHERE id = $1", [
+          appointmentId,
+        ]);
+      });
+      await app.inject({
+        method: "POST",
+        url: `/v1/scheduling/appointments/${appointmentId}/status`,
+        headers,
+        payload: { status: "in_room" },
+      });
+      await app.inject({
+        method: "POST",
+        url: `/v1/scheduling/appointments/${appointmentId}/status`,
+        headers,
+        payload: { status: "attended" },
+      });
+      await app.inject({
+        method: "POST",
+        url: `/v1/inventory/appointments/${appointmentId}/consume`,
+        headers,
+      });
+    }
+
+    await turnoAtendido();
+    await turnoAtendido();
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/reports/profitability-by-service?from=${hoy}&to=${hoy}&branchId=${BRANCH}`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const cuerpo = response.json();
+    const grupo = cuerpo.services.find(
+      (g: { serviceName: string }) => g.serviceName === "Hidratación",
+    );
+    expect(grupo).toMatchObject({
+      branchId: BRANCH,
+      sessions: 2,
+      revenueMinor: "20000",
+      costMinor: "1000",
+      profitMinor: "19000",
+    });
+
+    const sumaGrupos = (cuerpo.services as { revenueMinor: string }[]).reduce(
+      (acumulado, g) => acumulado + BigInt(g.revenueMinor),
+      0n,
+    );
+    expect(sumaGrupos.toString()).toBe(cuerpo.totals.revenueMinor);
+
+    const otraSucursal = `4e900000-2222-4122-8122-${Date.now().toString().slice(-12)}`;
+    const sinDatos = await app.inject({
+      method: "GET",
+      url: `/v1/reports/profitability-by-service?from=${hoy}&to=${hoy}&branchId=${otraSucursal}`,
+      headers,
+    });
+    expect(sinDatos.json().services).toEqual([]);
+
+    const csv = await app.inject({
+      method: "GET",
+      url: `/v1/reports/profitability-by-service?from=${hoy}&to=${hoy}&format=csv`,
+      headers,
+    });
+    expect(csv.statusCode, csv.body).toBe(200);
+    expect(csv.headers["content-type"]).toContain("text/csv");
+  });
+
   it("una sesión atendida sin insumos consumidos tiene costo cero, no un error", async () => {
     const professionalId = `4e900000-7777-4777-8777-${Date.now().toString().slice(-12)}`;
     const { withTenantTx } = await import("@aurea/db");

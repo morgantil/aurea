@@ -3971,3 +3971,26 @@ certificado reales — sin cambios respecto a lo ya documentado), automatizar cu
 `pnpm verify` completo en verde, suite entera (1195 pruebas), incluido `check:boundaries` por las
 dos dependencias nuevas entre módulos (`finance`→`org` ya existía; `finance`→`crm` también).
 `check-rls`: 134 tablas (+1). `check-authz`: 154/164 mutantes (+2), 70 lecturas sensibles (+2).
+
+**✅ 2026-12-12 · `HU-121` — rentabilidad agrupada por servicio y sucursal (`REP-08`)**
+El usuario preguntó "¿tenemos bloqueos? ¿podemos avanzar?". Un repaso completo del backlog
+(fork dedicado, mismo método que las dos auditorías previas) confirmó que `REP-08` era el único
+requisito _Must_ sin construir y sin decisión de producto pendiente — `profitability()` ya
+calculaba ingreso/costo/margen por sesión; solo faltaba agruparlo por servicio y sucursal, mismo
+patrón de `GROUP BY` ya usado en `professionalProduction`/`salesReport` esta misma sesión.
+`GET /v1/reports/profitability-by-service` lo resuelve.
+
+**Con esto se cierra el backlog de _Must_ mecánicamente construible.** Lo que queda —
+`audit.log` sin retención (bloqueado: trigger compartido + decisión de cumplimiento), AFIP real
+(sin CUIT/certificado), `COB-10`/`INT-01`/`INT-07`/`CPL-01-07` (diferidos por decisión o sin
+consumidor), y el resto _Should_/_Could_ (`REP-10`, `REP-11`/`12`, `INV-07`/`08`, `REG-04`/`11`,
+`ORG-08`, `CLI-04`/`09`, `CAT-06/07/08`, `PLN-07/08/10`) — no tiene ningún ítem _Must_ escondido:
+confirmado por el fork de esta ronda, no solo asumido.
+
+**Nota de infraestructura, no de código**: al arrancar esta historia, Postgres no estaba
+corriendo en el entorno (`ECONNREFUSED 127.0.0.1:5432`) — toda la suite fallaba en `beforeAll`,
+no por un bug. Se resolvió con `pnpm infra:up`; quedó anotado por si se repite al reabrir el
+entorno.
+
+`pnpm verify` completo en verde (1196 pruebas). `check-rls` sin cambios. `check-authz`: 71
+lecturas sensibles (+1).

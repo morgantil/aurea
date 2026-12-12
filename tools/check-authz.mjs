@@ -85,6 +85,7 @@ const GETS_SENSIBLES = new Set([
   "reports:/v1/reports/cash-control",
   "reports:/v1/reports/first-visits",
   "reports:/v1/reports/profitability",
+  "reports:/v1/reports/profitability-by-service",
   "reports:/v1/reports/agenda-detail",
   "reports:/v1/reports/no-shows",
   "reports:/v1/reports/professional-production",

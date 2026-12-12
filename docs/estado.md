@@ -1100,6 +1100,24 @@ certificado reales) quedan fuera, documentados.
 `check-authz`: 154/164 rutas mutantes (+2: el `PUT` de certificado en `org`, el `POST` de emisión
 en `finance`) y 70 lecturas sensibles (+2, los dos `GET` de consulta de comprobantes).
 
+## HU-121 — rentabilidad agrupada por servicio y sucursal (REP-08)
+
+El usuario preguntó "¿tenemos bloqueos? ¿podemos avanzar?" — un repaso completo de
+`cobertura-requisitos.md` contra las prioridades del análisis funcional encontró que `REP-08`
+era el único requisito _Must_ que seguía sin construir y sin ninguna decisión de producto
+pendiente: `reports.profitability()` ya calculaba ingreso/costo/margen, pero por sesión
+individual, no agrupado. `GET /v1/reports/profitability-by-service` agrupa esa misma consulta
+por `branch_id`+`service_id` (mismo join de costo, mismo criterio de "sesión no atendida no
+suma"), con el mismo filtro de sucursal que el resto de los reportes desde `HU-113`.
+
+Con esto, **no queda ningún requisito _Must_ construible sin una decisión de producto
+pendiente** — lo que sigue (retención de `audit.log`, adaptador real de AFIP, `COB-10`,
+`INT-01`/`07`, `CPL-01-07`, y todo lo _Should_/_Could_ restante) está bloqueado por algo externo,
+diferido por decisión explícita, o es de prioridad menor.
+
+`pnpm verify` completo en verde (1196 pruebas). `check-rls`: sin cambios (ninguna tabla nueva).
+`check-authz`: 71 lecturas sensibles (+1).
+
 ## Decisiones de producto, ronda del 2026-12-08
 
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de
