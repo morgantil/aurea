@@ -1150,6 +1150,34 @@ ese `<details>` a su propio `<ul>` (`.site-menu-mas`), fuera del contenedor con 
 con Chromium headless a 768px y 1024px — el desplegable se ve completo en ambos anchos. Detalle en
 `pendientes.md`.
 
+## Relevamiento de diseño/UX del 2026-12-12 — dos correcciones más y HU-123
+
+Siguiendo el punteo de `mejoras.md`, se corrigieron dos problemas de la interfaz sin historia
+nueva (son arreglos sobre funcionalidad ya construida): el botón «Más» ya no cambia de etiqueta al
+elegir una sección secundaria (perdía su apariencia de menú y corría el resto del encabezado), y el
+Panel ahora distingue "cargando sucursales" de "no hay ninguna" (antes mostraba el mensaje de vacío
+también mientras cargaba). Se sumó un indicador de carga compartido (`Cargando.tsx`, con giro) para
+reemplazar los textos planos "Cargando…" en Caja, Auditoría, Ajustes, Cobros, Inventario,
+Suscripción y Portal — no reduce la demora real (eso sigue abierto, ver abajo), solo deja claro que
+hay algo en curso. Detalle de ambos en `pendientes.md`.
+
+El tercer punto del punteo, la pantalla de superadmin, resultó ser una **regresión**, no una
+pantalla faltante: la consola en `/admin` ya existía (completa: centros, planes, facturación), pero
+quedó rota en silencio desde HU-117 (2026-12-08, ADR-014), que cambió el login a contraseña real y
+nunca actualizó ni `tools/db/operator-add.mjs` (seguía generando el viejo token estático) ni el
+formulario de `Admin.tsx` (seguía pidiendo ese token). Ver **HU-123**.
+
+## HU-123 — restaurar acceso a la consola de superadmin (regresión de HU-117)
+
+`tools/db/operator-add.mjs` ahora genera una contraseña real (argon2id, mismos parámetros que
+`iam.hashPassword`) y la guarda en `password_hash`, no en el `token_hash` que ya nadie lee.
+`Admin.tsx` cambia su formulario de "pegar un token" a correo + contraseña, usando la ruta que ya
+existía desde HU-117 (`POST /v1/platform/auth/login`, vía la nueva `loginOperador` en
+`api-admin.ts`). Nada cambia en el backend. Verificado localmente: alta de un operador de prueba,
+login por API con curl, y login real en el navegador (Chromium headless) mostrando la consola con
+datos reales (centros, facturación, planes). `tsc --noEmit` en limpio. Queda pendiente el pushear
+(instrucción del usuario: avanzar todo en local por ahora).
+
 ## Decisiones de producto, ronda del 2026-12-08
 
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de

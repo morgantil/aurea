@@ -178,6 +178,9 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.8
         version: 2.6.8
+      '@node-rs/argon2':
+        specifier: 2.0.2
+        version: 2.0.2
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6

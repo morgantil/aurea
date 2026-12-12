@@ -4083,3 +4083,26 @@ pensado para remplazar una pantalla entera, no para incrustarse en medio de una 
 
 No reduce la demora real de la red — eso sigue abierto en `mejoras.md` — pero evita que se lea como
 que la pantalla se trabó.
+
+## HU-123 — la consola de superadmin estaba rota, no faltaba (regresión de HU-117)
+
+El tercer punto del punteo del 2026-12-12 ("quisiera tener la pantalla de súper admin") partía de
+un supuesto equivocado del propio agente: ya existe una consola completa en `/admin`
+(`apps/web/src/admin/Admin.tsx`), pero quedó rota en silencio desde **HU-117** (2026-12-08,
+ADR-014), que reemplazó el login por token estático (`platform.operator.token_hash`) por sesión
+real con contraseña (`platform.operator.password_hash` + `platform.operator_session`) sin
+actualizar sus dos consumidores viejos: el formulario `Ingreso` de `Admin.tsx` (seguía pidiendo un
+token para pegar, que el backend ya no valida) y `tools/db/operator-add.mjs` (único script para
+crear un superadmin, seguía generando `token_hash` y nunca seteaba `password_hash` — un operador
+recién creado no podía ni loguearse con el esquema nuevo).
+
+Se corrigió en ambos lados (ver historia `HU-123-restaurar-acceso-consola-superadmin.md` y
+`estado.md`). El script ahora genera una contraseña real con argon2id (mismos parámetros que
+`iam.hashPassword`, vía `@node-rs/argon2` — agregado como `devDependency` del `package.json` raíz,
+no de `tools/package.json`: ese `package.json` **no es** un miembro real del workspace pnpm, el
+glob `tools/*` de `pnpm-workspace.yaml` solo matchea subcarpetas como `tools/db`, no el
+`tools/package.json` de nivel superior). El formulario de `Admin.tsx` pide correo y contraseña y
+llama a `POST /v1/platform/auth/login` (ruta que ya existía desde HU-117, sin tocar). Verificado:
+alta de operador de prueba, login por curl, y login real en el navegador mostrando la consola con
+datos reales. Credenciales del operador de prueba entregadas al usuario en el chat, no en este
+archivo — mismo criterio que la entrada del demo tenant.

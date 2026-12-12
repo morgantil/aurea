@@ -15,6 +15,7 @@ import {
   facturasDelSaas,
   guardarToken,
   leerToken,
+  loginOperador,
   type OrdenCentros,
   olvidarToken,
   type PlanPlataforma,
@@ -543,38 +544,64 @@ export function Admin() {
 }
 
 function Ingreso({ onIngresar }: { onIngresar: (token: string) => void }) {
-  const [valor, setValor] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  async function alEnviar(evento: React.FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    setError(null);
+    setEnviando(true);
+    try {
+      const token = await loginOperador(email.trim(), password);
+      onIngresar(token);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos ingresar.");
+    } finally {
+      setEnviando(false);
+    }
+  }
 
   return (
     <div className="admin">
       <main className="admin-cuerpo admin-angosto">
         <h1>AUREA · consola</h1>
         <p className="ayuda">Acceso de superadmin. No es el ingreso de un centro de estética.</p>
-        <form
-          onSubmit={(evento) => {
-            evento.preventDefault();
-            if (valor.trim().length >= 20) onIngresar(valor.trim());
-          }}
-        >
-          <div className="campo">
-            <label htmlFor="admin-token">Token de superadmin</label>
-            <input
-              id="admin-token"
-              type="password"
-              value={valor}
-              onChange={(evento) => setValor(evento.target.value)}
-              autoComplete="off"
-              aria-describedby="admin-token-ayuda"
-              required
-              minLength={20}
-            />
-            <p id="admin-token-ayuda" className="ayuda">
-              Lo genera el responsable del sistema con <code>tools/db/operator-add.mjs</code>.
+        <form onSubmit={alEnviar}>
+          {error ? (
+            <p className="error" role="alert">
+              {error}
             </p>
-            <p className="error-msg">Ingresá el token completo, tiene al menos 20 caracteres.</p>
+          ) : null}
+          <div className="campo">
+            <label htmlFor="admin-email">Correo</label>
+            <input
+              id="admin-email"
+              type="email"
+              value={email}
+              onChange={(evento) => setEmail(evento.target.value)}
+              autoComplete="username"
+              required
+            />
           </div>
-          <button type="submit" disabled={valor.trim().length < 20}>
-            Ingresar
+          <div className="campo">
+            <label htmlFor="admin-password">Contraseña</label>
+            <input
+              id="admin-password"
+              type="password"
+              value={password}
+              onChange={(evento) => setPassword(evento.target.value)}
+              autoComplete="current-password"
+              aria-describedby="admin-password-ayuda"
+              required
+            />
+            <p id="admin-password-ayuda" className="ayuda">
+              La da de alta el responsable del sistema con <code>tools/db/operator-add.mjs</code>.
+            </p>
+          </div>
+          <button type="submit" disabled={enviando}>
+            {enviando ? "Ingresando…" : "Ingresar"}
           </button>
         </form>
       </main>

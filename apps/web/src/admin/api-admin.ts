@@ -62,6 +62,23 @@ export class ErrorAdmin extends Error {
   }
 }
 
+/**
+ * Sesión real por contraseña (HU-117, ADR-014): reemplaza al viejo token estático que se pegaba
+ * a mano. Misma ruta que ya usa el login real desde esa historia.
+ */
+export async function loginOperador(email: string, password: string): Promise<string> {
+  const respuesta = await fetch("/api/v1/platform/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!respuesta.ok) {
+    throw new ErrorAdmin("Correo o contraseña inválidos.", respuesta.status);
+  }
+  const datos = (await respuesta.json()) as { token: string };
+  return datos.token;
+}
+
 async function pedir<T>(token: string, ruta: string, init: RequestInit = {}): Promise<T> {
   const respuesta = await fetch(`/api${ruta}`, {
     ...init,

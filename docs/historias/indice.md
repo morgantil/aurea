@@ -121,6 +121,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-120 | Configuración fiscal y comprobante simulado (COB-08, COB-09)                        | COB                | Must          | lista    |
 | HU-121 | Rentabilidad agrupada por servicio y sucursal (REP-08)                              | REP                | Must          | lista    |
 | HU-122 | Alias de negocio en el login                                                        | IAM                | Should        | lista    |
+| HU-123 | Restaurar acceso a la consola de superadmin (regresión de HU-117)                   | PLT                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 
