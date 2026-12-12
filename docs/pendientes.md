@@ -4021,3 +4021,15 @@ integraciones siguen sin configurar en este ambiente.
 Credenciales del negocio de demostración (para el equipo, no son secretas: es un ambiente de
 prueba con datos ficticios) quedaron entregadas directamente al usuario en el chat, no en este
 archivo.
+
+## HU-122 — alias de negocio en el login
+
+El usuario probó el login del negocio de demostración y señaló que el UUID como "Negocio" era
+poco práctico para gente que recién empieza a probar el producto, y preguntó si no se podía usar
+un alias corto ya que en producción esto se resuelve por dominio de todos modos. Se usó la
+resolución por host que ya existía (`resolveTenantByHost`/`GET /v1/tenant/resolve`, pensada para
+subdominios reales) para resolver también un alias corto desde el login — sin inventar mecanismo
+nuevo, solo conectándolo donde antes no se usaba. Se agregó la fila de datos
+`platform.tenant_route(host = 'tienda1')` para el negocio de demostración; las credenciales de ese
+negocio también se simplificaron a pedido del usuario (correo y contraseña entregados en el chat,
+no acá, mismo criterio que la entrada anterior).

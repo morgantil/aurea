@@ -120,6 +120,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-119 | Archivo e imagen en fichas clínicas, cierra REG-02 (ADR-019)                        | REG                | Must          | lista    |
 | HU-120 | Configuración fiscal y comprobante simulado (COB-08, COB-09)                        | COB                | Must          | lista    |
 | HU-121 | Rentabilidad agrupada por servicio y sucursal (REP-08)                              | REP                | Must          | lista    |
+| HU-122 | Alias de negocio en el login                                                        | IAM                | Should        | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

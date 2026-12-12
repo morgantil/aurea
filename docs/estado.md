@@ -1118,6 +1118,29 @@ diferido por decisión explícita, o es de prioridad menor.
 `pnpm verify` completo en verde (1196 pruebas). `check-rls`: sin cambios (ninguna tabla nueva).
 `check-authz`: 71 lecturas sensibles (+1).
 
+## Despliegue de pruebas para colegas (2026-12-12)
+
+Al poner AUREA a prueba de personas reales se encontró que ya había un backend desplegado (Render,
+URL en `apps/web/vercel.json`) con una base Neon (`aurea-dev`) cuyas migraciones estaban
+desactualizadas — `tools/db/migrate.mjs` no tenía soporte TLS, necesario para conectarse a Neon; se
+agregó la variable opcional `POSTGRES_SSL=require` y se aplicaron las 51 migraciones pendientes
+(101/101 al día). Se provisionó un operador de plataforma y un negocio de demostración con datos
+ficticios, sin comunicaciones (email/WhatsApp) ni Mercado Pago configurados, por pedido explícito
+del usuario. Detalle completo en `pendientes.md`.
+
+## HU-122 — alias de negocio en el login
+
+El campo "Negocio" del login pedía el UUID del tenant tal cual — ya lo decía el propio texto de
+ayuda: "en producción se resuelve por el dominio". Como el despliegue de pruebas comparte el
+dominio de Vercel (sin subdominio por negocio todavía), se adelantó esa resolución al login mismo:
+antes de autenticar, llama a `GET /v1/tenant/resolve?host=<lo tipeado>` (ya existía, pensado para
+resolver host→tenant) y usa el `tenantId` que devuelva; si no hay ninguna ruta con ese alias, sigue
+funcionando como antes (lo tipeado se usa directo como identificador). Se agregó una fila de datos
+en `platform.tenant_route` (`host = 'tienda1'`) para el negocio de demostración — no es una
+migración, es un dato del entorno de pruebas.
+
+`tsc --noEmit` de `apps/web` en verde. `pnpm verify` completo en verde.
+
 ## Decisiones de producto, ronda del 2026-12-08
 
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de

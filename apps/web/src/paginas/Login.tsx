@@ -10,6 +10,23 @@ import type { Sesion } from "../sesion.ts";
  * `spellcheck` y `autocorrect` apagados en identificadores, botón que solo se deshabilita
  * mientras envía, error anunciado y foco en el primer campo inválido.
  */
+/**
+ * Admite en "Negocio" tanto el identificador del negocio como un alias de host (p. ej.
+ * "tienda1"): lo resuelve con el mismo endpoint público que en producción resuelve el dominio
+ * real (`/v1/tenant/resolve`, HU-122). Si no hay alias registrado con ese nombre, asume que lo
+ * tipeado ya es el identificador — así no se rompe para quien sigue usando el UUID directo.
+ */
+async function resolverNegocio(entrada: string): Promise<string> {
+  try {
+    const respuesta = await fetch(`/api/v1/tenant/resolve?host=${encodeURIComponent(entrada)}`);
+    if (!respuesta.ok) return entrada;
+    const cuerpo = (await respuesta.json()) as { tenantId?: string };
+    return cuerpo.tenantId ?? entrada;
+  } catch {
+    return entrada;
+  }
+}
+
 export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +39,7 @@ export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
     setError(null);
 
     const datos = new FormData(evento.currentTarget);
-    const tenant = String(datos.get("tenant") ?? "").trim();
+    const tenant = await resolverNegocio(String(datos.get("tenant") ?? "").trim());
     const email = String(datos.get("email") ?? "").trim();
     const password = String(datos.get("password") ?? "");
 
@@ -62,15 +79,16 @@ export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
   async function alEntrarConPasskey() {
     setError(null);
     const datos = formRef.current ? new FormData(formRef.current) : null;
-    const tenant = String(datos?.get("tenant") ?? "").trim();
+    const negocioTipeado = String(datos?.get("tenant") ?? "").trim();
     const email = String(datos?.get("email") ?? "").trim();
-    if (!tenant || !email) {
+    if (!negocioTipeado || !email) {
       setError("Completá negocio y correo para entrar con un passkey.");
       return;
     }
 
     setConPasskey(true);
     try {
+      const tenant = await resolverNegocio(negocioTipeado);
       const opciones = await fetch("/api/v1/auth/passkey/options", {
         method: "POST",
         headers: { "content-type": "application/json", "x-tenant-id": tenant },
@@ -130,7 +148,8 @@ export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
             defaultValue={import.meta.env.VITE_TENANT_ID ?? ""}
           />
           <span id="tenant-ayuda" className="ayuda">
-            Identificador del negocio. En producción se resuelve por el dominio.
+            Identificador o alias del negocio (p. ej. "tienda1"). En producción se resuelve por el
+            dominio.
           </span>
         </div>
 
@@ -180,7 +199,12 @@ export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
         <button type="submit" disabled={enviando}>
           {enviando ? "Ingresando…" : "Ingresar"}
         </button>
-        <button type="button" className="secundario" onClick={alEntrarConPasskey} disabled={conPasskey}>
+        <button
+          type="button"
+          className="secundario"
+          onClick={alEntrarConPasskey}
+          disabled={conPasskey}
+        >
           {conPasskey ? "Esperando el passkey…" : "Entrar con un passkey"}
         </button>
       </form>
