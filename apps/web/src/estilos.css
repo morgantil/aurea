@@ -203,6 +203,16 @@
     display: none;
   }
 
+  /* lista propia para «Más»: sin overflow, para no recortar su desplegable (ver Marco.tsx) */
+  .site-menu-mas {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
   /* menú «Más»: agrupa las secciones secundarias sin JavaScript */
   .mas {
     position: relative;

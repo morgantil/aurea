@@ -94,6 +94,15 @@ export function Marco({
                   </button>
                 </li>
               ))}
+            </ul>
+            {/*
+             * Fuera de `.site-menu` a propósito: ese `<ul>` tiene `overflow-x: auto` para no
+             * desbordar con quince secciones, y eso fuerza `overflow-y` a `auto` también (regla
+             * del spec de CSS, no un descuido) — cualquier desplegable `position: absolute`
+             * dentro quedaba recortado verticalmente. Un `<ul>` propio, sin overflow, deja al
+             * desplegable escapar sin tocar el scroll horizontal de arriba.
+             */}
+            <ul className="site-menu-mas">
               <li>
                 <details className="mas">
                   <summary className={`enlace-nav ${enSecundarias ? "activo" : ""}`}>

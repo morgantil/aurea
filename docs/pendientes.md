@@ -4033,3 +4033,17 @@ nuevo, solo conectándolo donde antes no se usaba. Se agregó la fila de datos
 `platform.tenant_route(host = 'tienda1')` para el negocio de demostración; las credenciales de ese
 negocio también se simplificaron a pedido del usuario (correo y contraseña entregados en el chat,
 no acá, mismo criterio que la entrada anterior).
+
+## Bug — el menú «Más» no abría en ancho angosto
+
+El usuario, ya logueado contra el sitio real, reportó "toco más y no hace nada". Causa real: `.site-menu`
+(la lista de la navegación principal) tiene `overflow-x: auto` para no desbordar con las quince
+secciones existentes — pero por regla del propio spec de CSS, fijar `overflow-x` fuerza también
+`overflow-y` a `auto` en el mismo elemento, aunque nunca se haya pedido. El desplegable de «Más»
+(`position: absolute`, hijo de un `<li>` de esa lista) quedaba recortado verticalmente por esa regla,
+invisible aunque `<details>` sí se abría. No es un caso límite: pasa siempre que el contenido de
+`.site-menu` es más ancho que su caja, típicamente en pantallas angostas — justo el caso del
+usuario. Se corrigió sacando el `<details class="mas">` a su propio `<ul>` (`site-menu-mas`), fuera
+del contenedor con `overflow-x: auto`, sin tocar el scroll horizontal de la lista principal.
+Confirmado en vivo con Chromium headless a 768px y 1024px de ancho: el desplegable ahora se ve
+completo en ambos.

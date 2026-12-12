@@ -1141,6 +1141,15 @@ migración, es un dato del entorno de pruebas.
 
 `tsc --noEmit` de `apps/web` en verde. `pnpm verify` completo en verde.
 
+## Bug — el menú «Más» no abría en ancho angosto
+
+Reportado por el usuario probando el sitio real desplegado: "toco más y no hace nada". Causa:
+`overflow-x: auto` en `.site-menu` fuerza por spec a `overflow-y: auto` en el mismo elemento,
+recortando verticalmente el desplegable `position: absolute` de «Más» (que vivía adentro). Se sacó
+ese `<details>` a su propio `<ul>` (`.site-menu-mas`), fuera del contenedor con scroll. Confirmado
+con Chromium headless a 768px y 1024px — el desplegable se ve completo en ambos anchos. Detalle en
+`pendientes.md`.
+
 ## Decisiones de producto, ronda del 2026-12-08
 
 El usuario pidió explícitamente todas las decisiones de producto pendientes, en formato de
