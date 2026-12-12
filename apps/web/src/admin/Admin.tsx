@@ -575,10 +575,10 @@ function Ingreso({ onIngresar }: { onIngresar: (token: string) => void }) {
             </p>
           ) : null}
           <div className="campo">
-            <label htmlFor="admin-email">Correo</label>
+            <label htmlFor="admin-email">Usuario</label>
             <input
               id="admin-email"
-              type="email"
+              type="text"
               value={email}
               onChange={(evento) => setEmail(evento.target.value)}
               autoComplete="username"

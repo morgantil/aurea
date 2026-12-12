@@ -4106,3 +4106,14 @@ llama a `POST /v1/platform/auth/login` (ruta que ya existía desde HU-117, sin t
 alta de operador de prueba, login por curl, y login real en el navegador mostrando la consola con
 datos reales. Credenciales del operador de prueba entregadas al usuario en el chat, no en este
 archivo — mismo criterio que la entrada del demo tenant.
+
+## El campo "Correo" de /admin no aceptaba un usuario sin arroba
+
+El usuario pidió un usuario/contraseña más simples y memorables para la consola de superadmin,
+sin forma de correo, y el backend nunca validó formato de email (es un `email` de nombre, no de
+tipo) — pero el `<input type="email">` del formulario sí, y el navegador bloquea el envío si el
+valor no tiene forma de correo. Se cambió ese campo a `type="text"` y la etiqueta a "Usuario".
+`operator-add.mjs` ganó soporte de `POSTGRES_SSL=require` (mismo patrón que `migrate.mjs`) para
+poder usarse contra Neon y no solo contra Postgres local. El operador real en producción
+(`platform.operator`, antes `demo@aurea.app`) se renombró a esas credenciales directamente en la
+base — entregadas al usuario en el chat, no en este archivo.

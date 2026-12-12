@@ -21,6 +21,7 @@ const conexion = {
   database: process.env.POSTGRES_DB ?? "aurea",
   user: process.env.POSTGRES_USER ?? "aurea_migrator",
   password: process.env.POSTGRES_PASSWORD ?? "dev_migrator_cambiar",
+  ...(process.env.POSTGRES_SSL === "require" ? { ssl: { rejectUnauthorized: false } } : {}),
 };
 const [nombre, email] = process.argv.slice(2);
 
