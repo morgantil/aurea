@@ -27,6 +27,18 @@ async function resolverNegocio(entrada: string): Promise<string> {
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Si no hay alias registrado con ese nombre, `resolverNegocio` devuelve el texto tal cual (para no
+ * romper a quien ya usa el identificador real). Pero mandarlo igual como `x-tenant-id` revienta
+ * contra Postgres (el RLS castea a UUID) con un 500 genérico — en vez de eso, se corta acá con un
+ * mensaje que tiene sentido para quien lo está tipeando.
+ */
+function esIdentificadorDeNegocio(valor: string): boolean {
+  return UUID_RE.test(valor);
+}
+
 export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +54,12 @@ export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
     const tenant = await resolverNegocio(String(datos.get("tenant") ?? "").trim());
     const email = String(datos.get("email") ?? "").trim();
     const password = String(datos.get("password") ?? "");
+
+    if (!esIdentificadorDeNegocio(tenant)) {
+      setError("No encontramos ese negocio. Revisá el alias o pedí el identificador completo.");
+      formRef.current?.querySelector<HTMLInputElement>("#tenant")?.focus();
+      return;
+    }
 
     setEnviando(true);
     try {
@@ -86,9 +104,14 @@ export function Login({ onIngreso }: { onIngreso: (sesion: Sesion) => void }) {
       return;
     }
 
+    const tenant = await resolverNegocio(negocioTipeado);
+    if (!esIdentificadorDeNegocio(tenant)) {
+      setError("No encontramos ese negocio. Revisá el alias o pedí el identificador completo.");
+      return;
+    }
+
     setConPasskey(true);
     try {
-      const tenant = await resolverNegocio(negocioTipeado);
       const opciones = await fetch("/api/v1/auth/passkey/options", {
         method: "POST",
         headers: { "content-type": "application/json", "x-tenant-id": tenant },

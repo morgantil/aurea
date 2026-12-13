@@ -4129,3 +4129,23 @@ portal del paciente, la sección "Sucursal activa" del Panel, y de paso la lista
 consola de superadmin (que todavía tenía el texto plano de antes del relevamiento del 2026-12-12,
 sin el componente compartido). El `gap` de `.accesos` (fila de botones de acción, usada en varias
 pantallas) pasó de `var(--e-2)` (0.5rem) a `var(--e-4)` (1rem).
+
+## Bug — alias de negocio inválido tiraba "Error interno" (500) en vez de un mensaje claro
+
+Siguiendo con el punteo del relevamiento, al escribir un alias de "Negocio" que no existe (típico:
+un typo tipeando "tienda1"), `resolverNegocio` (HU-122) no encuentra ninguna fila en
+`platform.tenant_route` y devuelve el texto tal cual, sin avisar. `Login.tsx` mandaba ese texto
+igual como `x-tenant-id` al login — y el RLS de Postgres castea ese header a UUID, así que
+explotaba con un error crudo de Postgres (`invalid input syntax for type uuid`), que la capa de
+errores no distingue de un fallo real y devuelve como 500 genérico ("Error interno"). Se agregó
+`esIdentificadorDeNegocio` en `Login.tsx` (un regex de UUID) que corta _antes_ de llamar al login o
+al passkey si lo que quedó después de resolver el alias no tiene forma de identificador, con un
+mensaje puntual: "No encontramos ese negocio. Revisá el alias o pedí el identificador completo."
+Verificado local: con un alias inexistente, ya no sale ningún pedido a `/auth/login`, solo el
+mensaje. No se tocó el backend — podría devolver un error de dominio en vez del 500 crudo, pero
+eso es un cambio más grande y no hacía falta para este caso.
+
+De paso se revisó el punto del punteo sobre una "página 404": no hace falta, no existe ese caso
+roto. Un hash desconocido (`#/lo-que-sea`) cae a "panel" por defecto (`vistaDelHash` en `App.tsx`),
+y una ruta desconocida (`/lo-que-sea`) sirve igual `index.html` por el rewrite de `vercel.json` —
+en ningún caso queda una pantalla en blanco.
