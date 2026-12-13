@@ -629,10 +629,12 @@ function FormaAlta({
   const [nombreAdmin, setNombreAdmin] = useState("");
   const [planId, setPlanId] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [errorLocal, setErrorLocal] = useState<string | null>(null);
 
   async function enviar(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     setOcupado(true);
+    setErrorLocal(null);
     onError(null);
     try {
       const datos = await altaCentro(token, {
@@ -646,7 +648,7 @@ function FormaAlta({
         `Centro creado y activo. Entregá estas credenciales una sola vez: ${datos.admin.email} / ${datos.admin.temporaryPassword}`,
       );
     } catch (fallo) {
-      onError(fallo instanceof Error ? fallo.message : "No pudimos crear el centro.");
+      setErrorLocal(fallo instanceof Error ? fallo.message : "No pudimos crear el centro.");
     } finally {
       setOcupado(false);
     }
@@ -654,6 +656,11 @@ function FormaAlta({
 
   return (
     <form onSubmit={enviar}>
+      {errorLocal ? (
+        <p className="error" role="alert">
+          {errorLocal}
+        </p>
+      ) : null}
       <div className="campo">
         <label htmlFor="centro-nombre">Nombre del centro</label>
         <input
@@ -665,7 +672,7 @@ function FormaAlta({
         />
       </div>
       <div className="campo">
-        <label htmlFor="centro-subdominio">Dirección</label>
+        <label htmlFor="centro-subdominio">Identificador de acceso</label>
         <input
           id="centro-subdominio"
           value={subdominio}
@@ -676,7 +683,8 @@ function FormaAlta({
           required
         />
         <p id="centro-subdominio-ayuda" className="ayuda">
-          Minúsculas, números y guiones. Es la dirección con la que entra el centro.
+          Minúsculas, números y guiones (no es la dirección física del local: es la palabra con la
+          que el centro entra al sistema, por ejemplo en <code>aurea.app/estetica-pepito</code>).
         </p>
         <p className="error-msg">Usá entre 3 y 40 caracteres: minúsculas, números o guiones.</p>
       </div>

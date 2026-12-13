@@ -4149,3 +4149,20 @@ De paso se revisó el punto del punteo sobre una "página 404": no hace falta, n
 roto. Un hash desconocido (`#/lo-que-sea`) cae a "panel" por defecto (`vistaDelHash` en `App.tsx`),
 y una ruta desconocida (`/lo-que-sea`) sirve igual `index.html` por el rewrite de `vercel.json` —
 en ningún caso queda una pantalla en blanco.
+
+## Bug — el campo "Dirección" del alta de centros confundía con la dirección física, y el error quedaba lejos del formulario
+
+El usuario reportó que, al crear un centro, le tiró "el subdominio no es válido" y tuvo que
+scrollear hacia arriba para enterarse. Dos problemas reales en `FormaAlta` (`admin/Admin.tsx`):
+
+1. El campo que en realidad es el subdominio/alias de acceso (`[a-z0-9-]{3,40}`) estaba etiquetado
+   como "Dirección", así que el usuario escribió ahí una dirección física real (con espacios y
+   mayúsculas) en vez del identificador que el backend espera. Se renombró a "Identificador de
+   acceso" y se agregó una aclaración explícita con ejemplo (`aurea.app/estetica-pepito`).
+2. El error de la petición (`onError`) actualizaba el estado `error` del componente padre
+   `Admin`, que se renderiza arriba de todo (antes de los KPIs), muy lejos de la sección "Dar de
+   alta un centro" que puede estar varios scrolls más abajo. Ahora `FormaAlta` tiene su propio
+   estado de error local y lo muestra pegado al formulario.
+
+Verificado con un build local + mock de la API (POST a `/platform/tenants` devolviendo 422):
+el aviso aparece dentro de la tarjeta de alta, sin necesidad de scrollear.
