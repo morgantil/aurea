@@ -714,3 +714,134 @@ describe("proveedor, conservación y bloqueo al estar inactivo (INV-01)", () => 
     ]);
   });
 });
+
+describe("actualización masiva de precios de productos (CAT-06)", () => {
+  it("la vista previa calcula el monto nuevo sin escribir nada", async () => {
+    const categoria = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers,
+      payload: { name: `Bulk-producto-${Date.now()}` },
+    });
+    const categoryId = categoria.json().categoryId;
+
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: {
+        code: `bulk-producto-${Date.now()}`,
+        name: "Producto masivo",
+        unit: "unit",
+        cost: "5.00",
+        price: "1000.00",
+        categoryId,
+      },
+    });
+    const idProducto = producto.json().productId;
+
+    const vista = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/price-updates/preview",
+      headers,
+      payload: {
+        categoryId,
+        adjustment: { kind: "percent", value: 10 },
+        rounding: "none",
+      },
+    });
+    expect(vista.statusCode, JSON.stringify(vista.json())).toBe(200);
+    const fila = vista.json().rows.find((r: { productId: string }) => r.productId === idProducto);
+    expect(fila).toMatchObject({ currentAmountMinor: "100000", newAmountMinor: "110000" });
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/inventory/products",
+      headers,
+    });
+    const sinCambios = listado.json().products.find((p: { id: string }) => p.id === idProducto);
+    expect(sinCambios.priceMinor).toBe("100000");
+  });
+
+  it("aplicar actualiza el precio de venta directo, filtrado por categoría", async () => {
+    const categoria = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers,
+      payload: { name: `Bulk-producto-apply-${Date.now()}` },
+    });
+    const categoryId = categoria.json().categoryId;
+
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: {
+        code: `bulk-producto-apply-${Date.now()}`,
+        name: "Producto a ajustar",
+        unit: "unit",
+        cost: "5.00",
+        price: "1000.00",
+        categoryId,
+      },
+    });
+    const idProducto = producto.json().productId;
+
+    const otraCategoria = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers,
+      payload: { name: `Fuera-producto-${Date.now()}` },
+    });
+    const productoFuera = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: {
+        code: `fuera-producto-${Date.now()}`,
+        name: "Producto fuera del filtro",
+        unit: "unit",
+        cost: "2.00",
+        price: "500.00",
+        categoryId: otraCategoria.json().categoryId,
+      },
+    });
+    const idProductoFuera = productoFuera.json().productId;
+
+    const aplicar = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/price-updates/apply",
+      headers,
+      payload: {
+        categoryId,
+        adjustment: { kind: "fixed", amount: "100.00" },
+        rounding: "none",
+      },
+    });
+    expect(aplicar.statusCode, JSON.stringify(aplicar.json())).toBe(200);
+    expect(aplicar.json().updated).toBeGreaterThanOrEqual(1);
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/inventory/products",
+      headers,
+    });
+    const ajustado = listado.json().products.find((p: { id: string }) => p.id === idProducto);
+    expect(ajustado.priceMinor).toBe("110000");
+
+    const noAjustado = listado
+      .json()
+      .products.find((p: { id: string }) => p.id === idProductoFuera);
+    expect(noAjustado.priceMinor).toBe("50000");
+  });
+
+  it("rechaza un ajuste sin tipo", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/price-updates/preview",
+      headers,
+      payload: { adjustment: {}, rounding: "none" },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+});

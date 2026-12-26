@@ -5,7 +5,18 @@
  * Abrir una anidada sobre la misma fila bloqueada produce un auto-bloqueo, no un error claro.
  */
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
-import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  type AdjustmentInput,
+  applyAdjustment,
+  assertAdjustmentInput,
+  type CurrencyCode,
+  createEvent,
+  DomainError,
+  type RoundingMode,
+  type TenantId,
+  type UserId,
+  uuidv7,
+} from "@aurea/kernel";
 import {
   adjustTo,
   applyMovement,
@@ -670,5 +681,134 @@ export async function movements(context: InventoryContext, productId: string, br
       [productId, branchId ?? null],
     );
     return rows;
+  });
+}
+
+// ---------------------------------------------------------------- actualización masiva (CAT-06)
+
+export interface ProductPriceUpdateFilters {
+  categoryId?: string;
+}
+
+interface AffectedProductPrice {
+  productId: string;
+  productName: string;
+  categoryName: string | null;
+  priceMinor: bigint;
+}
+
+async function affectedProductPrices(
+  tx: Tx,
+  filters: ProductPriceUpdateFilters,
+): Promise<AffectedProductPrice[]> {
+  const { rows } = await tx.query(
+    `SELECT p.id, p.name, c.name AS category_name, p.price_minor
+       FROM inventory.product p
+       LEFT JOIN catalog.category c ON c.id = p.category_id
+      WHERE p.active AND ($1::uuid IS NULL OR p.category_id = $1)
+      ORDER BY p.name`,
+    [filters.categoryId ?? null],
+  );
+  return rows.map(
+    (row: { id: string; name: string; category_name: string | null; price_minor: string }) => ({
+      productId: row.id,
+      productName: row.name,
+      categoryName: row.category_name,
+      priceMinor: BigInt(row.price_minor),
+    }),
+  );
+}
+
+export interface ProductPriceUpdateRow {
+  productId: string;
+  productName: string;
+  categoryName: string | null;
+  currentAmountMinor: string;
+  newAmountMinor: string;
+}
+
+export interface ProductPriceUpdatePreview {
+  rows: ProductPriceUpdateRow[];
+  totalCurrentMinor: string;
+  totalNewMinor: string;
+}
+
+/**
+ * Vista previa de un ajuste masivo de precios de venta de productos (CAT-06): no escribe nada.
+ * `currency` es la moneda del negocio (`monedaDelTenant`, `HU-127`): `inventory.product` no
+ * guarda moneda propia, su precio está siempre en la moneda del tenant.
+ */
+export async function previewProductPriceUpdate(
+  context: InventoryContext,
+  filters: ProductPriceUpdateFilters,
+  adjustment: AdjustmentInput,
+  rounding: RoundingMode,
+  currency: CurrencyCode,
+): Promise<ProductPriceUpdatePreview> {
+  assertAdjustmentInput(adjustment);
+  return withTenantTx(context, async (tx) => {
+    const afectados = await affectedProductPrices(tx, filters);
+    let totalActual = 0n;
+    let totalNuevo = 0n;
+    const rows = afectados.map((fila) => {
+      const nuevo = applyAdjustment(fila.priceMinor, adjustment, rounding, currency);
+      totalActual += fila.priceMinor;
+      totalNuevo += nuevo;
+      return {
+        productId: fila.productId,
+        productName: fila.productName,
+        categoryName: fila.categoryName,
+        currentAmountMinor: fila.priceMinor.toString(),
+        newAmountMinor: nuevo.toString(),
+      };
+    });
+    return {
+      rows,
+      totalCurrentMinor: totalActual.toString(),
+      totalNewMinor: totalNuevo.toString(),
+    };
+  });
+}
+
+/**
+ * Aplica un ajuste masivo al precio de venta de productos (CAT-06): sin historial de precio de
+ * producto (a diferencia de los servicios), es un `UPDATE` directo sobre el precio vigente.
+ */
+export async function applyProductPriceUpdate(
+  context: InventoryContext,
+  filters: ProductPriceUpdateFilters,
+  adjustment: AdjustmentInput,
+  rounding: RoundingMode,
+  currency: CurrencyCode,
+): Promise<{ updated: number }> {
+  assertAdjustmentInput(adjustment);
+
+  return withTenantTx(context, async (tx) => {
+    const afectados = await affectedProductPrices(tx, filters);
+
+    for (const fila of afectados) {
+      const nuevo = applyAdjustment(fila.priceMinor, adjustment, rounding, currency);
+      await tx.query("UPDATE inventory.product SET price_minor = $2 WHERE id = $1", [
+        fila.productId,
+        nuevo,
+      ]);
+    }
+
+    if (afectados.length > 0) {
+      const ajusteSerializable =
+        adjustment.kind === "fixed"
+          ? { kind: adjustment.kind, amountMinor: adjustment.amountMinor.toString() }
+          : adjustment;
+      await publishEvent(
+        tx,
+        createEvent({
+          type: "inventory.product.price.bulk-updated",
+          tenantId: context.tenantId,
+          payload: { count: afectados.length, filters, adjustment: ajusteSerializable, rounding },
+        }),
+      );
+    }
+
+    return { updated: afectados.length };
   });
 }

@@ -1378,6 +1378,42 @@ confirma que el precio cerrado no cambia y el listado refleja la cantidad de ít
 Queda fuera (ver historia): enlazar un paquete a una venta (`sales.quote_line`), ocultar paquetes
 vencidos de algún listado de venta (no existe ese listado todavía), `CAT-06`/`CAT-07`.
 
+## HU-129 — actualización masiva de precios con vista previa obligatoria (CAT-06)
+
+Segundo ítem del backlog `docs/backlog-siap/`. Se relevó en vivo la pantalla de SIAP
+(`Administración → Procedimientos y Productos → Actualizar precios`) antes de escribir la
+historia: filtros (tipo, especialidad/grupo, sucursal), ajuste fijo o porcentual, cinco modos de
+redondeo y una vista previa obligatoria con totales antes de aplicar. Se verificó con los cuatro
+ejemplos reales de la propia pantalla (`$1144.99` por modo) que el redondeo es **siempre hacia
+arriba (techo)**, nunca al más cercano — un hallazgo no evidente a simple vista.
+
+Dos modelos de persistencia distintos, mismo cálculo: el precio de un **servicio** se versiona
+(`catalog.service_price`, mismo mecanismo que `setPrice`: cierra la versión vigente, abre una
+nueva); el de un **producto** (`inventory.product.price_minor`) no tiene historial, es un
+`UPDATE` directo. `applyAdjustment`/`assertAdjustmentInput`/`RoundingMode` quedaron en
+`packages/kernel/src/price-adjustment.ts` (no en `catalog`) porque los necesitan dos módulos sin
+relación entre sí; el redondeo usa `decimals(currency)` de `kernel/money.ts` en vez de asumir
+centavos, para no romper con una moneda sin decimales como `CLP`.
+
+**Hallazgo durante la implementación** (no visible en SIAP): un precio de servicio con vigencia
+desde hoy no es elegible para un ajuste masivo hoy mismo — cerrarlo el mismo día violaría el
+invariante `valid_to >= valid_from` que ya protege `setPrice`. En vez de fallar todo el lote, esos
+precios simplemente no entran en el filtro (ver historia, sección "Supuestos").
+
+Rutas nuevas: `POST /v1/catalog/price-updates/{preview,apply}` (`catalog.price.write`),
+`POST /v1/inventory/price-updates/{preview,apply}` (`inventory.product.write`). Frontend: pantalla
+nueva `ActualizarPrecios.tsx` con los mismos campos que SIAP, checkbox de confirmación obligatorio
+antes de habilitar "Aplicar cambios".
+
+Verificado: `packages/kernel/src/price-adjustment.test.ts` (7 pruebas de dominio, incluyendo los
+ejemplos exactos de SIAP y el caso de moneda sin decimales), `apps/api/src/catalog.test.ts` y
+`apps/api/src/inventory.test.ts` (6 pruebas nuevas de CAT-06), `pnpm typecheck` (39/39), `pnpm
+test` (1239/1240 salvo el mismo rojo preexistente de `boundaries.test.ts`), `check:rls`,
+`check:authz`, `check:historias` y `check:boundaries` en verde (mismos 2 ciclos preexistentes de
+`comms`). Frontend verificado en vivo con API real: tenant de prueba por API, ajuste del 10% sobre
+un servicio con precio de $1.000 → vista previa muestra $1.100 sin escribir nada, "Aplicar
+cambios" versiona el precio (confirmado leyendo `GET /v1/catalog/services` después).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
@@ -1389,3 +1425,6 @@ vencidos de algún listado de venta (no existe ese listado todavía), `CAT-06`/`
    reglas impositivas y de facturación de ese país (fuera de alcance de `HU-127`).
 7. **Vender un paquete** — `sales.quote_line` no enlaza paquetes todavía; es una historia aparte
    si se decide construir (ver `HU-128`).
+8. **`CAT-07` (costos y márgenes)** — siguiente ítem del backlog `docs/backlog-siap/`; verificar
+   primero si ya vive dentro de la pantalla de Procedimientos de SIAP antes de escribir la
+   historia.

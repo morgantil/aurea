@@ -12,9 +12,6 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 
 ## Impacto alto — lo que un usuario de SIAP notaría primero
 
-- [ ] **`CAT-06` — Actualización masiva de precios.** SIAP la tiene como pantalla propia
-      (`Administración → Procedimientos y Productos → Actualizar precios`, "actualización masiva con
-      vista previa y redondeo"). Sin relevar en detalle todavía. `Should`.
 - [ ] **`CAT-07` — Costos y márgenes.** La pantalla de "Procedimientos" en SIAP ya incluye
       "costos y ventas sugeridas" por tratamiento — parte de este requisito puede estar adentro de
       `CAT-03`/catálogo general, no ser una pantalla aparte. Verificar en SIAP antes de escribir
@@ -73,6 +70,7 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 - `HU-126` — lotes y vencimientos
 - `HU-127` — país y moneda base del negocio
 - `HU-128` — protocolos y paquetes: listado, detalle, edición y precio cerrado (`CAT-03`)
+- `HU-129` — actualización masiva de precios con vista previa obligatoria (`CAT-06`)
 
 ## Cómo se calculó el número aproximado de avance
 

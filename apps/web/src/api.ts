@@ -286,6 +286,99 @@ export function deshabilitarEnSucursal(sesion: Sesion, serviceId: string, branch
   });
 }
 
+// --------------------------------------------- actualización masiva de precios (CAT-06)
+
+export type TipoAjuste = "fixed" | "percent";
+export type ModoRedondeo = "none" | "integer" | "tens" | "hundreds" | "thousands";
+
+export interface AjustePrecio {
+  kind: TipoAjuste;
+  /** Monto fijo (string, ej. "100.00") si kind es "fixed". */
+  amount?: string;
+  /** Porcentaje (ej. 10 = 10%) si kind es "percent". */
+  value?: number;
+}
+
+export interface FilaAjustePrecioServicio {
+  serviceId: string;
+  serviceName: string;
+  categoryName: string | null;
+  branchId: string;
+  currentAmountMinor: string;
+  newAmountMinor: string;
+  currency: string;
+}
+
+export interface VistaPreviaAjusteServicios {
+  rows: FilaAjustePrecioServicio[];
+  totalCurrentMinor: string;
+  totalNewMinor: string;
+}
+
+export function previsualizarAjusteServicios(
+  sesion: Sesion,
+  input: {
+    categoryId?: string;
+    branchId?: string;
+    adjustment: AjustePrecio;
+    rounding: ModoRedondeo;
+  },
+) {
+  return pedir<VistaPreviaAjusteServicios>(sesion, "/v1/catalog/price-updates/preview", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function aplicarAjusteServicios(
+  sesion: Sesion,
+  input: {
+    categoryId?: string;
+    branchId?: string;
+    adjustment: AjustePrecio;
+    rounding: ModoRedondeo;
+  },
+) {
+  return pedir<{ updated: number }>(sesion, "/v1/catalog/price-updates/apply", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export interface FilaAjustePrecioProducto {
+  productId: string;
+  productName: string;
+  categoryName: string | null;
+  currentAmountMinor: string;
+  newAmountMinor: string;
+}
+
+export interface VistaPreviaAjusteProductos {
+  rows: FilaAjustePrecioProducto[];
+  totalCurrentMinor: string;
+  totalNewMinor: string;
+}
+
+export function previsualizarAjusteProductos(
+  sesion: Sesion,
+  input: { categoryId?: string; adjustment: AjustePrecio; rounding: ModoRedondeo },
+) {
+  return pedir<VistaPreviaAjusteProductos>(sesion, "/v1/inventory/price-updates/preview", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function aplicarAjusteProductos(
+  sesion: Sesion,
+  input: { categoryId?: string; adjustment: AjustePrecio; rounding: ModoRedondeo },
+) {
+  return pedir<{ updated: number }>(sesion, "/v1/inventory/price-updates/apply", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 // ---------------------------------------------------------------- paquetes / protocolos (CAT-03)
 
 export interface PaqueteItem {

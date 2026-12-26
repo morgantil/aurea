@@ -15,6 +15,7 @@ export * from "./ids.ts";
 export * from "./logger.ts";
 export * from "./module.ts";
 export * from "./money.ts";
+export * from "./price-adjustment.ts";
 export * from "./problem.ts";
 export * from "./prorate.ts";
 export * from "./result.ts";

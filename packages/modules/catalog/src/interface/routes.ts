@@ -3,10 +3,12 @@
  */
 
 import {
+  type AdjustmentInput,
   type CurrencyCode,
   DomainError,
   monedaDelTenant,
   parse,
+  type RoundingMode,
   type TenantId,
   toProblem,
   type UserId,
@@ -14,6 +16,7 @@ import {
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  applyPriceUpdate,
   type CatalogContext,
   createCategory,
   createPackage,
@@ -25,6 +28,7 @@ import {
   listPackages,
   listServiceBranches,
   listServices,
+  previewPriceUpdate,
   setPrice,
   updatePackage,
 } from "../application/catalog.ts";
@@ -263,6 +267,68 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         ...(body.detail !== undefined ? { detail: body.detail } : {}),
       });
       reply.code(200).send({ id });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  type PriceUpdateBody = {
+    categoryId?: string;
+    branchId?: string;
+    adjustment?: { kind?: string; amount?: string; value?: number };
+    rounding?: string;
+  };
+
+  function ajusteDesdeBody(
+    body: PriceUpdateBody,
+    moneda: CurrencyCode,
+  ): {
+    adjustment: AdjustmentInput;
+    rounding: RoundingMode;
+    filters: { categoryId?: string; branchId?: string };
+  } {
+    if (body.adjustment?.kind !== "fixed" && body.adjustment?.kind !== "percent") {
+      throw new DomainError("VALIDATION_FAILED", "el tipo de ajuste debe ser fixed o percent");
+    }
+    const adjustment: AdjustmentInput =
+      body.adjustment.kind === "fixed"
+        ? { kind: "fixed", amountMinor: parse(body.adjustment.amount ?? "0", moneda).amount }
+        : { kind: "percent", value: body.adjustment.value ?? 0 };
+    const rounding = (body.rounding ?? "none") as RoundingMode;
+    return {
+      adjustment,
+      rounding,
+      filters: {
+        ...(body.categoryId ? { categoryId: body.categoryId } : {}),
+        ...(body.branchId ? { branchId: body.branchId } : {}),
+      },
+    };
+  }
+
+  /** Vista previa de la actualización masiva de precios de servicios (CAT-06): no escribe nada. */
+  app.post("/v1/catalog/price-updates/preview", async (request, reply) => {
+    try {
+      await requirePermission("catalog.price.write")(request as AuthedRequest, reply);
+      const moneda = monedaDelTenant(request.headers);
+      const { adjustment, rounding, filters } = ajusteDesdeBody(
+        request.body as PriceUpdateBody,
+        moneda,
+      );
+      reply.send(await previewPriceUpdate(contexto(request), filters, adjustment, rounding));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/catalog/price-updates/apply", async (request, reply) => {
+    try {
+      await requirePermission("catalog.price.write")(request as AuthedRequest, reply);
+      const moneda = monedaDelTenant(request.headers);
+      const { adjustment, rounding, filters } = ajusteDesdeBody(
+        request.body as PriceUpdateBody,
+        moneda,
+      );
+      reply.send(await applyPriceUpdate(contexto(request), filters, adjustment, rounding));
     } catch (error) {
       fallo(reply, error);
     }

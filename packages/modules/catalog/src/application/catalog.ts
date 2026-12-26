@@ -3,7 +3,18 @@
  */
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
-import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  type AdjustmentInput,
+  applyAdjustment,
+  assertAdjustmentInput,
+  type CurrencyCode,
+  createEvent,
+  DomainError,
+  type RoundingMode,
+  type TenantId,
+  type UserId,
+  uuidv7,
+} from "@aurea/kernel";
 import { record } from "@aurea/module-audit";
 import {
   assertCategoryInput,
@@ -570,4 +581,190 @@ export async function priceFor(
   );
   void tenantId;
   return resolvePrice(precios, { branchId: input.branchId, onDate });
+}
+
+// ---------------------------------------------------------------- actualización masiva (CAT-06)
+
+export interface PriceUpdateFilters {
+  categoryId?: string;
+  branchId?: string;
+}
+
+interface AffectedServicePrice {
+  serviceId: string;
+  serviceName: string;
+  categoryName: string | null;
+  branchId: string;
+  amountMinor: bigint;
+  currency: string;
+}
+
+/**
+ * Precios vigentes afectados por el filtro. Excluye los que ya tienen `valid_from` igual o
+ * posterior a `desde`: igual que `setPrice`, no se puede cerrar una versión el mismo día (o un
+ * día posterior) en que empieza a regir — sería cerrarla antes de que empiece. Un precio recién
+ * creado hoy no es elegible para un ajuste masivo hoy mismo; mañana sí.
+ */
+async function affectedServicePrices(
+  tx: Tx,
+  filters: PriceUpdateFilters,
+  desde: string,
+): Promise<AffectedServicePrice[]> {
+  const { rows } = await tx.query(
+    `SELECT sp.service_id, s.name AS service_name, c.name AS category_name,
+            sp.branch_id, sp.amount_minor, sp.currency
+       FROM catalog.service_price sp
+       JOIN catalog.service s ON s.id = sp.service_id
+       LEFT JOIN catalog.category c ON c.id = s.category_id
+      WHERE sp.valid_to IS NULL
+        AND sp.valid_from < $3
+        AND ($1::uuid IS NULL OR s.category_id = $1)
+        AND ($2::uuid IS NULL OR sp.branch_id = $2)
+      ORDER BY s.name, sp.branch_id`,
+    [filters.categoryId ?? null, filters.branchId ?? null, desde],
+  );
+  return rows.map(
+    (row: {
+      service_id: string;
+      service_name: string;
+      category_name: string | null;
+      branch_id: string;
+      amount_minor: string;
+      currency: string;
+    }) => ({
+      serviceId: row.service_id,
+      serviceName: row.service_name,
+      categoryName: row.category_name,
+      branchId: row.branch_id,
+      amountMinor: BigInt(row.amount_minor),
+      currency: row.currency,
+    }),
+  );
+}
+
+export interface PriceUpdateRow {
+  serviceId: string;
+  serviceName: string;
+  categoryName: string | null;
+  branchId: string;
+  currentAmountMinor: string;
+  newAmountMinor: string;
+  currency: string;
+}
+
+export interface PriceUpdatePreview {
+  rows: PriceUpdateRow[];
+  totalCurrentMinor: string;
+  totalNewMinor: string;
+}
+
+/** Vista previa de un ajuste masivo de precios de servicios (CAT-06): no escribe nada. */
+export async function previewPriceUpdate(
+  context: CatalogContext,
+  filters: PriceUpdateFilters,
+  adjustment: AdjustmentInput,
+  rounding: RoundingMode,
+): Promise<PriceUpdatePreview> {
+  assertAdjustmentInput(adjustment);
+  const desde = new Date().toISOString().slice(0, 10);
+  return withTenantTx(context, async (tx) => {
+    const afectados = await affectedServicePrices(tx, filters, desde);
+    let totalActual = 0n;
+    let totalNuevo = 0n;
+    const rows = afectados.map((fila) => {
+      const nuevo = applyAdjustment(
+        fila.amountMinor,
+        adjustment,
+        rounding,
+        fila.currency as CurrencyCode,
+      );
+      totalActual += fila.amountMinor;
+      totalNuevo += nuevo;
+      return {
+        serviceId: fila.serviceId,
+        serviceName: fila.serviceName,
+        categoryName: fila.categoryName,
+        branchId: fila.branchId,
+        currentAmountMinor: fila.amountMinor.toString(),
+        newAmountMinor: nuevo.toString(),
+        currency: fila.currency,
+      };
+    });
+    return {
+      rows,
+      totalCurrentMinor: totalActual.toString(),
+      totalNewMinor: totalNuevo.toString(),
+    };
+  });
+}
+
+/**
+ * Aplica un ajuste masivo de precios de servicios (CAT-06): recalcula sobre el estado actual (no
+ * sobre una instantánea previa de la vista previa) y versiona cada precio afectado igual que
+ * `setPrice` — cierra la versión vigente y abre una nueva, misma fecha para todo el lote.
+ */
+export async function applyPriceUpdate(
+  context: CatalogContext,
+  filters: PriceUpdateFilters,
+  adjustment: AdjustmentInput,
+  rounding: RoundingMode,
+): Promise<{ updated: number }> {
+  assertAdjustmentInput(adjustment);
+  const desde = new Date().toISOString().slice(0, 10);
+
+  return withTenantTx(context, async (tx) => {
+    const afectados = await affectedServicePrices(tx, filters, desde);
+
+    for (const fila of afectados) {
+      const nuevo = applyAdjustment(
+        fila.amountMinor,
+        adjustment,
+        rounding,
+        fila.currency as CurrencyCode,
+      );
+      await tx.query(
+        `UPDATE catalog.service_price SET valid_to = $2
+          WHERE service_id = $1 AND branch_id = $3 AND valid_to IS NULL`,
+        [fila.serviceId, closingDateFor(desde), fila.branchId],
+      );
+      await tx.query(
+        `INSERT INTO catalog.service_price
+           (tenant_id, id, service_id, branch_id, amount_minor, currency, valid_from, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          context.tenantId,
+          uuidv7(),
+          fila.serviceId,
+          fila.branchId,
+          nuevo,
+          fila.currency,
+          desde,
+          context.userId ?? null,
+        ],
+      );
+    }
+
+    if (afectados.length > 0) {
+      const ajusteSerializable =
+        adjustment.kind === "fixed"
+          ? { kind: adjustment.kind, amountMinor: adjustment.amountMinor.toString() }
+          : adjustment;
+      await publishEvent(
+        tx,
+        createEvent({
+          type: "catalog.price.bulk-updated",
+          tenantId: context.tenantId,
+          payload: { count: afectados.length, filters, adjustment: ajusteSerializable, rounding },
+        }),
+      );
+      await record(tx, context, {
+        action: "catalog.price.bulk-updated",
+        entityType: "catalog.service",
+        entityId: WHOLE_TENANT,
+        detail: { count: afectados.length, filters, adjustment: ajusteSerializable, rounding },
+      });
+    }
+
+    return { updated: afectados.length };
+  });
 }

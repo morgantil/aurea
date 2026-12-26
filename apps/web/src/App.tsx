@@ -4,6 +4,7 @@ import { type Branch, sucursales } from "./api.ts";
 import { guardarToken, leerToken } from "./api-portal.ts";
 import { type SesionDeSoporte, sesionDeSoporteActiva } from "./api-soporte.ts";
 import { Marco, type Vista } from "./componentes/Marco.tsx";
+import { ActualizarPrecios } from "./paginas/ActualizarPrecios.tsx";
 import { Agenda } from "./paginas/Agenda.tsx";
 import { Ajustes } from "./paginas/Ajustes.tsx";
 import { Auditoria } from "./paginas/Auditoria.tsx";
@@ -51,6 +52,7 @@ const VISTAS: Vista[] = [
   "caja",
   "tratamientos",
   "paquetes",
+  "actualizarPrecios",
 ];
 
 function vistaDelHash(): Vista {
@@ -203,6 +205,7 @@ export function App() {
       {vista === "caja" ? <Caja sesion={sesion} branchId={branchId} /> : null}
       {vista === "tratamientos" ? <Tratamientos sesion={sesion} /> : null}
       {vista === "paquetes" ? <Paquetes sesion={sesion} /> : null}
+      {vista === "actualizarPrecios" ? <ActualizarPrecios sesion={sesion} /> : null}
     </Marco>
   );
 }

@@ -6,6 +6,7 @@ export { listServiceConsumption, removeServiceConsumption } from "./src/applicat
 export {
   activateProduct,
   adjustStock,
+  applyProductPriceUpdate,
   consumeForAppointment,
   consumeLot,
   createProduct,
@@ -18,6 +19,10 @@ export {
   listProducts,
   movements,
   moveStock,
+  type ProductPriceUpdateFilters,
+  type ProductPriceUpdatePreview,
+  type ProductPriceUpdateRow,
+  previewProductPriceUpdate,
   receiveLot,
   setConsumption,
   stockByBranch,

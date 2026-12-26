@@ -585,3 +585,161 @@ describe("protocolos y paquetes: listado, detalle y edición (CAT-03)", () => {
     expect(detalle.json().items).toHaveLength(1);
   });
 });
+
+describe("actualización masiva de precios (CAT-06)", () => {
+  it("la vista previa calcula el monto nuevo sin escribir nada", async () => {
+    const categoria = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers,
+      payload: { name: `Bulk-${Date.now()}` },
+    });
+    const categoryId = categoria.json().categoryId;
+
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `bulk-${Date.now()}`,
+        name: "Servicio masivo",
+        durationMinutes: 30,
+        categoryId,
+      },
+    });
+    const idServicio = servicio.json().serviceId;
+    // Vigencia pasada: un precio creado hoy no es elegible para un ajuste hoy mismo.
+    await app.inject({
+      method: "POST",
+      url: `/v1/catalog/services/${idServicio}/prices`,
+      headers,
+      payload: { amount: "1000.00", validFrom: "2020-01-01" },
+    });
+
+    const vista = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/price-updates/preview",
+      headers,
+      payload: {
+        categoryId,
+        adjustment: { kind: "percent", value: 10 },
+        rounding: "none",
+      },
+    });
+    expect(vista.statusCode, JSON.stringify(vista.json())).toBe(200);
+    const fila = vista.json().rows.find((r: { serviceId: string }) => r.serviceId === idServicio);
+    expect(fila).toMatchObject({ currentAmountMinor: "100000", newAmountMinor: "110000" });
+
+    const sinCambios = await app.inject({
+      method: "GET",
+      url: "/v1/catalog/services",
+      headers,
+    });
+    const servicioSinCambios = sinCambios
+      .json()
+      .services.find((s: { id: string }) => s.id === idServicio);
+    expect(servicioSinCambios.price.amountMinor).toBe("100000");
+  });
+
+  it("aplicar versiona el precio del servicio filtrado por categoría", async () => {
+    const categoria = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers,
+      payload: { name: `Bulk-apply-${Date.now()}` },
+    });
+    const categoryId = categoria.json().categoryId;
+
+    // Precio con vigencia pasada: un precio creado hoy no es elegible para un ajuste masivo hoy
+    // mismo (no se puede cerrar una versión el mismo día en que empieza a regir).
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `bulk-apply-${Date.now()}`,
+        name: "Servicio a ajustar",
+        durationMinutes: 30,
+        categoryId,
+      },
+    });
+    const idServicio = servicio.json().serviceId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/catalog/services/${idServicio}/prices`,
+      headers,
+      payload: { amount: "1000.00", validFrom: "2020-01-01" },
+    });
+
+    const otraCategoria = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/categories",
+      headers,
+      payload: { name: `Fuera-${Date.now()}` },
+    });
+    const servicioFuera = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `fuera-${Date.now()}`,
+        name: "Servicio fuera del filtro",
+        durationMinutes: 30,
+        categoryId: otraCategoria.json().categoryId,
+      },
+    });
+    const idServicioFuera = servicioFuera.json().serviceId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/catalog/services/${idServicioFuera}/prices`,
+      headers,
+      payload: { amount: "500.00", validFrom: "2020-01-01" },
+    });
+
+    const aplicar = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/price-updates/apply",
+      headers,
+      payload: {
+        categoryId,
+        adjustment: { kind: "fixed", amount: "100.00" },
+        rounding: "none",
+      },
+    });
+    expect(aplicar.statusCode, JSON.stringify(aplicar.json())).toBe(200);
+    expect(aplicar.json().updated).toBeGreaterThanOrEqual(1);
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/catalog/services",
+      headers,
+    });
+    const ajustado = listado.json().services.find((s: { id: string }) => s.id === idServicio);
+    expect(ajustado.price.amountMinor).toBe("110000");
+
+    const noAjustado = listado
+      .json()
+      .services.find((s: { id: string }) => s.id === idServicioFuera);
+    expect(noAjustado.price.amountMinor).toBe("50000");
+
+    const historia = await app.inject({
+      method: "GET",
+      url: "/v1/audit/entity/catalog.service/00000000-0000-0000-0000-000000000000",
+      headers,
+    });
+    const entrada = historia
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "catalog.price.bulk-updated");
+    expect(entrada, JSON.stringify(historia.json())).toBeTruthy();
+  });
+
+  it("rechaza un ajuste sin tipo", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/price-updates/preview",
+      headers,
+      payload: { adjustment: {}, rounding: "none" },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+});

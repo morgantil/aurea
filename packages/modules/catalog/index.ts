@@ -3,6 +3,7 @@
  */
 
 export {
+  applyPriceUpdate,
   type CatalogContext,
   createCategory,
   createPackage,
@@ -14,6 +15,10 @@ export {
   listPackages,
   listServiceBranches,
   listServices,
+  type PriceUpdateFilters,
+  type PriceUpdatePreview,
+  type PriceUpdateRow,
+  previewPriceUpdate,
   priceFor,
   setPrice,
   updatePackage,

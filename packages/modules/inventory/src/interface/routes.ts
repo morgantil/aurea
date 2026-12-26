@@ -3,9 +3,12 @@
  */
 
 import {
+  type AdjustmentInput,
+  type CurrencyCode,
   DomainError,
   monedaDelTenant,
   parse,
+  type RoundingMode,
   type TenantId,
   toProblem,
   type UserId,
@@ -16,6 +19,7 @@ import { listServiceConsumption, removeServiceConsumption } from "../application
 import {
   activateProduct,
   adjustStock,
+  applyProductPriceUpdate,
   consumeForAppointment,
   consumeLot,
   createProduct,
@@ -28,6 +32,7 @@ import {
   listProducts,
   movements,
   moveStock,
+  previewProductPriceUpdate,
   receiveLot,
   setConsumption,
   stockByBranch,
@@ -356,6 +361,75 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
           ...(body.allowExpired !== undefined ? { allowExpired: body.allowExpired } : {}),
           ...(body.expiredReason ? { expiredReason: body.expiredReason } : {}),
         }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  type ProductPriceUpdateBody = {
+    categoryId?: string;
+    adjustment?: { kind?: string; amount?: string; value?: number };
+    rounding?: string;
+  };
+
+  function ajusteDesdeBody(
+    body: ProductPriceUpdateBody,
+    moneda: CurrencyCode,
+  ): { adjustment: AdjustmentInput; rounding: RoundingMode; categoryId?: string } {
+    if (body.adjustment?.kind !== "fixed" && body.adjustment?.kind !== "percent") {
+      throw new DomainError("VALIDATION_FAILED", "el tipo de ajuste debe ser fixed o percent");
+    }
+    const adjustment: AdjustmentInput =
+      body.adjustment.kind === "fixed"
+        ? { kind: "fixed", amountMinor: parse(body.adjustment.amount ?? "0", moneda).amount }
+        : { kind: "percent", value: body.adjustment.value ?? 0 };
+    return {
+      adjustment,
+      rounding: (body.rounding ?? "none") as RoundingMode,
+      ...(body.categoryId ? { categoryId: body.categoryId } : {}),
+    };
+  }
+
+  /** Vista previa de la actualización masiva de precios de productos (CAT-06): no escribe nada. */
+  app.post("/v1/inventory/price-updates/preview", async (request, reply) => {
+    try {
+      await requirePermission("inventory.product.write")(request as AuthedRequest, reply);
+      const moneda = monedaDelTenant(request.headers);
+      const { adjustment, rounding, categoryId } = ajusteDesdeBody(
+        request.body as ProductPriceUpdateBody,
+        moneda,
+      );
+      reply.send(
+        await previewProductPriceUpdate(
+          contexto(request),
+          { ...(categoryId ? { categoryId } : {}) },
+          adjustment,
+          rounding,
+          moneda,
+        ),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.post("/v1/inventory/price-updates/apply", async (request, reply) => {
+    try {
+      await requirePermission("inventory.product.write")(request as AuthedRequest, reply);
+      const moneda = monedaDelTenant(request.headers);
+      const { adjustment, rounding, categoryId } = ajusteDesdeBody(
+        request.body as ProductPriceUpdateBody,
+        moneda,
+      );
+      reply.send(
+        await applyProductPriceUpdate(
+          contexto(request),
+          { ...(categoryId ? { categoryId } : {}) },
+          adjustment,
+          rounding,
+          moneda,
+        ),
       );
     } catch (error) {
       fallo(reply, error);

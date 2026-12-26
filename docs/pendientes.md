@@ -4267,3 +4267,19 @@ escribir la historia. Queda fuera de esta historia, documentado como pendiente:
 - **Borrar un paquete o un ítem individual fuera de una edición completa** — SIAP no mostró esa
   acción en el relevamiento (solo "editar el protocolo entero"); si aparece evidencia de que sí
   existe, se revisa.
+
+## HU-129 — Actualización masiva de precios con vista previa obligatoria (CAT-06)
+
+Segundo ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado como pendiente:
+
+- **Filtro de "Grupo"** además de categoría — SIAP tiene dos niveles de clasificación
+  (especialidad + grupo) para procedimientos; AUREA solo tiene uno (`catalog.category`). Si se
+  necesita el segundo nivel, es una historia de modelado de catálogo aparte.
+- **Un precio de servicio con vigencia desde hoy no es elegible para un ajuste masivo hoy mismo**
+  (ver la historia, sección "Supuestos") — es una limitación real del mecanismo de precios
+  versionados, no específica de esta historia; afecta también a `setPrice` de a uno.
+- **Deshacer una actualización masiva ya aplicada** — SIAP tampoco lo tiene.
+- **Guardar un "borrador" de vista previa** que se pueda aplicar más tarde sin recalcular contra
+  el estado actual del catálogo.
+- **`CAT-07`** (costos y márgenes) — sigue pendiente, posiblemente ya parcialmente cubierto por la
+  pantalla de Procedimientos de SIAP; hay que verificar antes de escribir la historia.

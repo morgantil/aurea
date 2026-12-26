@@ -19,7 +19,8 @@ export type Vista =
   | "ajustes"
   | "caja"
   | "tratamientos"
-  | "paquetes";
+  | "paquetes"
+  | "actualizarPrecios";
 
 const ETIQUETAS: Record<Vista, string> = {
   panel: "Panel",
@@ -39,6 +40,7 @@ const ETIQUETAS: Record<Vista, string> = {
   caja: "Caja",
   tratamientos: "Tratamientos",
   paquetes: "Paquetes",
+  actualizarPrecios: "Actualizar precios",
 };
 
 /** Lo que se usa todo el día va siempre visible; el resto, agrupado. */
@@ -46,6 +48,7 @@ const PRINCIPALES: Vista[] = ["panel", "agenda", "pacientes", "venta", "cobros",
 const SECUNDARIAS: Vista[] = [
   "tratamientos",
   "paquetes",
+  "actualizarPrecios",
   "reportes",
   "inventario",
   "comisiones",
