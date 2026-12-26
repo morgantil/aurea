@@ -158,6 +158,11 @@ export const PERMISSIONS: Record<
   "finance.cash.close": { description: "Cerrar caja", scope: "branch" },
   "finance.cash.reopen": { description: "Reabrir caja", scope: "branch", sensitive: true },
   "finance.payment.reverse": { description: "Anular un cobro", scope: "branch", sensitive: true },
+  "finance.payment.refund": {
+    description: "Reembolsar, total o parcialmente, un cobro",
+    scope: "branch",
+    sensitive: true,
+  },
   "payments.refund.write": {
     description: "Reembolsar, total o parcialmente, un pago online",
     scope: "branch",

@@ -4300,3 +4300,21 @@ Tercer ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado 
   costo ni de precio. Queda como requisito separado, no relevado todavía en detalle.
 - **Reportes de rentabilidad** que usen estos cuatro campos (p. ej. "cuánto costó esta sesión" o
   "cuánto se pagó de comisión este mes") — esta historia solo guarda el dato, no lo consume.
+
+## HU-131 — Anular cobro (nota de crédito) y reapertura de caja en pantalla
+
+Cuarto ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado como pendiente:
+
+- **Reembolso online** (`payments.refund.write` → `refundBalancePayment`, sobre
+  `payments.payment_intent`) sigue sin pantalla. Vincularlo correctamente a una fila del estado de
+  cuenta del paciente requiere investigar la relación entre `payment_intent` y `finance.payment`
+  (no hecho todavía) — construirlo sin esa investigación sería una vinculación a medias.
+- **"Conciliación de medios de pago" y "transferencias entre cajas"** — no se encontró evidencia
+  de ninguna de las dos en el relevamiento en vivo del 2026-12-26 (ni pantalla, ni reporte, ni
+  menú, revisando `Administración → Caja`, `Sucursal → Caja` e `Informes → Caja` completos). Puede
+  que no existan como función separada en SIAP, o que vivan en otro lugar no explorado. No
+  construir nada sin volver a relevar.
+- **Elegir entre varias cajas cerradas antiguas para reabrir** — solo se ofrece la última cerrada
+  de la sucursal, igual que el "periodo anterior" (singular) de SIAP. Si en el futuro se necesita
+  reabrir una caja más vieja, es una decisión de producto aparte (probablemente no deseable: abre
+  la puerta a reescribir historia contable ya cerrada hace tiempo).

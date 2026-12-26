@@ -25,11 +25,42 @@ export function antiguedad(sesion: Sesion) {
   return pedir<Antiguedad>(sesion, "/v1/collections/aging");
 }
 
+export interface MovimientoCuenta {
+  kind: string;
+  debitMinor: string;
+  creditMinor: string;
+  occurred_at: string;
+  entry_id: string;
+  source_type: string | null;
+  source_id: string | null;
+  payment_status: string | null;
+}
+
 export function cuentaCorriente(sesion: Sesion, patientId: string) {
   return pedir<{
     balanceMinor: string;
-    movements: { kind: string; debitMinor: string; creditMinor: string; occurred_at: string }[];
+    movements: MovimientoCuenta[];
   }>(sesion, `/v1/finance/patients/${patientId}/account`);
+}
+
+/** Anular un cobro (HU-131, HU-107): revierte el pago completo con un asiento contrario. */
+export function anularCobro(sesion: Sesion, paymentId: string, reason: string) {
+  return pedir<{ status: string }>(sesion, `/v1/collections/payments/${paymentId}/reverse`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+/** Reembolsar total o parcialmente un cobro (HU-131, HU-060). */
+export function reembolsarCobro(
+  sesion: Sesion,
+  paymentId: string,
+  input: { amount: string; reason: string },
+) {
+  return pedir<{ entryId: string }>(sesion, `/v1/finance/payments/${paymentId}/refund`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export function registrarCobro(

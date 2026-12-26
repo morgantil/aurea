@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import { pesos } from "../api.ts";
 import {
   antiguedad,
+  anularCobro,
   cuentaCorriente,
   type FilaAntiguedad,
   imputarCobro,
+  type MovimientoCuenta,
+  reembolsarCobro,
   registrarCobro,
 } from "../api-cobros.ts";
 import { Cargando } from "../componentes/Cargando.tsx";
@@ -33,15 +36,19 @@ const TRAMOS: { clave: keyof FilaAntiguedad; texto: string }[] = [
 export function Cobros({ sesion, branchId }: { sesion: Sesion; branchId: string }) {
   const [datos, setDatos] = useState<{ asOf: string; clients: FilaAntiguedad[] } | null>(null);
   const [seleccionado, setSeleccionado] = useState<FilaAntiguedad | null>(null);
-  const [movimientos, setMovimientos] = useState<
-    { kind: string; debitMinor: string; creditMinor: string }[]
-  >([]);
+  const [movimientos, setMovimientos] = useState<MovimientoCuenta[]>([]);
   const [monto, setMonto] = useState("");
   const [medio, setMedio] = useState("cash");
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   const [refresco, setRefresco] = useState(0);
+  const [accionPago, setAccionPago] = useState<{
+    paymentId: string;
+    tipo: "anular" | "reembolsar";
+  } | null>(null);
+  const [motivoPago, setMotivoPago] = useState("");
+  const [montoReembolso, setMontoReembolso] = useState("");
 
   useEffect(() => {
     // `refresco` es el disparador explícito de recarga; se lee para que la dependencia sea real
@@ -69,11 +76,47 @@ export function Cobros({ sesion, branchId }: { sesion: Sesion; branchId: string 
     setAviso(null);
     setError(null);
     setMonto("");
+    setAccionPago(null);
+    setMotivoPago("");
+    setMontoReembolso("");
     try {
       const cuenta = await cuentaCorriente(sesion, fila.patientId);
       setMovimientos(cuenta.movements.slice(0, 8));
     } catch {
       setMovimientos([]);
+    }
+  }
+
+  async function confirmarAccionPago() {
+    if (!accionPago || !seleccionado) return;
+    if (!motivoPago.trim()) {
+      setError("El motivo es obligatorio.");
+      return;
+    }
+    setError(null);
+    try {
+      if (accionPago.tipo === "anular") {
+        await anularCobro(sesion, accionPago.paymentId, motivoPago);
+        setAviso("Cobro anulado.");
+      } else {
+        if (!montoReembolso) {
+          setError("El importe a reembolsar es obligatorio.");
+          return;
+        }
+        await reembolsarCobro(sesion, accionPago.paymentId, {
+          amount: montoReembolso,
+          reason: motivoPago,
+        });
+        setAviso("Reembolso registrado.");
+      }
+      setAccionPago(null);
+      setMotivoPago("");
+      setMontoReembolso("");
+      const cuenta = await cuentaCorriente(sesion, seleccionado.patientId);
+      setMovimientos(cuenta.movements.slice(0, 8));
+      setRefresco((valor) => valor + 1);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos registrar la operación.");
     }
   }
 
@@ -245,16 +288,85 @@ export function Cobros({ sesion, branchId }: { sesion: Sesion; branchId: string 
                 Últimos movimientos
               </h3>
               <ul className="lista-simple">
-                {movimientos.map((movimiento) => (
-                  <li key={`${movimiento.kind}-${movimiento.debitMinor}-${movimiento.creditMinor}`}>
-                    {movimiento.kind === "sale" ? "Venta" : "Cobro"} ·{" "}
-                    {movimiento.debitMinor !== "0"
-                      ? `debe ${pesos(movimiento.debitMinor)}`
-                      : `paga ${pesos(movimiento.creditMinor)}`}
-                  </li>
-                ))}
+                {movimientos.map((movimiento) => {
+                  const paymentId =
+                    movimiento.kind === "payment" && movimiento.payment_status === "settled"
+                      ? movimiento.source_id
+                      : null;
+                  return (
+                    <li key={movimiento.entry_id}>
+                      {movimiento.kind === "sale" ? "Venta" : "Cobro"} ·{" "}
+                      {movimiento.debitMinor !== "0"
+                        ? `debe ${pesos(movimiento.debitMinor)}`
+                        : `paga ${pesos(movimiento.creditMinor)}`}
+                      {paymentId ? (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            className="chico secundario"
+                            onClick={() => {
+                              setAccionPago({ paymentId, tipo: "anular" });
+                              setMotivoPago("");
+                              setMontoReembolso("");
+                            }}
+                          >
+                            Anular
+                          </button>{" "}
+                          <button
+                            type="button"
+                            className="chico secundario"
+                            onClick={() => {
+                              setAccionPago({ paymentId, tipo: "reembolsar" });
+                              setMotivoPago("");
+                              setMontoReembolso("");
+                            }}
+                          >
+                            Reembolsar
+                          </button>
+                        </>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             </>
+          ) : null}
+
+          {accionPago ? (
+            <div className="campo" style={{ marginBlockStart: "1rem" }}>
+              <h3 className="titulo-seccion">
+                {accionPago.tipo === "anular" ? "Anular cobro" : "Reembolsar cobro"}
+              </h3>
+              {accionPago.tipo === "reembolsar" ? (
+                <>
+                  <label htmlFor="monto-reembolso">Importe a reembolsar</label>
+                  <input
+                    id="monto-reembolso"
+                    type="text"
+                    inputMode="decimal"
+                    value={montoReembolso}
+                    onChange={(evento) => setMontoReembolso(evento.target.value)}
+                    placeholder="100.00"
+                  />
+                </>
+              ) : null}
+              <label htmlFor="motivo-pago">Motivo (obligatorio)</label>
+              <input
+                id="motivo-pago"
+                type="text"
+                value={motivoPago}
+                onChange={(evento) => setMotivoPago(evento.target.value)}
+              />
+              <div style={{ marginBlockStart: "0.5rem" }}>
+                <button type="button" onClick={() => void confirmarAccionPago()}>
+                  Confirmar
+                </button>{" "}
+                <button type="button" className="secundario" onClick={() => setAccionPago(null)}>
+                  Cancelar
+                </button>
+              </div>
+            </div>
           ) : null}
         </section>
       ) : null}

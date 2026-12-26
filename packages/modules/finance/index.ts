@@ -29,6 +29,7 @@ export {
   enablePaymentMethodBranch,
   ensureAccount,
   type FinanceContext,
+  lastClosedCashSession,
   listPaymentMethodBranches,
   listPaymentMethodConfig,
   openCashSession,

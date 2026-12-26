@@ -28,9 +28,11 @@ import {
   disablePaymentMethodBranch,
   enablePaymentMethodBranch,
   type FinanceContext,
+  lastClosedCashSession,
   listPaymentMethodBranches,
   listPaymentMethodConfig,
   openCashSession,
+  refundPayment,
   registerPayment,
   reopenCashSession,
   setPaymentMethodCost,
@@ -73,6 +75,19 @@ async function marcarSucursalDeLaCaja(
 async function marcarSucursalDeLaVenta(request: FastifyRequest, saleId: string): Promise<void> {
   const fila = await withTenantTx(contexto(request), async (tx) => {
     const { rows } = await tx.query("SELECT branch_id FROM sales.sale WHERE id = $1", [saleId]);
+    return rows[0] as { branch_id?: string } | undefined;
+  });
+  if (fila?.branch_id) {
+    (request.query as Record<string, unknown>).branchId = fila.branch_id;
+  }
+}
+
+/** Mismo criterio que `marcarSucursalDeLaCaja`: resuelve la sucursal del pago antes del permiso. */
+async function marcarSucursalDelPago(request: FastifyRequest, paymentId: string): Promise<void> {
+  const fila = await withTenantTx(contexto(request), async (tx) => {
+    const { rows } = await tx.query("SELECT branch_id FROM finance.payment WHERE id = $1", [
+      paymentId,
+    ]);
     return rows[0] as { branch_id?: string } | undefined;
   });
   if (fila?.branch_id) {
@@ -349,6 +364,50 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
         },
       });
       reply.send({ cashSessionId: id, status: "open" });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Última caja cerrada de una sucursal (HU-131): para ofrecer "Reabrir caja" sin pedir el ID. */
+  app.get("/v1/finance/cash/branch/:branchId/last-closed", async (request, reply) => {
+    try {
+      await requirePermission("finance.cash.read", "branchId")(request as AuthedRequest, reply);
+      const { branchId } = request.params as { branchId: string };
+      const resultado = await lastClosedCashSession(contexto(request), branchId);
+      if (!resultado) {
+        throw new DomainError("NOT_FOUND", "no hay ninguna caja cerrada en esta sucursal", {
+          branchId,
+        });
+      }
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Reembolso parcial o total de un cobro (HU-131, HU-060): permiso sensible, igual que la reversa. */
+  app.post("/v1/finance/payments/:id/refund", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      await marcarSucursalDelPago(request, id);
+      await requirePermission("finance.payment.refund")(request as AuthedRequest, reply);
+      const body = request.body as { amount?: string; reason?: string };
+      if (!body?.amount || !body?.reason) {
+        throw new DomainError("VALIDATION_FAILED", "amount y reason son obligatorios");
+      }
+      const resultado = await refundPayment(contexto(request), {
+        paymentId: id,
+        amountMinor: parse(body.amount, monedaDelTenant(request.headers)).amount,
+        reason: body.reason,
+      });
+      await recordAccess(contexto(request), {
+        action: "finance.payment.refunded",
+        entityType: "payment",
+        entityId: id,
+        detail: { amountMinor: body.amount, reason: body.reason },
+      });
+      reply.send(resultado);
     } catch (error) {
       fallo(reply, error);
     }

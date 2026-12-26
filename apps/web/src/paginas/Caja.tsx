@@ -5,7 +5,9 @@ import {
   cerrarCaja,
   pesos,
   type ResumenCaja,
+  reabrirCaja,
   resumenCaja,
+  ultimaCajaCerrada,
 } from "../api.ts";
 import { Cargando } from "../componentes/Cargando.tsx";
 import type { Sesion } from "../sesion.ts";
@@ -33,6 +35,11 @@ export function Caja({ sesion, branchId }: { sesion: Sesion; branchId: string })
   const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   const [refresco, setRefresco] = useState(0);
+  const [cajaCerrada, setCajaCerrada] = useState<{
+    cashSessionId: string;
+    closedAt: string;
+  } | null>(null);
+  const [motivoReapertura, setMotivoReapertura] = useState("");
 
   useEffect(() => {
     // `refresco` es el disparador explícito de recarga; se lee para que la dependencia sea real
@@ -47,11 +54,14 @@ export function Caja({ sesion, branchId }: { sesion: Sesion; branchId: string })
         if (cancelado) return;
         if (abierta?.cashSessionId) {
           setSesionCaja(abierta.cashSessionId);
+          setCajaCerrada(null);
           const datos = await resumenCaja(sesion, abierta.cashSessionId);
           if (!cancelado) setResumen(datos);
         } else {
           setSesionCaja(null);
           setResumen(null);
+          const cerrada = await ultimaCajaCerrada(sesion, branchId);
+          if (!cancelado) setCajaCerrada(cerrada);
         }
       } catch (fallo) {
         if (!cancelado) {
@@ -74,6 +84,20 @@ export function Caja({ sesion, branchId }: { sesion: Sesion; branchId: string })
       setRefresco((valor) => valor + 1);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos abrir la caja.");
+    }
+  }
+
+  async function reabrirLaCaja() {
+    if (!cajaCerrada || !motivoReapertura.trim()) return;
+    setError(null);
+    setAviso(null);
+    try {
+      await reabrirCaja(sesion, cajaCerrada.cashSessionId, motivoReapertura);
+      setAviso("Caja reabierta.");
+      setMotivoReapertura("");
+      setRefresco((valor) => valor + 1);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos reabrir la caja.");
     }
   }
 
@@ -143,6 +167,32 @@ export function Caja({ sesion, branchId }: { sesion: Sesion; branchId: string })
           <button type="button" onClick={() => void abrirLaCaja()}>
             Abrir caja
           </button>
+
+          {cajaCerrada ? (
+            <div className="campo" style={{ marginBlockStart: "1.5rem" }}>
+              <h3 className="titulo-seccion">Reabrir caja</h3>
+              <p className="ayuda">
+                La última caja de esta sucursal se cerró el{" "}
+                {new Date(cajaCerrada.closedAt).toLocaleString()}.
+              </p>
+              <label htmlFor="motivo-reapertura">Motivo de la reapertura</label>
+              <textarea
+                id="motivo-reapertura"
+                rows={3}
+                value={motivoReapertura}
+                onChange={(e) => setMotivoReapertura(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                className="secundario"
+                onClick={() => void reabrirLaCaja()}
+                disabled={!motivoReapertura.trim()}
+              >
+                Reabrir caja
+              </button>
+            </div>
+          ) : null}
         </section>
       ) : (
         <>

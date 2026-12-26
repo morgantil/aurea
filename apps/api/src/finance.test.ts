@@ -594,3 +594,116 @@ describe("comprobante fiscal contra el adaptador simulado (COB-08/COB-09, HU-120
     ).toBe(true);
   });
 });
+
+describe("reembolso de un cobro y última caja cerrada (HU-131)", () => {
+  const SUCURSAL = "dddddddd-0000-4000-8000-00000000000d";
+  let pacienteId = "";
+  let sesionId = "";
+  let pagoId = "";
+
+  beforeAll(async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Reembolso Prueba", document: `RF${Date.now().toString().slice(-7)}` },
+    });
+    pacienteId = paciente.json().patientId;
+
+    const apertura = await app.inject({
+      method: "POST",
+      url: "/v1/finance/cash/open",
+      headers,
+      payload: { branchId: SUCURSAL, opening: "0.00" },
+    });
+    sesionId = apertura.json().cashSessionId;
+
+    const pago = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers,
+      payload: { patientId: pacienteId, branchId: SUCURSAL, method: "cash", amount: "300.00" },
+    });
+    pagoId = pago.json().paymentId;
+  });
+
+  it("sin caja cerrada en la sucursal, no hay ninguna para reabrir", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/finance/cash/branch/${SUCURSAL}/last-closed`,
+      headers,
+    });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it("el reembolso exige amount y reason", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/finance/payments/${pagoId}/refund`,
+      headers,
+      payload: {},
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("sin el permiso de reembolso, se rechaza con 403", async () => {
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/finance/payments/${pagoId}/refund`,
+      headers: sinPermiso.headers,
+      payload: { amount: "100.00", reason: "igual lo intento" },
+    });
+    expect(response.statusCode).toBe(403);
+  });
+
+  it("reembolsa parcialmente un cobro y baja el saldo del paciente a favor", async () => {
+    const antes = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${pacienteId}/account`,
+      headers,
+    });
+    const saldoAntes = Number(antes.json().balanceMinor);
+
+    const reembolso = await app.inject({
+      method: "POST",
+      url: `/v1/finance/payments/${pagoId}/refund`,
+      headers,
+      payload: { amount: "100.00", reason: "el paciente pagó de más" },
+    });
+    expect(reembolso.statusCode, JSON.stringify(reembolso.json())).toBe(200);
+    expect(reembolso.json().entryId).toBeTruthy();
+
+    const despues = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${pacienteId}/account`,
+      headers,
+    });
+    expect(Number(despues.json().balanceMinor)).toBe(saldoAntes + 10000);
+  });
+
+  it("al cerrar la caja de la sucursal, queda disponible para reabrir", async () => {
+    const cierre = await app.inject({
+      method: "POST",
+      url: `/v1/finance/cash/${sesionId}/close`,
+      headers,
+      payload: { counted: "200.00", reason: "arqueo de prueba HU-131" },
+    });
+    expect(cierre.statusCode, JSON.stringify(cierre.json())).toBe(200);
+
+    const ultima = await app.inject({
+      method: "GET",
+      url: `/v1/finance/cash/branch/${SUCURSAL}/last-closed`,
+      headers,
+    });
+    expect(ultima.statusCode, JSON.stringify(ultima.json())).toBe(200);
+    expect(ultima.json().cashSessionId).toBe(sesionId);
+    expect(ultima.json().closedAt).toBeTruthy();
+  });
+});

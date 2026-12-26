@@ -12,11 +12,14 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 
 ## Impacto alto — lo que un usuario de SIAP notaría primero
 
-- [ ] **`FIN` — notas de crédito, cierre de período, conciliación de medios de pago,
-  transferencias entre cajas.** Cuatro piezas del módulo de caja/finanzas que SIAP tiene
-      (`Administración → Caja` tiene "Medios de pago" y "Monedas" con conversión, ya vistos en vivo;
-      falta relevar notas de crédito/cierre/conciliación/transferencias puntualmente). Todos
-      `Should`. Alto impacto: se usan todos los días en la operación de caja.
+- [x] **`FIN` — notas de crédito y cierre de período.** Resuelto por `HU-131`: botón de "Anular"
+      y "Reembolsar" en `Cobros.tsx` (cablea `reversePayment`/`refundPayment`) y botón de "Reabrir
+      caja" en `Caja.tsx` (cablea `reopenCashSession`).
+- [ ] **`FIN` — conciliación de medios de pago y transferencias entre cajas.** No se encontró
+      evidencia de ninguna de las dos cosas en el relevamiento en vivo del 2026-12-26 (ni pantalla,
+      ni reporte, ni opción de menú) — es posible que no existan como función separada en SIAP, o
+      que vivan en otro lugar no explorado todavía. **No construir nada sin volver a relevar**;
+      dejar pendiente hasta confirmar si existen y dónde.
 - [ ] **`INV-07` — Compras y recepción contra orden de compra.** No existe en AUREA. Confirmar
       contra el flujo real de SIAP (no relevado todavía en esta vuelta).
 - [ ] **`INV-08` — Costo promedio ponderado real.** Parcial en AUREA. SIAP lo calcula al cargar
@@ -68,6 +71,7 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 - `HU-128` — protocolos y paquetes: listado, detalle, edición y precio cerrado (`CAT-03`)
 - `HU-129` — actualización masiva de precios con vista previa obligatoria (`CAT-06`)
 - `HU-130` — costos y comisiones por procedimiento (`CAT-07`)
+- `HU-131` — anular cobro (nota de crédito) y reapertura de caja en pantalla (`FIN`)
 
 ## Cómo se calculó el número aproximado de avance
 

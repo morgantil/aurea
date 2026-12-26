@@ -150,6 +150,22 @@ export function cerrarCaja(sesion: Sesion, id: string, counted: string, reason?:
   });
 }
 
+/** Última caja cerrada de la sucursal (HU-131): null si no hay ninguna. */
+export function ultimaCajaCerrada(sesion: Sesion, branchId: string) {
+  return pedir<{ cashSessionId: string; closedAt: string } | null>(
+    sesion,
+    `/v1/finance/cash/branch/${branchId}/last-closed`,
+  ).catch(() => null);
+}
+
+/** Reabrir la última caja cerrada (HU-131): exige motivo. */
+export function reabrirCaja(sesion: Sesion, id: string, reason: string) {
+  return pedir<{ cashSessionId: string; status: string }>(sesion, `/v1/finance/cash/${id}/reopen`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
 export function cobro(
   sesion: Sesion,
   input: { patientId: string; branchId: string; method: string; amount: string },

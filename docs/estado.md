@@ -1444,6 +1444,49 @@ el archivo), `pnpm typecheck` (39/39), `pnpm test` (1249/1250 salvo el mismo roj
 `boundaries.test.ts`), `check:rls`, `check:authz`, `check:historias` y `check:boundaries` en verde
 (mismos 2 ciclos preexistentes de `comms`), `pnpm --filter web build` sin errores.
 
+## HU-131 — anular cobro (nota de crédito) y reapertura de caja en pantalla
+
+El backlog agrupaba "notas de crédito, cierre de período, conciliación de medios de pago,
+transferencias entre cajas" bajo un solo ítem `FIN`, sin relevar en vivo. El relevamiento confirmó
+que **"notas de crédito" no es una pantalla**: es el reporte `Informes → Notas de Crédito`
+(uno de los cuatro "Pilares" diarios de SIAP), que lista líneas de importe negativo contra una
+venta — se genera como efecto de anular o reembolsar un cobro, no como una acción propia. "Cierre
+de período" es literalmente "Cerrar caja" (`Balance actual → Cerrar caja`, con arqueo) más
+"Reabrir periodo anterior". **No se encontró evidencia** de "conciliación de medios de pago" ni
+"transferencias entre cajas" en ningún menú, pantalla ni reporte — quedan pendientes de confirmar,
+sin construir nada (regla 2 de `AGENTS.md`).
+
+El hallazgo central: el equivalente funcional de "notas de crédito" ya existía en el backend de
+AUREA, sin ningún botón. `reversePayment` (`HU-107`) anula un cobro completo con asiento contrario
+y ya tenía ruta (`POST /v1/collections/payments/:id/reverse`). `refundPayment` (`HU-060`) hace un
+reembolso parcial o total, pero **nunca había tenido ruta HTTP** — la propia historia `HU-060` ya
+decía que el botón "queda para cuando se construya". De la misma forma, `reopenCashSession` ya
+existía y tenía ruta (`POST /v1/finance/cash/:id/reopen`), pero `Caja.tsx` nunca ofrecía reabrir.
+
+Lo construido: nueva ruta `POST /v1/finance/payments/:id/refund` (permiso nuevo
+`finance.payment.refund`, sensible, alcance sucursal) que cablea `refundPayment` por primera vez;
+nueva ruta de solo lectura `GET /v1/finance/cash/branch/:branchId/last-closed` (misma lógica que
+la de caja abierta) para que la pantalla sepa qué caja ofrecer reabrir; `accountStatement` ahora
+expone `source_type`/`source_id`/`payment_status` por movimiento (ya estaban en
+`finance.journal_entry`, no hizo falta migración). En `Cobros.tsx`, cada movimiento de cobro
+vigente (`kind === "payment"`, `payment_status === "settled"`) muestra "Anular" y "Reembolsar" con
+motivo obligatorio; al anular o reembolsar deja de ofrecer los botones sobre ese movimiento. En
+`Caja.tsx`, si no hay caja abierta pero sí una cerrada reciente de la sucursal, aparece "Reabrir
+caja" con motivo obligatorio antes de la opción de abrir una nueva.
+
+Fuera de alcance, explícito: el reembolso online (`payments.refund.write`/`refundBalancePayment`,
+sobre `payments.payment_intent`) no se tocó — vincularlo a una fila del estado de cuenta del
+paciente requiere investigar la relación entre esa entidad y `finance.payment`, que no se hizo
+esta vez (queda en `pendientes.md`). Reabrir caja solo ofrece la última cerrada de la sucursal, no
+una lista — igual que el singular "periodo anterior" de SIAP.
+
+Verificado: 5 pruebas nuevas en `apps/api/src/finance.test.ts` (refund con/sin permiso, sin
+motivo/importe, reembolso parcial que corrige el saldo, última caja cerrada disponible para
+reabrir), `pnpm typecheck` (39/39), `pnpm test` (1254/1255, el mismo rojo preexistente de
+`boundaries.test.ts`), `check:rls`, `check:authz` (161/171 rutas mutantes con permiso, incluye la
+nueva), `check:historias` y `check:boundaries` en verde (mismos 2 ciclos preexistentes de `comms`),
+`pnpm --filter web build` sin errores.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

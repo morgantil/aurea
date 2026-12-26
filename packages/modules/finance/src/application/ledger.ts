@@ -417,9 +417,11 @@ export async function accountStatement(
     const accountId = cuenta.rows[0].id as string;
 
     const { rows } = await tx.query(
-      `SELECT l.debit_minor, l.credit_minor, e.kind, e.occurred_at, e.memo, e.id AS entry_id
+      `SELECT l.debit_minor, l.credit_minor, e.kind, e.occurred_at, e.memo, e.id AS entry_id,
+              e.source_type, e.source_id, p.status AS payment_status
          FROM finance.journal_line l
          JOIN finance.journal_entry e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id
+         LEFT JOIN finance.payment p ON p.tenant_id = e.tenant_id AND p.id = e.source_id
         WHERE l.account_id = $1
         ORDER BY e.occurred_at DESC
         LIMIT $2`,
@@ -645,6 +647,27 @@ export async function reopenCashSession(
       previousCountedMinor: String(fila.counted_minor ?? 0),
       previousDifferenceMinor: String(fila.difference_minor ?? 0),
     };
+  });
+}
+
+/**
+ * Última caja cerrada de una sucursal (HU-131): la pantalla la necesita para ofrecer "Reabrir
+ * caja" sin que el usuario tenga que conocer el ID. Solo la más reciente, igual que el botón
+ * "Reabrir periodo anterior" de SIAP (singular, no una lista para elegir).
+ */
+export async function lastClosedCashSession(
+  context: FinanceContext,
+  branchId: string,
+): Promise<{ cashSessionId: string; closedAt: string } | null> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, closed_at FROM finance.cash_session
+        WHERE branch_id = $1 AND status = 'closed'
+        ORDER BY closed_at DESC LIMIT 1`,
+      [branchId],
+    );
+    if (!rows[0]) return null;
+    return { cashSessionId: rows[0].id as string, closedAt: rows[0].closed_at as string };
   });
 }
 
