@@ -1777,6 +1777,13 @@ limpio, `pnpm typecheck` completo (39/39), `check:rls` (136 tablas, +1 por `crm.
 intermitente de `scheduling.test.ts`). `pnpm lint` y `check:boundaries` fallan igual que antes
 (deuda preexistente ya documentada).
 
+## `ORG-08`, `ORG-10`, `REP-12` — diferidos por decisión (`ADR-025`)
+
+Se revisó el SIAP real antes de escribir sus historias: ninguno de los tres existe en producción
+(sin agrupación de sucursales, sin panel consolidado multi-sucursal, sin constructor de reportes
+— solo un catálogo fijo). Construirlos violaría la regla de no agregar nada que SIAP no tenga.
+Pasan de `🔴` a `⚪` en `cobertura-requisitos.md`. No implica código ni rama nueva.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

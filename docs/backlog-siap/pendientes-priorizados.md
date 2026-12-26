@@ -60,8 +60,12 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 
 ## De nicho, o que requieren definición de producto antes de tocar código
 
-- [ ] **`ORG-08/10`** — agrupación de sucursales y vista consolidada. `Could`.
-- [ ] **`REP-12`** — constructor de reportes a medida. `Could`.
+- [x] **`ORG-08/10`** — agrupación de sucursales y vista consolidada. `Could`. Resuelto
+      2026-12-26: verificado en el SIAP real, ninguna pantalla los tiene. Diferido por decisión
+      (`ADR-025`), no se construye.
+- [x] **`REP-12`** — constructor de reportes a medida. `Could`. Resuelto 2026-12-26: verificado en
+      el SIAP real, es un catálogo fijo de reportes sin constructor. Diferido por decisión
+      (`ADR-025`), no se construye.
 - [ ] **`CPL-01/02/03/05/06/07`** — el copiloto hoy es un MVP de preguntas fijas; la arquitectura
       real (catálogo de métricas administrable, herramientas elegidas por el modelo, alertas
       proactivas, dictado a ficha, cuotas por plan) es un proyecto grande aparte, no una historia

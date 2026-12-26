@@ -4497,3 +4497,14 @@ Queda fuera de esta historia, documentado como pendiente:
   `✅` antes de esta historia, sin que estuviera construido (el único `🔴` que la fila reconocía
   era `CLI-14`, grupos familiares). Esta historia corrige esa fila para que `CLI-04` sea `✅` por
   estar realmente construido, no por arrastre de un conteo previo erróneo.
+
+## 2026-12-26 — `ORG-08`, `ORG-10`, `REP-12`: diferidos por no existir en SIAP (`ADR-025`)
+
+Antes de escribir sus historias se inspeccionó el SIAP real siguiendo la metodología vigente
+(relevar la pantalla antes de clonarla, nunca confiar solo en el análisis funcional). Resultado:
+ninguno de los tres existe — "Sucursales y consultorios" no tiene concepto de agrupación ni
+permisos por grupo, no hay ningún panel consolidado multi-sucursal en toda la aplicación, y
+"Informes" es un catálogo fijo de reportes predefinidos sin constructor. Construirlos violaría la
+regla explícita del proyecto de no agregar nada que SIAP no tenga. Se documentó en `ADR-025` y
+pasaron de `🔴` a `⚪` en `cobertura-requisitos.md`; se marcaron resueltos (no construidos, sino
+descartados) en `docs/backlog-siap/pendientes-priorizados.md`.
