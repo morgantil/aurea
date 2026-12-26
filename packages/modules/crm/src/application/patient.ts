@@ -507,3 +507,70 @@ export async function updatePatientContact(
     return actualizado;
   });
 }
+
+export interface TimelinePage {
+  events: { kind: string; occurredAt: string; summary: string }[];
+}
+
+/**
+ * Línea de tiempo unificada del cliente (CLI-09): turnos, ventas, pagos, comunicaciones,
+ * documentos y accesos al portal, en una sola lista ordenada por fecha. La paginación ocurre en
+ * la consulta SQL (LIMIT/OFFSET), no sobre una lista completa traída a memoria.
+ */
+export async function patientTimeline(
+  context: CrmContext,
+  patientId: string,
+  options: { limit?: number; offset?: number } = {},
+): Promise<TimelinePage> {
+  const limit = Math.min(options.limit ?? 20, 100);
+  const offset = Math.max(options.offset ?? 0, 0);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `WITH eventos AS (
+         SELECT 'turno' AS kind, a.starts_at AS occurred_at,
+                'Turno · ' || a.status AS summary
+           FROM scheduling.appointment a
+          WHERE a.patient_id = $1
+         UNION ALL
+         SELECT 'venta', s.converted_at,
+                'Venta · ' || s.status || ' · ' || s.total_minor::text
+           FROM sales.sale s
+          WHERE s.patient_id = $1
+         UNION ALL
+         SELECT 'pago', p.created_at,
+                'Pago · ' || p.method || ' · ' || p.amount_minor::text
+           FROM finance.payment p
+          WHERE p.patient_id = $1
+         UNION ALL
+         SELECT 'comunicacion', coalesce(m.sent_at, m.created_at),
+                'Comunicación · ' || m.channel || coalesce(' · ' || m.subject, '')
+           FROM comms.message m
+          WHERE m.patient_id = $1
+         UNION ALL
+         SELECT 'documento', d.created_at,
+                'Documento · ' || d.filename
+           FROM documents.document d
+          WHERE d.owner_type = 'patient' AND d.owner_id = $1
+         UNION ALL
+         SELECT 'acceso', pa.created_at,
+                'Acceso al portal'
+           FROM portal.activity pa
+          WHERE pa.patient_id = $1 AND pa.action = 'login'
+       )
+       SELECT kind, occurred_at, summary
+         FROM eventos
+        ORDER BY occurred_at DESC
+        LIMIT $2 OFFSET $3`,
+      [patientId, limit, offset],
+    );
+
+    const events = rows.map((row: { kind: string; occurred_at: string; summary: string }) => ({
+      kind: row.kind,
+      occurredAt: new Date(row.occurred_at).toISOString(),
+      summary: row.summary,
+    }));
+
+    return { events };
+  });
+}

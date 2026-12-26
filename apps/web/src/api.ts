@@ -561,6 +561,38 @@ export function ventasDelPaciente(sesion: Sesion, id: string) {
   }>(sesion, `/v1/sales/patients/${id}/sales`);
 }
 
+export interface LineaDeTiempo {
+  events: { kind: string; occurredAt: string; summary: string }[];
+}
+
+/** Línea de tiempo unificada del cliente (CLI-09): paginada en el servidor. */
+export function lineaDeTiempoDelPaciente(sesion: Sesion, id: string, offset = 0, limit = 10) {
+  return pedir<LineaDeTiempo>(
+    sesion,
+    `/v1/crm/patients/${id}/timeline?limit=${limit}&offset=${offset}`,
+  );
+}
+
+/** Texto legible del tipo de evento de la línea de tiempo. */
+export function textoTipoEventoTimeline(kind: string): string {
+  switch (kind) {
+    case "turno":
+      return "Turno";
+    case "venta":
+      return "Venta";
+    case "pago":
+      return "Pago";
+    case "comunicacion":
+      return "Comunicación";
+    case "documento":
+      return "Documento";
+    case "acceso":
+      return "Acceso al portal";
+    default:
+      return kind;
+  }
+}
+
 /** Texto legible del estado del cliente. */
 export function textoEstadoPaciente(status: string): string {
   const mapa: Record<string, string> = {

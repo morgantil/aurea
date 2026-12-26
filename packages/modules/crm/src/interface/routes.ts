@@ -23,6 +23,7 @@ import {
   createTag,
   getPatient,
   listTags,
+  patientTimeline,
   searchPatients,
   setConsent,
   updatePatientContact,
@@ -130,6 +131,24 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
       const authed = request as AuthedRequest;
       const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.send(await getPatient(contexto(request), id, restrictToOwner));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Línea de tiempo unificada del cliente (CLI-09): turnos, ventas, pagos, comunicaciones,
+   * documentos y accesos, ordenados por fecha y paginados en la consulta SQL. */
+  app.get("/v1/crm/patients/:id/timeline", async (request, reply) => {
+    try {
+      await requirePermission("crm.patient.read")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const query = request.query as { limit?: string; offset?: string };
+      reply.send(
+        await patientTimeline(contexto(request), id, {
+          ...(query.limit ? { limit: Number(query.limit) } : {}),
+          ...(query.offset ? { offset: Number(query.offset) } : {}),
+        }),
+      );
     } catch (error) {
       fallo(reply, error);
     }

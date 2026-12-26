@@ -5,9 +5,11 @@ import {
   cuentaPaciente,
   type FichaPaciente,
   fichaPaciente,
+  lineaDeTiempoDelPaciente,
   type Paciente,
   pesos,
   textoEstadoPaciente,
+  textoTipoEventoTimeline,
   ventasDelPaciente,
 } from "../api.ts";
 import { EditarPaciente } from "../componentes/EditarPaciente.tsx";
@@ -21,6 +23,8 @@ import type { Sesion } from "../sesion.ts";
  * tres letras y encontrar a la persona. El alta rápida pide lo mínimo y avisa si hay duplicados,
  * sin bloquear.
  */
+const TAMANO_PAGINA_TIMELINE = 10;
+
 export function Pacientes({ sesion }: { sesion: Sesion }) {
   const [consulta, setConsulta] = useState("");
   const [resultados, setResultados] = useState<Paciente[]>([]);
@@ -28,6 +32,10 @@ export function Pacientes({ sesion }: { sesion: Sesion }) {
   const [ficha, setFicha] = useState<FichaPaciente | null>(null);
   const [saldo, setSaldo] = useState<string>("0");
   const [ventas, setVentas] = useState<{ id: string; total_minor: string; status: string }[]>([]);
+  const [eventos, setEventos] = useState<{ kind: string; occurredAt: string; summary: string }[]>(
+    [],
+  );
+  const [hayMasEventos, setHayMasEventos] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [buscando, setBuscando] = useState(false);
@@ -58,21 +66,26 @@ export function Pacientes({ sesion }: { sesion: Sesion }) {
   useEffect(() => {
     if (!seleccionado) {
       setFicha(null);
+      setEventos([]);
+      setHayMasEventos(false);
       return;
     }
     void refresco;
     let cancelado = false;
     (async () => {
       try {
-        const [datos, cuenta, listaVentas] = await Promise.all([
+        const [datos, cuenta, listaVentas, timeline] = await Promise.all([
           fichaPaciente(sesion, seleccionado),
           cuentaPaciente(sesion, seleccionado),
           ventasDelPaciente(sesion, seleccionado),
+          lineaDeTiempoDelPaciente(sesion, seleccionado, 0, TAMANO_PAGINA_TIMELINE),
         ]);
         if (cancelado) return;
         setFicha(datos);
         setSaldo(cuenta.balanceMinor);
         setVentas(listaVentas.sales);
+        setEventos(timeline.events);
+        setHayMasEventos(timeline.events.length === TAMANO_PAGINA_TIMELINE);
       } catch (fallo) {
         if (!cancelado)
           setError(fallo instanceof Error ? fallo.message : "No pudimos abrir la ficha.");
@@ -82,6 +95,22 @@ export function Pacientes({ sesion }: { sesion: Sesion }) {
       cancelado = true;
     };
   }, [sesion, seleccionado, refresco]);
+
+  async function verMasEventos() {
+    if (!seleccionado) return;
+    try {
+      const siguiente = await lineaDeTiempoDelPaciente(
+        sesion,
+        seleccionado,
+        eventos.length,
+        TAMANO_PAGINA_TIMELINE,
+      );
+      setEventos((anteriores) => [...anteriores, ...siguiente.events]);
+      setHayMasEventos(siguiente.events.length === TAMANO_PAGINA_TIMELINE);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos traer más eventos.");
+    }
+  }
 
   async function alta(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -298,6 +327,27 @@ export function Pacientes({ sesion }: { sesion: Sesion }) {
                 </li>
               ))}
             </ul>
+          )}
+
+          <h3 className="titulo-seccion">Línea de tiempo</h3>
+          {eventos.length === 0 ? (
+            <p className="ayuda">Todavía no tiene actividad registrada.</p>
+          ) : (
+            <>
+              <ul className="lista-simple">
+                {eventos.map((evento) => (
+                  <li key={`${evento.kind}-${evento.occurredAt}-${evento.summary}`}>
+                    <strong>{textoTipoEventoTimeline(evento.kind)}</strong> ·{" "}
+                    {new Date(evento.occurredAt).toLocaleString("es-AR")} · {evento.summary}
+                  </li>
+                ))}
+              </ul>
+              {hayMasEventos ? (
+                <button type="button" className="secundario" onClick={verMasEventos}>
+                  Ver más
+                </button>
+              ) : null}
+            </>
           )}
         </section>
       ) : null}

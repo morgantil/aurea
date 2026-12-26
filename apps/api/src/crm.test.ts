@@ -460,3 +460,110 @@ describe("anonimización (CLI-17, HU-089)", () => {
     expect(JSON.stringify(entrada.detail)).not.toContain("nota sensible");
   });
 });
+
+describe("línea de tiempo unificada del cliente (CLI-09)", () => {
+  const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
+  let pacienteTimelineId = "";
+
+  beforeAll(async () => {
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Timeline Prueba", document: `T${Date.now().toString().slice(-8)}` },
+    });
+    pacienteTimelineId = alta.json().patientId;
+
+    // venta: por la API, igual patrón que el resto de la suite.
+    const quote = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId: pacienteTimelineId },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/lines`,
+      headers,
+      payload: { description: "Sesión", quantity: 1, unitPrice: "100.00" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/convert`,
+      headers,
+    });
+
+    // el resto de los eventos: inserción directa, para no tener que levantar servicio,
+    // profesional, sesión de caja, proveedor de mensajería y storage de documentos reales solo
+    // para esta prueba de lectura.
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.appointment
+           (tenant_id, branch_id, patient_id, service_id, professional_id, starts_at, ends_at, status)
+         VALUES ($1, $2, $3, gen_random_uuid(), gen_random_uuid(), now() - interval '10 days',
+                 now() - interval '10 days' + interval '30 minutes', 'attended')`,
+        [tenantId, BRANCH, pacienteTimelineId],
+      );
+      await tx.query(
+        `INSERT INTO finance.payment (tenant_id, patient_id, branch_id, method, amount_minor, created_at)
+         VALUES ($1, $2, $3, 'cash', 10000, now() - interval '20 days')`,
+        [tenantId, pacienteTimelineId, BRANCH],
+      );
+      await tx.query(
+        `INSERT INTO comms.message (tenant_id, channel, kind, patient_id, to_address, subject, body, status, created_at)
+         VALUES ($1, 'whatsapp', 'transactional', $2, '+5491100000000', 'Recordatorio', 'Hola', 'sent', now() - interval '30 days')`,
+        [tenantId, pacienteTimelineId],
+      );
+      await tx.query(
+        `INSERT INTO documents.document
+           (tenant_id, owner_type, owner_id, filename, content_type, size_bytes, sha256, storage_key, created_at)
+         VALUES ($1, 'patient', $2, 'consentimiento.pdf', 'application/pdf', 100, 'x', $3, now() - interval '40 days')`,
+        [tenantId, pacienteTimelineId, `timeline-${Date.now()}`],
+      );
+      await tx.query(
+        `INSERT INTO portal.activity (tenant_id, patient_id, action, created_at)
+         VALUES ($1, $2, 'login', now() - interval '50 days')`,
+        [tenantId, pacienteTimelineId],
+      );
+    });
+  });
+
+  it("mezcla turnos, ventas, pagos, comunicaciones, documentos y accesos en orden cronológico", async () => {
+    const respuesta = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients/${pacienteTimelineId}/timeline?limit=10`,
+      headers,
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(200);
+    const eventos = respuesta.json().events as { kind: string; occurredAt: string }[];
+    const kinds = eventos.map((e) => e.kind);
+    expect(kinds).toEqual(["venta", "turno", "pago", "comunicacion", "documento", "acceso"]);
+    for (let i = 1; i < eventos.length; i++) {
+      const anterior = eventos[i - 1];
+      const actual = eventos[i];
+      if (!anterior || !actual) throw new Error("evento inesperadamente ausente");
+      expect(new Date(anterior.occurredAt).getTime()).toBeGreaterThanOrEqual(
+        new Date(actual.occurredAt).getTime(),
+      );
+    }
+  });
+
+  it("pagina en el servidor: la segunda página no repite la primera", async () => {
+    const primera = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients/${pacienteTimelineId}/timeline?limit=3&offset=0`,
+      headers,
+    });
+    const segunda = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients/${pacienteTimelineId}/timeline?limit=3&offset=3`,
+      headers,
+    });
+    expect(primera.json().events).toHaveLength(3);
+    expect(segunda.json().events).toHaveLength(3);
+    const primerosKinds = (primera.json().events as { kind: string }[]).map((e) => e.kind);
+    const segundosKinds = (segunda.json().events as { kind: string }[]).map((e) => e.kind);
+    expect(primerosKinds).not.toEqual(segundosKinds);
+  });
+});

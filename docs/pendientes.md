@@ -4368,3 +4368,14 @@ Séptimo ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentad
   es una decisión de producto aparte.
 - **Umbral configurable de "clientes en riesgo"** — se usa 360 días fijo, igual que la regla
   relevada de "Cartera Pasiva" de SIAP (no hay evidencia de que sea configurable ahí tampoco).
+
+## HU-135 — Línea de tiempo unificada del cliente (CLI-09)
+
+Octavo ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado como pendiente:
+
+- **Filtrar la línea de tiempo por tipo de evento** (solo turnos, solo pagos, etc.) — SIAP
+  tampoco tiene esta vista unificada para comparar, y el requisito funcional no lo pide
+  explícitamente. Es una mejora de usabilidad, no el requisito literal.
+- **Documentos cuyo dueño no es directamente el paciente** (adjuntos a un turno o a una venta) —
+  no aparecen en la línea de tiempo porque ya están representados por ese turno o esa venta;
+  listarlos aparte sería duplicar el evento.

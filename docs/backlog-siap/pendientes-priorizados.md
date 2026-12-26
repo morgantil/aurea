@@ -46,7 +46,10 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
       valorizado actual ya estaba resuelto por `HU-132`.
 - [ ] **`AUD-06/07/08`** — integridad encadenada de la bitácora, purga propia, exportación.
 - [ ] **`CLI-04`** — fusión de clientes duplicados.
-- [ ] **`CLI-09`** — timeline unificado de cliente.
+- [x] **`CLI-09`** — timeline unificado de cliente. Resuelto por `HU-135`: la ficha del cliente
+      muestra turnos, ventas, pagos, comunicaciones, documentos y accesos al portal en una sola
+      línea de tiempo, paginada en la consulta SQL. SIAP no tiene esta vista unificada (13
+      pestañas separadas); se construyó a partir de datos que ya existen en AUREA.
 - [ ] **`COB-10`** — cola de reintentos de facturación fiscal (`Should`). El adaptador real de
       ARCA/AFIP está bloqueado por credenciales reales (no es falta de código) — en SIAP vive en
       `Administración → Mi SIAP → Facturación ARCA` (CUIT emisor, ambiente, CSR, certificado), ya
@@ -87,6 +90,7 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 - `HU-132` — compras con proveedor y costo, y valorizado de stock por lote (`INV-07`/`INV-08`)
 - `HU-133` — reportes de inventario: consumo por período/sucursal y movimientos (`REP-11`)
 - `HU-134` — reportes de clientes: cohortes, riesgo y ranking por facturación (`REP-10`)
+- `HU-135` — línea de tiempo unificada del cliente (`CLI-09`)
 
 ## Cómo se calculó el número aproximado de avance
 

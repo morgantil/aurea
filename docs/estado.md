@@ -1580,6 +1580,40 @@ por facturación, exportación CSV de los tres reportes), `pnpm typecheck` (39/3
 y `check:boundaries` en verde (mismos 2 ciclos preexistentes de `comms`), `pnpm --filter web
 build` sin errores.
 
+## HU-135 — línea de tiempo unificada del cliente (CLI-09)
+
+Relevamiento en vivo de SIAP (ficha de un cliente real) mostró 13 pestañas separadas (Turnos,
+Presupuestos, Productos, Balance, Mensajes, Documentos, etc.) y ninguna que unifique todo en una
+sola línea de tiempo cronológica. La pestaña más parecida, "Seguimiento", es un muro de notas
+manuales escritas a mano por el personal (a veces con una transcripción de WhatsApp pegada a
+mano), no un registro automático. El requisito funcional pide explícitamente algo que SIAP no
+tiene, así que se construye a partir de datos que ya existen en AUREA, sin relevar nada de SIAP
+para el diseño.
+
+Lo construido: `patientTimeline` (`GET /v1/crm/patients/:id/timeline`, permiso
+`crm.patient.read`) hace `UNION ALL` de las seis fuentes que pide el requisito —
+`scheduling.appointment` (turnos), `sales.sale` (ventas), `finance.payment` (pagos),
+`comms.message` (comunicaciones), `documents.document` con dueño directo el paciente
+(documentos) y `portal.activity` con `action = 'login'` (accesos) — ordenadas por fecha
+descendente y paginadas con `LIMIT`/`OFFSET` en la propia consulta SQL, no en memoria: así se
+cumple literalmente el criterio de aceptación ("paginada en servidor; no se carga completa en el
+navegador"). Se construyó en el módulo `crm` (no en `reports`): es parte de la ficha del
+cliente, no un informe gerencial; la lectura cruzada de esquemas por SQL ya es un patrón
+establecido (lo usa `reports.ts`) y no viola "una sola puerta por módulo", que es sobre código
+TypeScript, no sobre consultas de solo lectura. Aparece como una nueva sección "Línea de tiempo"
+en la ficha del cliente de `Pacientes.tsx`, con un botón "Ver más" que pide la siguiente página.
+
+Fuera de alcance, explícito: filtrar por tipo de evento (mejora, no el requisito literal) y
+documentos cuyo dueño no es directamente el paciente (ya están representados por el turno o la
+venta de la que cuelgan).
+
+Verificado: 2 pruebas nuevas en `apps/api/src/crm.test.ts` (mezcla los seis tipos de evento en
+orden cronológico, la segunda página no repite la primera), `pnpm typecheck` (39/39), `pnpm
+test` (1270/1271, el mismo rojo preexistente de `boundaries.test.ts`), `check:rls` (135 tablas),
+`check:authz` (162/172 rutas mutantes, sin cambios porque es una ruta de lectura), `check:historias`
+y `check:boundaries` en verde (mismos 2 ciclos preexistentes de `comms`), `pnpm --filter web
+build` sin errores.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
