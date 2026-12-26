@@ -386,6 +386,7 @@ export const PERMISSIONS: Record<
   },
 
   "inventory.product.write": { description: "Crear y editar productos", scope: "tenant" },
+  "inventory.supplier.write": { description: "Crear y editar proveedores", scope: "tenant" },
   "inventory.movement.write": {
     description: "Registrar movimientos de stock",
     scope: "tenant",

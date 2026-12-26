@@ -23,6 +23,7 @@ import {
   consumeForAppointment,
   consumeLot,
   createProduct,
+  createSupplier,
   deactivateProduct,
   disableProductBranch,
   enableProductBranch,
@@ -30,12 +31,14 @@ import {
   listLots,
   listProductBranches,
   listProducts,
+  listSuppliers,
   movements,
   moveStock,
   previewProductPriceUpdate,
   receiveLot,
   setConsumption,
   stockByBranch,
+  stockValuation,
 } from "../application/inventory.ts";
 import type { MovementKind } from "../domain/inventory.ts";
 
@@ -297,6 +300,9 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
         quantity?: number;
         expiresAt?: string;
         noticeDays?: number;
+        supplierId?: string;
+        unitCost?: string;
+        invoiceNumber?: string;
       };
       if (
         !body?.branchId ||
@@ -315,6 +321,11 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
           quantity: body.quantity,
           expiresAt: body.expiresAt,
           ...(body.noticeDays !== undefined ? { noticeDays: body.noticeDays } : {}),
+          ...(body.supplierId ? { supplierId: body.supplierId } : {}),
+          ...(body.unitCost !== undefined
+            ? { unitCostMinor: parse(body.unitCost, monedaDelTenant(request.headers)).amount }
+            : {}),
+          ...(body.invoiceNumber ? { invoiceNumber: body.invoiceNumber } : {}),
         }),
       );
     } catch (error) {
@@ -327,6 +338,52 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const query = request.query as { branchId?: string };
       reply.send({ lots: await listLots(contexto(request), id, query.branchId) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Maestra de proveedores (INV-07/HU-132). */
+  app.post("/v1/inventory/suppliers", async (request, reply) => {
+    try {
+      await requirePermission("inventory.supplier.write")(request as AuthedRequest, reply);
+      const body = request.body as {
+        name?: string;
+        address?: string;
+        phone?: string;
+        email?: string;
+        contact?: string;
+        condition?: string;
+      };
+      if (!body?.name) throw new DomainError("VALIDATION_FAILED", "name es obligatorio");
+      reply.code(201).send(
+        await createSupplier(contexto(request), {
+          name: body.name,
+          ...(body.address ? { address: body.address } : {}),
+          ...(body.phone ? { phone: body.phone } : {}),
+          ...(body.email ? { email: body.email } : {}),
+          ...(body.contact ? { contact: body.contact } : {}),
+          ...(body.condition ? { condition: body.condition } : {}),
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/inventory/suppliers", async (request, reply) => {
+    try {
+      reply.send({ suppliers: await listSuppliers(contexto(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Valorizado de stock por lote (INV-08/HU-132): cada lote a su propio costo, sin promediar. */
+  app.get("/v1/inventory/stock/branch/:branchId/valuation", async (request, reply) => {
+    try {
+      const { branchId } = request.params as { branchId: string };
+      reply.send(await stockValuation(contexto(request), branchId));
     } catch (error) {
       fallo(reply, error);
     }

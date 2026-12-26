@@ -845,3 +845,123 @@ describe("actualización masiva de precios de productos (CAT-06)", () => {
     expect(response.statusCode).toBe(400);
   });
 });
+
+describe("proveedores, compras con costo y valorizado de stock (INV-07/INV-08, HU-132)", () => {
+  const SUCURSAL = "eeeeeeee-0000-4000-8000-00000000000e";
+  let supplierId = "";
+  let idProducto = "";
+
+  function fecha(diasDesdeHoy: number): string {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() + diasDesdeHoy);
+    return d.toISOString().slice(0, 10);
+  }
+
+  beforeAll(async () => {
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: { code: "toxina-hu132", name: "Toxina HU-132", unit: "ml", cost: "0", price: "0" },
+    });
+    idProducto = producto.json().productId;
+  });
+
+  it("rechaza crear un proveedor sin nombre", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/suppliers",
+      headers,
+      payload: {},
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("crea un proveedor y aparece en el listado", async () => {
+    const creado = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/suppliers",
+      headers,
+      payload: { name: "Bellesur" },
+    });
+    expect(creado.statusCode, JSON.stringify(creado.json())).toBe(201);
+    supplierId = creado.json().supplierId;
+
+    const listado = await app.inject({
+      method: "GET",
+      url: "/v1/inventory/suppliers",
+      headers,
+    });
+    expect(
+      (listado.json().suppliers as { supplierId: string; name: string }[]).some(
+        (s) => s.supplierId === supplierId && s.name === "Bellesur",
+      ),
+    ).toBe(true);
+  });
+
+  it("registra una compra (lote con proveedor, costo y factura) y sube el stock", async () => {
+    const compra = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/lots",
+      headers,
+      payload: {
+        branchId: SUCURSAL,
+        productId: idProducto,
+        code: `COMPRA-${Date.now()}`,
+        quantity: 10,
+        expiresAt: fecha(365),
+        supplierId,
+        unitCost: "15000.00",
+        invoiceNumber: "A-0001-00001234",
+      },
+    });
+    expect(compra.statusCode, JSON.stringify(compra.json())).toBe(201);
+
+    const valorizado = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/stock/branch/${SUCURSAL}/valuation`,
+      headers,
+    });
+    expect(valorizado.statusCode, JSON.stringify(valorizado.json())).toBe(200);
+    const fila = (
+      valorizado.json().rows as {
+        productId: string;
+        supplierId: string | null;
+        unitCostMinor: string;
+        remainingQty: string;
+        valuedMinor: string;
+      }[]
+    ).find((r) => r.productId === idProducto);
+    expect(fila).toMatchObject({
+      supplierId,
+      unitCostMinor: "1500000",
+      remainingQty: "10.000",
+      valuedMinor: "15000000",
+    });
+  });
+
+  it("un lote sin costo (recibido por el flujo viejo de HU-126) no entra en el valorizado", async () => {
+    const sinCosto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/lots",
+      headers,
+      payload: {
+        branchId: SUCURSAL,
+        productId: idProducto,
+        code: `SIN-COSTO-${Date.now()}`,
+        quantity: 3,
+        expiresAt: fecha(365),
+      },
+    });
+    const lotIdSinCosto = sinCosto.json().lotId;
+
+    const valorizado = await app.inject({
+      method: "GET",
+      url: `/v1/inventory/stock/branch/${SUCURSAL}/valuation`,
+      headers,
+    });
+    expect(
+      (valorizado.json().rows as { lotId: string }[]).some((r) => r.lotId === lotIdSinCosto),
+    ).toBe(false);
+  });
+});

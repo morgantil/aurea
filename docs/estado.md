@@ -1487,6 +1487,38 @@ reabrir), `pnpm typecheck` (39/39), `pnpm test` (1254/1255, el mismo rojo preexi
 nueva), `check:historias` y `check:boundaries` en verde (mismos 2 ciclos preexistentes de `comms`),
 `pnpm --filter web build` sin errores.
 
+## HU-132 — compras con proveedor y costo, y valorizado de stock por lote (INV-07/INV-08)
+
+Relevamiento en vivo de SIAP (`Utilidades → Módulo de Insumos`) mostró que ambos títulos del
+backlog estaban mal planteados, mismo patrón que `HU-130`: no existe "orden de compra" como
+documento separado de la recepción (es un único paso: Insumo, Proveedor, Cantidad, Precio
+Unitario, Nro de Factura, Vencimiento, Destino), y no existe "costo promedio ponderado" en ningún
+lado — el reporte "Valorizado de Stock" valúa cada lote a su propio precio de compra y suma
+(costeo por lote).
+
+Lo construido: tabla nueva `inventory.supplier` (maestra mínima de proveedores) y tres columnas
+nuevas en `inventory.lot` (`supplier_id`, `unit_cost_minor`, `invoice_number`, las tres
+opcionales) en vez de una entidad "compra" paralela — la misma ruta `POST /v1/inventory/lots` ya
+existente ahora acepta esos tres campos. Nueva función de solo lectura `stockValuation` (ruta `GET
+/v1/inventory/stock/branch/:branchId/valuation`) que suma cada lote con saldo a su propio costo;
+un lote sin costo cargado queda afuera. Rutas nuevas `POST`/`GET /v1/inventory/suppliers` (permiso
+nuevo `inventory.supplier.write` para el alta). En `Inventario.tsx`: el formulario de "Nuevo lote"
+suma proveedor/precio unitario/factura, una sección de alta rápida de proveedores y una tabla de
+"Valorizado de stock" de la sucursal.
+
+Fuera de alcance, explícito: orden de compra con aprobación (sin evidencia en SIAP), costo
+promedio ponderado (sin evidencia en SIAP), migrar el campo de texto libre
+`inventory.product.supplier` (`HU-109`) a la maestra nueva, pantalla de "Entrega" desde depósito
+central (AUREA no modela depósito central separado de sucursal).
+
+Verificado: pruebas nuevas en `packages/modules/inventory/src/domain/inventory.test.ts`
+(`assertSupplier`) y `apps/api/src/inventory.test.ts` (alta de proveedor, compra con costo sube
+stock y aparece en el valorizado, lote sin costo no entra), `pnpm typecheck` (39/39), `pnpm test`
+(1259/1260, el mismo rojo preexistente de `boundaries.test.ts`), `check:rls` (135 tablas),
+`check:authz` (162/172 rutas mutantes con permiso, incluye la nueva), `check:historias` y
+`check:boundaries` en verde (mismos 2 ciclos preexistentes de `comms`), `pnpm --filter web build`
+sin errores.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

@@ -110,12 +110,60 @@ export function recibirLote(
     quantity: number;
     expiresAt: string;
     noticeDays?: number;
+    supplierId?: string;
+    unitCost?: string;
+    invoiceNumber?: string;
   },
 ) {
   return pedir<{ lotId: string; quantity: string }>(sesion, "/v1/inventory/lots", {
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+export interface Proveedor {
+  supplierId: string;
+  name: string;
+}
+
+export function proveedores(sesion: Sesion) {
+  return pedir<{ suppliers: Proveedor[] }>(sesion, "/v1/inventory/suppliers");
+}
+
+export function crearProveedor(
+  sesion: Sesion,
+  input: {
+    name: string;
+    address?: string;
+    phone?: string;
+    email?: string;
+    contact?: string;
+    condition?: string;
+  },
+) {
+  return pedir<{ supplierId: string }>(sesion, "/v1/inventory/suppliers", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export interface FilaValorizado {
+  lotId: string;
+  branchId: string;
+  productId: string;
+  productName: string;
+  supplierId: string | null;
+  supplierName: string | null;
+  unitCostMinor: string;
+  remainingQty: string;
+  valuedMinor: string;
+}
+
+export function valorizado(sesion: Sesion, branchId: string) {
+  return pedir<{ rows: FilaValorizado[]; totalMinor: string }>(
+    sesion,
+    `/v1/inventory/stock/branch/${branchId}/valuation`,
+  );
 }
 
 export function consumirLote(

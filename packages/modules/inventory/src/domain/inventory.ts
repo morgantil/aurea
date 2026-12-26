@@ -198,3 +198,10 @@ export function assertExpiredConsumptionReason(reason: string | undefined): void
 export function isProductAvailableInBranch(declaredBranchIds: string[], branchId: string): boolean {
   return declaredBranchIds.length === 0 || declaredBranchIds.includes(branchId);
 }
+
+/** Valida un proveedor antes de crearlo (INV-07/HU-132). */
+export function assertSupplier(input: { name: string }): void {
+  if (!input.name?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "el proveedor necesita un nombre");
+  }
+}

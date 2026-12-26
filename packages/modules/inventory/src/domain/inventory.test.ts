@@ -8,6 +8,7 @@ import {
   assertLot,
   assertProduct,
   assertProductActive,
+  assertSupplier,
   fromScaled,
   isLotExpired,
   isLowStock,
@@ -171,5 +172,13 @@ describe("disponibilidad de un producto por sucursal (CAT-02)", () => {
   it("con sucursales declaradas, solo está disponible en esas", () => {
     expect(isProductAvailableInBranch(["a"], "a")).toBe(true);
     expect(isProductAvailableInBranch(["a"], "b")).toBe(false);
+  });
+});
+
+describe("proveedores (INV-07/HU-132)", () => {
+  it("necesita un nombre", () => {
+    expect(() => assertSupplier({ name: "" })).toThrow(DomainError);
+    expect(() => assertSupplier({ name: "  " })).toThrow(/nombre/);
+    expect(() => assertSupplier({ name: "Bellesur" })).not.toThrow();
   });
 });

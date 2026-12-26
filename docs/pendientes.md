@@ -4318,3 +4318,23 @@ Cuarto ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado 
   de la sucursal, igual que el "periodo anterior" (singular) de SIAP. Si en el futuro se necesita
   reabrir una caja más vieja, es una decisión de producto aparte (probablemente no deseable: abre
   la puerta a reescribir historia contable ya cerrada hace tiempo).
+
+## HU-132 — Compras con proveedor y costo, y valorizado de stock por lote
+
+Quinto ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado como pendiente:
+
+- **Orden de compra con aprobación**, como documento separado de la recepción — no se encontró
+  evidencia en el relevamiento en vivo del 2026-12-26 de `Utilidades → Módulo de Insumos`. SIAP
+  combina compra y recepción en un único paso.
+- **Costo promedio ponderado por insumo** — tampoco hay evidencia: el reporte "Valorizado de
+  Stock" de SIAP valúa cada lote a su propio precio de compra (costeo por lote), no promedia. Si
+  en el futuro se necesita un costo único por insumo para otro fin (p. ej. margen estándar), es
+  una decisión de producto aparte, no derivable de SIAP.
+- **Migrar `inventory.product.supplier` (texto libre, `HU-109`) a la maestra de proveedores
+  nueva** — son conceptualmente distintos (proveedor habitual declarado en el producto vs.
+  proveedor real de una compra puntual, que puede variar lote a lote). Unificarlos sin confirmar
+  contra SIAP si corresponde sería una decisión de diseño no validada.
+- **Pantalla de "Entrega" de insumos desde un depósito central a sucursales** — vista en el
+  relevamiento (link dentro de `Administración de Insumos`) pero AUREA no modela un depósito
+  central separado de sucursal todavía; es un cambio de modelo más grande, no parte de esta
+  historia.

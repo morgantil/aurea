@@ -10,6 +10,7 @@ export {
   consumeForAppointment,
   consumeLot,
   createProduct,
+  createSupplier,
   deactivateProduct,
   disableProductBranch,
   enableProductBranch,
@@ -17,6 +18,7 @@ export {
   listLots,
   listProductBranches,
   listProducts,
+  listSuppliers,
   movements,
   moveStock,
   type ProductPriceUpdateFilters,
@@ -26,6 +28,7 @@ export {
   receiveLot,
   setConsumption,
   stockByBranch,
+  stockValuation,
 } from "./src/application/inventory.ts";
 export {
   adjustTo,
@@ -35,6 +38,7 @@ export {
   assertLot,
   assertProduct,
   assertProductActive,
+  assertSupplier,
   fromScaled,
   isLotExpired,
   isLowStock,

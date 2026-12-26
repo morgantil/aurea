@@ -4,14 +4,19 @@ import {
   ajustar,
   consumirLote,
   crearProducto,
+  crearProveedor,
   type FilaStock,
+  type FilaValorizado,
   type Lote,
   lotes,
   movimiento,
   movimientos,
+  type Proveedor,
+  proveedores,
   recibirLote,
   stock,
   textoUnidad,
+  valorizado,
 } from "../api-inventario.ts";
 import { Cargando } from "../componentes/Cargando.tsx";
 import { ConsumoPorTratamiento } from "../componentes/ConsumoPorTratamiento.tsx";
@@ -48,6 +53,15 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
   const [autorizarVencido, setAutorizarVencido] = useState<Record<string, boolean>>({});
   const [motivoVencido, setMotivoVencido] = useState<Record<string, string>>({});
 
+  const [listaProveedores, setListaProveedores] = useState<Proveedor[]>([]);
+  const [proveedorLote, setProveedorLote] = useState("");
+  const [costoLote, setCostoLote] = useState("");
+  const [facturaLote, setFacturaLote] = useState("");
+  const [nombreProveedorNuevo, setNombreProveedorNuevo] = useState("");
+  const [altaProveedor, setAltaProveedor] = useState(false);
+  const [valorizadoFilas, setValorizadoFilas] = useState<FilaValorizado[]>([]);
+  const [valorizadoTotal, setValorizadoTotal] = useState("0");
+
   useEffect(() => {
     if (!branchId) return;
     // `refresco` es el disparador explícito de recarga
@@ -69,6 +83,42 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
       cancelado = true;
     };
   }, [sesion, branchId, refresco]);
+
+  useEffect(() => {
+    if (!branchId) return;
+    let cancelado = false;
+    proveedores(sesion)
+      .then((datos) => {
+        if (!cancelado) setListaProveedores(datos.suppliers);
+      })
+      .catch(() => {});
+    valorizado(sesion, branchId)
+      .then((datos) => {
+        if (!cancelado) {
+          setValorizadoFilas(datos.rows);
+          setValorizadoTotal(datos.totalMinor);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelado = true;
+    };
+  }, [sesion, branchId, refresco]);
+
+  async function crearProveedorNuevo() {
+    if (!nombreProveedorNuevo.trim()) return;
+    setError(null);
+    setAviso(null);
+    try {
+      await crearProveedor(sesion, { name: nombreProveedorNuevo.trim() });
+      setAviso(`Proveedor "${nombreProveedorNuevo.trim()}" creado.`);
+      setNombreProveedorNuevo("");
+      const datos = await proveedores(sesion);
+      setListaProveedores(datos.suppliers);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos crear el proveedor.");
+    }
+  }
 
   async function ingresar(fila: FilaStock, kind: "in" | "out") {
     setError(null);
@@ -146,12 +196,18 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
         quantity: Number(cantidadLote),
         expiresAt: vencimientoLote,
         ...(avisoLote ? { noticeDays: Number(avisoLote) } : {}),
+        ...(proveedorLote ? { supplierId: proveedorLote } : {}),
+        ...(costoLote ? { unitCost: costoLote } : {}),
+        ...(facturaLote.trim() ? { invoiceNumber: facturaLote.trim() } : {}),
       });
       setAviso(`Lote "${codigoLote.trim()}" recibido.`);
       setCodigoLote("");
       setCantidadLote("1");
       setVencimientoLote("");
       setAvisoLote("");
+      setProveedorLote("");
+      setCostoLote("");
+      setFacturaLote("");
       setRefresco((valor) => valor + 1);
       await recargarLotes(seleccionado.productId);
     } catch (fallo) {
@@ -356,6 +412,101 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
         </section>
       )}
 
+      <section
+        className="tarjeta"
+        aria-labelledby="proveedores"
+        style={{ marginBlockStart: "1.5rem" }}
+      >
+        <h2 id="proveedores" className="titulo-seccion">
+          Proveedores
+        </h2>
+        <div className="barra">
+          <div className="campo campo-inline" style={{ flex: "1 1 16rem" }}>
+            <label htmlFor="nombre-proveedor">Nombre</label>
+            <input
+              id="nombre-proveedor"
+              value={nombreProveedorNuevo}
+              onChange={(evento) => setNombreProveedorNuevo(evento.target.value)}
+              placeholder="Bellesur"
+            />
+          </div>
+          <button
+            type="button"
+            className="secundario"
+            onClick={() => void crearProveedorNuevo()}
+            disabled={!nombreProveedorNuevo.trim()}
+          >
+            Agregar proveedor
+          </button>
+          <button
+            type="button"
+            onClick={() => setAltaProveedor((valor) => !valor)}
+            aria-expanded={altaProveedor}
+          >
+            {altaProveedor ? "Ocultar lista" : "Ver lista"}
+          </button>
+        </div>
+        {altaProveedor ? (
+          listaProveedores.length === 0 ? (
+            <p className="ayuda">Sin proveedores cargados.</p>
+          ) : (
+            <ul className="lista-simple">
+              {listaProveedores.map((proveedor) => (
+                <li key={proveedor.supplierId}>{proveedor.name}</li>
+              ))}
+            </ul>
+          )
+        ) : null}
+      </section>
+
+      <section
+        className="tarjeta"
+        aria-labelledby="valorizado-stock"
+        style={{ marginBlockStart: "1.5rem" }}
+      >
+        <h2 id="valorizado-stock" className="titulo-seccion">
+          Valorizado de stock
+        </h2>
+        <p className="ayuda">
+          Cada lote con costo cargado se valúa a su propio precio de compra (sin promediar).
+        </p>
+        {valorizadoFilas.length === 0 ? (
+          <p className="ayuda">Sin lotes con costo cargado para valorizar.</p>
+        ) : (
+          <section className="tabla-envoltura">
+            <table>
+              <caption className="ayuda">Valorizado por lote</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Producto</th>
+                  <th scope="col">Proveedor</th>
+                  <th scope="col">Precio unitario</th>
+                  <th scope="col">Cantidad</th>
+                  <th scope="col">Valorizado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {valorizadoFilas.map((fila) => (
+                  <tr key={fila.lotId}>
+                    <th scope="row">{fila.productName}</th>
+                    <td data-etiqueta="Proveedor">{fila.supplierName ?? "—"}</td>
+                    <td data-etiqueta="Precio unitario">{pesos(fila.unitCostMinor)}</td>
+                    <td data-etiqueta="Cantidad">{fila.remainingQty}</td>
+                    <td data-etiqueta="Valorizado">{pesos(fila.valuedMinor)}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <th scope="row" colSpan={4}>
+                    Total
+                  </th>
+                  <td data-etiqueta="Total">{pesos(valorizadoTotal)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        )}
+      </section>
+
       <ConsumoPorTratamiento sesion={sesion} branchId={branchId} />
 
       {seleccionado ? (
@@ -462,6 +613,40 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
                 value={avisoLote}
                 onChange={(evento) => setAvisoLote(evento.target.value)}
                 placeholder="0"
+              />
+            </div>
+            <div className="campo campo-inline">
+              <label htmlFor="proveedor-lote">Proveedor (compra)</label>
+              <select
+                id="proveedor-lote"
+                value={proveedorLote}
+                onChange={(evento) => setProveedorLote(evento.target.value)}
+              >
+                <option value="">— sin proveedor —</option>
+                {listaProveedores.map((proveedor) => (
+                  <option key={proveedor.supplierId} value={proveedor.supplierId}>
+                    {proveedor.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="campo campo-inline">
+              <label htmlFor="costo-lote">Precio unitario $</label>
+              <input
+                id="costo-lote"
+                inputMode="decimal"
+                value={costoLote}
+                onChange={(evento) => setCostoLote(evento.target.value)}
+                placeholder="0.00"
+              />
+            </div>
+            <div className="campo campo-inline">
+              <label htmlFor="factura-lote">Nro de factura (opcional)</label>
+              <input
+                id="factura-lote"
+                value={facturaLote}
+                onChange={(evento) => setFacturaLote(evento.target.value)}
+                placeholder="A-0001-00001234"
               />
             </div>
             <button

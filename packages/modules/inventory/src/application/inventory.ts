@@ -25,6 +25,7 @@ import {
   assertLot,
   assertProduct,
   assertProductActive,
+  assertSupplier,
   fromScaled,
   isLotExpired,
   isLowStock,
@@ -375,18 +376,25 @@ export async function receiveLot(
     quantity: number;
     expiresAt: string;
     noticeDays?: number;
+    /** Datos de compra (INV-07/HU-132): opcionales, para no romper el flujo viejo de HU-126. */
+    supplierId?: string;
+    unitCostMinor?: bigint;
+    invoiceNumber?: string;
   },
 ): Promise<{ lotId: string; quantity: string }> {
   const quantityScaled = toScaled(input.quantity);
   assertLot({ code: input.code, expiresAt: input.expiresAt, quantityScaled });
+  if (input.unitCostMinor !== undefined && input.unitCostMinor < 0n) {
+    throw new DomainError("VALIDATION_FAILED", "el precio unitario no puede ser negativo");
+  }
 
   return withTenantTx(context, async (tx) => {
     const lotId = uuidv7();
     await tx.query(
       `INSERT INTO inventory.lot
          (tenant_id, id, branch_id, product_id, code, received_qty, remaining_qty, expires_at,
-          notice_days, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9)`,
+          notice_days, supplier_id, unit_cost_minor, invoice_number, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12)`,
       [
         context.tenantId,
         lotId,
@@ -396,6 +404,9 @@ export async function receiveLot(
         fromScaled(quantityScaled),
         input.expiresAt,
         input.noticeDays ?? 30,
+        input.supplierId ?? null,
+        input.unitCostMinor ?? null,
+        input.invoiceNumber ?? null,
         context.userId ?? null,
       ],
     );
@@ -810,5 +821,111 @@ export async function applyProductPriceUpdate(
     }
 
     return { updated: afectados.length };
+  });
+}
+
+// ------------------------------------------------------------ proveedores y compras (HU-132)
+
+export async function createSupplier(
+  context: InventoryContext,
+  input: {
+    name: string;
+    address?: string;
+    phone?: string;
+    email?: string;
+    contact?: string;
+    condition?: string;
+  },
+): Promise<{ supplierId: string }> {
+  assertSupplier({ name: input.name });
+
+  return withTenantTx(context, async (tx) => {
+    const id = uuidv7();
+    await tx.query(
+      `INSERT INTO inventory.supplier
+         (tenant_id, id, name, address, phone, email, contact, condition, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [
+        context.tenantId,
+        id,
+        input.name.trim(),
+        input.address ?? null,
+        input.phone ?? null,
+        input.email ?? null,
+        input.contact ?? null,
+        input.condition ?? null,
+        context.userId ?? null,
+      ],
+    );
+    return { supplierId: id };
+  });
+}
+
+export async function listSuppliers(context: InventoryContext) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, name, address, phone, email, contact, condition
+         FROM inventory.supplier WHERE active ORDER BY name`,
+    );
+    return rows.map((row: { id: string; name: string }) => ({
+      supplierId: row.id,
+      name: row.name,
+    }));
+  });
+}
+
+/**
+ * Valorizado de stock por lote (INV-08, relevado contra el reporte homónimo de SIAP): cada lote
+ * con saldo se valúa a su propio costo unitario, no a un promedio ponderado — SIAP no calcula
+ * ninguno. Un lote sin costo cargado (flujo viejo de `receiveLot`, sin datos de compra) no entra:
+ * no se puede valuar lo que no tiene precio.
+ */
+export async function stockValuation(context: InventoryContext, branchId?: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT l.id AS lot_id, l.branch_id, p.id AS product_id, p.name AS product_name,
+              s.id AS supplier_id, s.name AS supplier_name,
+              l.unit_cost_minor, l.remaining_qty
+         FROM inventory.lot l
+         JOIN inventory.product p ON p.id = l.product_id
+         LEFT JOIN inventory.supplier s ON s.id = l.supplier_id
+        WHERE l.remaining_qty > 0
+          AND l.unit_cost_minor IS NOT NULL
+          AND ($1::uuid IS NULL OR l.branch_id = $1::uuid)
+        ORDER BY p.name`,
+      [branchId ?? null],
+    );
+
+    let totalMinor = 0n;
+    const valuedRows = rows.map(
+      (row: {
+        lot_id: string;
+        branch_id: string;
+        product_id: string;
+        product_name: string;
+        supplier_id: string | null;
+        supplier_name: string | null;
+        unit_cost_minor: string;
+        remaining_qty: string;
+      }) => {
+        const unitCostMinor = BigInt(row.unit_cost_minor);
+        const remainingScaled = Math.round(Number(row.remaining_qty) * 1000);
+        const valuedMinor = stockValue(unitCostMinor, remainingScaled);
+        totalMinor += valuedMinor;
+        return {
+          lotId: row.lot_id,
+          branchId: row.branch_id,
+          productId: row.product_id,
+          productName: row.product_name,
+          supplierId: row.supplier_id,
+          supplierName: row.supplier_name,
+          unitCostMinor: unitCostMinor.toString(),
+          remainingQty: row.remaining_qty,
+          valuedMinor: valuedMinor.toString(),
+        };
+      },
+    );
+
+    return { rows: valuedRows, totalMinor: totalMinor.toString() };
   });
 }

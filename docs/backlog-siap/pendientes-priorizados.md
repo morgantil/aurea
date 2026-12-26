@@ -20,11 +20,10 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
       ni reporte, ni opción de menú) — es posible que no existan como función separada en SIAP, o
       que vivan en otro lugar no explorado todavía. **No construir nada sin volver a relevar**;
       dejar pendiente hasta confirmar si existen y dónde.
-- [ ] **`INV-07` — Compras y recepción contra orden de compra.** No existe en AUREA. Confirmar
-      contra el flujo real de SIAP (no relevado todavía en esta vuelta).
-- [ ] **`INV-08` — Costo promedio ponderado real.** Parcial en AUREA. SIAP lo calcula al cargar
-      insumos (relevar la pantalla de `Insumos` en `Sucursal → Insumos` para confirmar el mecanismo
-      exacto).
+- [x] **`INV-07`/`INV-08` — Compras (con proveedor y costo) y valorizado de stock.** Resuelto por
+      `HU-132`: maestra de proveedores, proveedor/costo/factura agregados al lote existente
+      (`HU-126`) y un reporte de valorizado por lote (costeo por lote, no promedio ponderado —
+      igual que SIAP).
 
 ## Impacto medio
 
@@ -72,6 +71,7 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 - `HU-129` — actualización masiva de precios con vista previa obligatoria (`CAT-06`)
 - `HU-130` — costos y comisiones por procedimiento (`CAT-07`)
 - `HU-131` — anular cobro (nota de crédito) y reapertura de caja en pantalla (`FIN`)
+- `HU-132` — compras con proveedor y costo, y valorizado de stock por lote (`INV-07`/`INV-08`)
 
 ## Cómo se calculó el número aproximado de avance
 
