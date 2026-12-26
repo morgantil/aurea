@@ -24,13 +24,17 @@ export {
   createTag,
   getPatient,
   listTags,
+  type MergeResult,
+  mergePatients,
   patientTaxId,
   type SearchInput,
   searchPatients,
   setConsent,
+  undoMergePatients,
   updatePatientContact,
 } from "./src/application/patient.ts";
 export {
+  assertMergeable,
   assertPatientInput,
   type ConsentKind,
   type ConsentMap,

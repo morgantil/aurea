@@ -171,6 +171,35 @@ export function canBook(status: PatientStatus): boolean {
 }
 
 /**
+ * Valida una fusión de duplicados antes de tocar nada (CLI-04).
+ *
+ * No se permiten cadenas de alias (fusionar contra o desde un registro que ya es alias de otro):
+ * complica deshacer y no agrega nada que fusionar directo contra el original no resuelva ya.
+ */
+export function assertMergeable(input: {
+  primaryId: string;
+  secondaryId: string;
+  primaryAliasOf: string | null;
+  secondaryAliasOf: string | null;
+}): void {
+  if (input.primaryId === input.secondaryId) {
+    throw new DomainError("VALIDATION_FAILED", "no se puede fusionar un cliente consigo mismo");
+  }
+  if (input.primaryAliasOf) {
+    throw new DomainError(
+      "CONFLICT",
+      "el cliente principal ya es alias de otro: fusioná contra el original",
+      { aliasOf: input.primaryAliasOf },
+    );
+  }
+  if (input.secondaryAliasOf) {
+    throw new DomainError("CONFLICT", "el cliente secundario ya es un alias", {
+      aliasOf: input.secondaryAliasOf,
+    });
+  }
+}
+
+/**
  * Validación de una edición de datos de contacto.
  *
  * Solo se valida lo que llega: editar el teléfono no debe exigir reenviar el nombre.

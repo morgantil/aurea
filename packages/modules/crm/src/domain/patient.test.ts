@@ -1,6 +1,7 @@
 import { DomainError } from "@aurea/kernel";
 import { describe, expect, it } from "vitest";
 import {
+  assertMergeable,
   assertPatientInput,
   canBook,
   canContact,
@@ -103,5 +104,51 @@ describe("comunicación y turnos", () => {
   it("disconforme es un estado distinto de baja comercial (CLI-06)", () => {
     expect(canBook("dissatisfied")).toBe(false);
     expect(canContact("dissatisfied", {}, "transactional").allowed).toBe(true);
+  });
+});
+
+describe("fusión de duplicados (CLI-04)", () => {
+  it("no se puede fusionar un cliente consigo mismo", () => {
+    expect(() =>
+      assertMergeable({
+        primaryId: "a",
+        secondaryId: "a",
+        primaryAliasOf: null,
+        secondaryAliasOf: null,
+      }),
+    ).toThrow(/consigo mismo/);
+  });
+
+  it("no se puede fusionar contra un alias", () => {
+    expect(() =>
+      assertMergeable({
+        primaryId: "a",
+        secondaryId: "b",
+        primaryAliasOf: "c",
+        secondaryAliasOf: null,
+      }),
+    ).toThrow(DomainError);
+  });
+
+  it("no se puede fusionar un secundario que ya es alias", () => {
+    expect(() =>
+      assertMergeable({
+        primaryId: "a",
+        secondaryId: "b",
+        primaryAliasOf: null,
+        secondaryAliasOf: "c",
+      }),
+    ).toThrow(DomainError);
+  });
+
+  it("dos clientes distintos, sin alias previo, se pueden fusionar", () => {
+    expect(() =>
+      assertMergeable({
+        primaryId: "a",
+        secondaryId: "b",
+        primaryAliasOf: null,
+        secondaryAliasOf: null,
+      }),
+    ).not.toThrow();
   });
 });

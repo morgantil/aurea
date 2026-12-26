@@ -23,9 +23,11 @@ import {
   createTag,
   getPatient,
   listTags,
+  mergePatients,
   patientTimeline,
   searchPatients,
   setConsent,
+  undoMergePatients,
   updatePatientContact,
 } from "../application/patient.ts";
 import type { ConsentKind, PatientStatus } from "../domain/patient.ts";
@@ -231,6 +233,33 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
       const body = request.body as { status?: PatientStatus; reason?: string };
       if (!body?.status) throw new DomainError("VALIDATION_FAILED", "status es obligatorio");
       reply.send(await changePatientStatus(contexto(request), id, body.status, body.reason));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Fusión de duplicados (CLI-04): mueve lo movible del secundario al principal. */
+  app.post("/v1/crm/patients/:id/merge", async (request, reply) => {
+    try {
+      await requirePermission("crm.patient.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as { secondaryPatientId?: string };
+      if (!body?.secondaryPatientId) {
+        throw new DomainError("VALIDATION_FAILED", "secondaryPatientId es obligatorio");
+      }
+      reply.send(await mergePatients(contexto(request), id, body.secondaryPatientId));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Deshace una fusión puntual, por su id (CLI-04). */
+  app.post("/v1/crm/patients/merges/:mergeId/undo", async (request, reply) => {
+    try {
+      await requirePermission("crm.patient.write")(request as AuthedRequest, reply);
+      const { mergeId } = request.params as { mergeId: string };
+      await undoMergePatients(contexto(request), mergeId);
+      reply.send({ mergeId, undone: true });
     } catch (error) {
       fallo(reply, error);
     }

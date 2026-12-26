@@ -10,6 +10,7 @@ import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@a
 import { record } from "@aurea/module-audit";
 import { assertCanAdd } from "@aurea/module-billing";
 import {
+  assertMergeable,
   assertPatientContactUpdate,
   assertPatientInput,
   type ConsentKind,
@@ -143,7 +144,8 @@ export async function searchPatients(context: CrmContext, input: SearchInput = {
     const { rows } = await tx.query(
       `SELECT id, full_name, document, phone, email, status, created_at
          FROM crm.patient
-        WHERE ($1::text = '' OR full_name ILIKE '%' || $1 || '%' OR document LIKE '%' || $1 || '%' OR phone LIKE '%' || $1 || '%')
+        WHERE alias_of IS NULL
+          AND ($1::text = '' OR full_name ILIKE '%' || $1 || '%' OR document LIKE '%' || $1 || '%' OR phone LIKE '%' || $1 || '%')
           AND ($2::text IS NULL OR status = $2)
           AND ($4::uuid IS NULL OR owner_user_id = $4)
         ORDER BY full_name
@@ -193,7 +195,7 @@ export async function getPatient(context: CrmContext, patientId: string, restric
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT id, full_name, document_type, document, birth_date, email, phone, address, city,
-              occupation, status, notes, created_at, version, owner_user_id
+              occupation, status, notes, created_at, version, owner_user_id, alias_of
          FROM crm.patient WHERE id = $1`,
       [patientId],
     );
@@ -572,5 +574,184 @@ export async function patientTimeline(
     }));
 
     return { events };
+  });
+}
+
+/**
+ * Tablas con una referencia movible a `crm.patient.id` (CLI-04).
+ *
+ * `unique` marca las que tienen una restricción `UNIQUE` que incluye `patient_id`: ahí, si el
+ * principal ya tiene una fila equivalente (mismo `tag_id`/`kind`), la del secundario no se mueve
+ * — se queda donde está, en vez de perderse o chocar contra la restricción. No se toca
+ * `updated_at`/`version`: no todas estas tablas los tienen (p. ej. `scheduling.appointment_series`),
+ * y esto es una corrección de datos, no una edición de negocio.
+ */
+const MOVABLE_REFERENCES: { table: string; unique?: string[] }[] = [
+  { table: "scheduling.appointment" },
+  { table: "scheduling.appointment_series" },
+  { table: "scheduling.checkin" },
+  { table: "scheduling.waitlist_entry" },
+  { table: "sales.sale" },
+  { table: "sales.quote" },
+  { table: "records.record" },
+  { table: "records.access_log" },
+  { table: "crm.patient_tag", unique: ["tag_id"] },
+  { table: "crm.consent", unique: ["kind"] },
+];
+
+export interface MergeResult {
+  mergeId: string;
+  primaryPatientId: string;
+  secondaryPatientId: string;
+  moved: Record<string, number>;
+}
+
+/**
+ * Fusiona dos clientes (CLI-04): mueve lo movible del secundario al principal y deja al
+ * secundario como alias (`alias_of`). No borra nada — lo que no se puede mover sin chocar contra
+ * una restricción `UNIQUE` se queda en el secundario, que sigue existiendo y es consultable por su
+ * propio id, así que ninguna referencia se pierde. Queda auditada (`record`) y puede deshacerse
+ * por registro (`undoMergePatients`), porque `moved` guarda exactamente qué filas se tocaron.
+ */
+export async function mergePatients(
+  context: CrmContext,
+  primaryPatientId: string,
+  secondaryPatientId: string,
+): Promise<MergeResult> {
+  return withTenantTx(context, async (tx) => {
+    const { rows: pacientes } = await tx.query(
+      "SELECT id, alias_of FROM crm.patient WHERE id = ANY($1) FOR UPDATE",
+      [[primaryPatientId, secondaryPatientId]],
+    );
+    const principal = pacientes.find((row: { id: string }) => row.id === primaryPatientId);
+    const secundario = pacientes.find((row: { id: string }) => row.id === secondaryPatientId);
+    if (!principal) {
+      throw new DomainError("NOT_FOUND", "el cliente principal no existe", {
+        patientId: primaryPatientId,
+      });
+    }
+    if (!secundario) {
+      throw new DomainError("NOT_FOUND", "el cliente secundario no existe", {
+        patientId: secondaryPatientId,
+      });
+    }
+    assertMergeable({
+      primaryId: primaryPatientId,
+      secondaryId: secondaryPatientId,
+      primaryAliasOf: principal.alias_of,
+      secondaryAliasOf: secundario.alias_of,
+    });
+
+    const moved: Record<string, number> = {};
+    const movedRows: { table: string; ids: string[] }[] = [];
+
+    for (const referencia of MOVABLE_REFERENCES) {
+      const guardaColision = referencia.unique
+        ? `AND NOT EXISTS (
+             SELECT 1 FROM ${referencia.table} t2
+              WHERE t2.tenant_id = t1.tenant_id AND t2.patient_id = $2
+                AND ${referencia.unique.map((columna) => `t2.${columna} = t1.${columna}`).join(" AND ")}
+           )`
+        : "";
+      const { rows: movidas } = await tx.query(
+        `UPDATE ${referencia.table} t1 SET patient_id = $2
+           WHERE t1.tenant_id = $1 AND t1.patient_id = $3 ${guardaColision}
+           RETURNING t1.id`,
+        [context.tenantId, primaryPatientId, secondaryPatientId],
+      );
+      const ids = movidas.map((row: { id: string }) => row.id);
+      moved[referencia.table] = ids.length;
+      if (ids.length > 0) movedRows.push({ table: referencia.table, ids });
+    }
+
+    const { rows: documentos } = await tx.query(
+      `UPDATE documents.document SET owner_id = $2
+         WHERE tenant_id = $1 AND owner_type = 'patient' AND owner_id = $3
+         RETURNING id`,
+      [context.tenantId, primaryPatientId, secondaryPatientId],
+    );
+    const idsDocumentos = documentos.map((row: { id: string }) => row.id);
+    moved["documents.document"] = idsDocumentos.length;
+    if (idsDocumentos.length > 0) {
+      movedRows.push({ table: "documents.document", ids: idsDocumentos });
+    }
+
+    await tx.query(
+      "UPDATE crm.patient SET alias_of = $2, updated_at = now(), updated_by = $3, version = version + 1 WHERE id = $1",
+      [secondaryPatientId, primaryPatientId, context.userId ?? null],
+    );
+
+    const mergeId = uuidv7();
+    await tx.query(
+      `INSERT INTO crm.patient_merge
+         (tenant_id, id, primary_patient_id, secondary_patient_id, moved, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        context.tenantId,
+        mergeId,
+        primaryPatientId,
+        secondaryPatientId,
+        JSON.stringify(movedRows),
+        context.userId ?? null,
+      ],
+    );
+
+    await record(tx, context, {
+      action: "crm.patient.merged",
+      entityType: "crm.patient",
+      entityId: primaryPatientId,
+      detail: { mergeId, primaryPatientId, secondaryPatientId, moved },
+    });
+
+    return { mergeId, primaryPatientId, secondaryPatientId, moved };
+  });
+}
+
+/**
+ * Deshace una fusión puntual (CLI-04: "puede deshacerse por registro"): usa el `moved` guardado
+ * en su momento para devolver exactamente esas filas al secundario, nunca "todo lo que hoy
+ * apunta al principal" (que podría incluir cosas que le pertenecen de verdad, cargadas después de
+ * la fusión). No reaparecen las filas que no se movieron porque ya chocaban: esas nunca se
+ * tocaron.
+ */
+export async function undoMergePatients(context: CrmContext, mergeId: string): Promise<void> {
+  await withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT primary_patient_id, secondary_patient_id, moved, undone_at
+         FROM crm.patient_merge WHERE id = $1 FOR UPDATE`,
+      [mergeId],
+    );
+    const fusion = rows[0];
+    if (!fusion) throw new DomainError("NOT_FOUND", "la fusión no existe", { mergeId });
+    if (fusion.undone_at) {
+      throw new DomainError("CONFLICT", "esta fusión ya fue deshecha", { mergeId });
+    }
+
+    const movedRows = fusion.moved as { table: string; ids: string[] }[];
+    for (const { table, ids } of movedRows) {
+      if (ids.length === 0) continue;
+      const columna = table === "documents.document" ? "owner_id" : "patient_id";
+      await tx.query(`UPDATE ${table} SET ${columna} = $2 WHERE tenant_id = $1 AND id = ANY($3)`, [
+        context.tenantId,
+        fusion.secondary_patient_id,
+        ids,
+      ]);
+    }
+
+    await tx.query(
+      "UPDATE crm.patient SET alias_of = NULL, updated_at = now(), updated_by = $2, version = version + 1 WHERE id = $1",
+      [fusion.secondary_patient_id, context.userId ?? null],
+    );
+    await tx.query(
+      "UPDATE crm.patient_merge SET undone_at = now(), undone_by = $2, updated_at = now(), version = version + 1 WHERE id = $1",
+      [mergeId, context.userId ?? null],
+    );
+
+    await record(tx, context, {
+      action: "crm.patient.merge_undone",
+      entityType: "crm.patient",
+      entityId: fusion.primary_patient_id,
+      detail: { mergeId, secondaryPatientId: fusion.secondary_patient_id },
+    });
   });
 }

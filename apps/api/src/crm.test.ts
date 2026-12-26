@@ -18,7 +18,11 @@ let patientId = "";
 let tagId = "";
 let adminUserId = "";
 
+const ORIGINAL_ENCRYPTION_KEY = process.env.RECORDS_ENCRYPTION_KEY;
+
 beforeAll(async () => {
+  // la ficha clínica de la prueba de fusión (CLI-04) necesita la clave para cifrar su contenido.
+  process.env.RECORDS_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
   await app.ready();
   const sesion = await crearSesionDePrueba(app, tenantId);
   sesionAdmin = sesion;
@@ -30,6 +34,7 @@ afterAll(async () => {
   await app.close();
   const { closePools } = await import("@aurea/db");
   await closePools();
+  process.env.RECORDS_ENCRYPTION_KEY = ORIGINAL_ENCRYPTION_KEY;
 });
 
 describe("clientes", () => {
@@ -565,5 +570,241 @@ describe("línea de tiempo unificada del cliente (CLI-09)", () => {
     const primerosKinds = (primera.json().events as { kind: string }[]).map((e) => e.kind);
     const segundosKinds = (segunda.json().events as { kind: string }[]).map((e) => e.kind);
     expect(primerosKinds).not.toEqual(segundosKinds);
+  });
+});
+
+describe("fusión de duplicados (CLI-04)", () => {
+  const BRANCH = "aaaaaaaa-0000-4000-8000-00000000000a";
+  let principalId = "";
+  let secundarioId = "";
+  let turnoId = "";
+  let documentoId = "";
+  let ventaId = "";
+  let fichaId = "";
+
+  beforeAll(async () => {
+    const alta1 = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Fusión Principal", document: `F1${Date.now().toString().slice(-7)}` },
+    });
+    principalId = alta1.json().patientId;
+
+    const alta2 = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Fusión Secundario", document: `F2${Date.now().toString().slice(-7)}` },
+    });
+    secundarioId = alta2.json().patientId;
+
+    // etiqueta y consentimiento en común, a propósito: para probar que no colisiona la fusión.
+    const etiqueta = await app.inject({
+      method: "POST",
+      url: "/v1/crm/tags",
+      headers,
+      payload: { name: `Fusión-${Date.now()}`, color: "#000000" },
+    });
+    const idEtiqueta = etiqueta.json().tagId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${principalId}/tags`,
+      headers,
+      payload: { tagId: idEtiqueta },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${secundarioId}/tags`,
+      headers,
+      payload: { tagId: idEtiqueta },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${principalId}/consents`,
+      headers,
+      payload: { kind: "marketing", granted: true },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${secundarioId}/consents`,
+      headers,
+      payload: { kind: "marketing", granted: false },
+    });
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const turno = await tx.query(
+        `INSERT INTO scheduling.appointment
+           (tenant_id, branch_id, patient_id, service_id, professional_id, starts_at, ends_at, status)
+         VALUES ($1, $2, $3, gen_random_uuid(), gen_random_uuid(), now() - interval '1 day',
+                 now() - interval '1 day' + interval '30 minutes', 'attended')
+         RETURNING id`,
+        [tenantId, BRANCH, secundarioId],
+      );
+      turnoId = turno.rows[0].id;
+
+      const documento = await tx.query(
+        `INSERT INTO documents.document
+           (tenant_id, owner_type, owner_id, filename, content_type, size_bytes, sha256, storage_key)
+         VALUES ($1, 'patient', $2, 'ficha.pdf', 'application/pdf', 10, 'x', $3)
+         RETURNING id`,
+        [tenantId, secundarioId, `fusion-${Date.now()}`],
+      );
+      documentoId = documento.rows[0].id;
+    });
+
+    const venta = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId: secundarioId },
+    });
+    ventaId = venta.json().quoteId;
+
+    const plantilla = await app.inject({
+      method: "POST",
+      url: "/v1/records/templates",
+      headers,
+      payload: {
+        code: `fusion-${Date.now()}`,
+        name: "Evolución fusión",
+        fields: [{ key: "motivo", label: "Motivo", type: "text", required: true }],
+      },
+    });
+    const ficha = await app.inject({
+      method: "POST",
+      url: "/v1/records",
+      headers,
+      payload: {
+        patientId: secundarioId,
+        branchId: BRANCH,
+        templateId: plantilla.json().templateId,
+        professionalId: "4e7e0000-3333-4333-8333-4e7e00004e7e",
+        content: { motivo: "control" },
+      },
+    });
+    fichaId = ficha.json().recordId;
+  });
+
+  it("mueve turnos, ventas, documentos e historial al principal, y el secundario queda como alias", async () => {
+    const fusion = await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${principalId}/merge`,
+      headers,
+      payload: { secondaryPatientId: secundarioId },
+    });
+    expect(fusion.statusCode, JSON.stringify(fusion.json())).toBe(200);
+    expect(fusion.json().moved["scheduling.appointment"]).toBe(1);
+    expect(fusion.json().moved["sales.quote"]).toBe(1);
+    expect(fusion.json().moved["documents.document"]).toBe(1);
+    expect(fusion.json().moved["records.record"]).toBe(1);
+    // la etiqueta y el consentimiento ya existían en el principal: no se mueven, no chocan.
+    expect(fusion.json().moved["crm.patient_tag"]).toBe(0);
+    expect(fusion.json().moved["crm.consent"]).toBe(0);
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const turno = await tx.query("SELECT patient_id FROM scheduling.appointment WHERE id = $1", [
+        turnoId,
+      ]);
+      expect(turno.rows[0].patient_id).toBe(principalId);
+
+      const documento = await tx.query("SELECT owner_id FROM documents.document WHERE id = $1", [
+        documentoId,
+      ]);
+      expect(documento.rows[0].owner_id).toBe(principalId);
+
+      const venta = await tx.query("SELECT patient_id FROM sales.quote WHERE id = $1", [ventaId]);
+      expect(venta.rows[0].patient_id).toBe(principalId);
+
+      const ficha = await tx.query("SELECT patient_id FROM records.record WHERE id = $1", [
+        fichaId,
+      ]);
+      expect(ficha.rows[0].patient_id).toBe(principalId);
+    });
+
+    const secundario = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients/${secundarioId}`,
+      headers,
+    });
+    expect(secundario.json().alias_of).toBe(principalId);
+
+    // el alias ya no aparece en la búsqueda normal, aunque siga existiendo por su propio id.
+    const busqueda = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients?q=${encodeURIComponent("Fusión Secundario")}`,
+      headers,
+    });
+    expect(busqueda.json().patients).toHaveLength(0);
+  });
+
+  it("la fusión queda auditada", async () => {
+    const auditoria = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/crm.patient/${principalId}`,
+      headers,
+    });
+    const acciones = (auditoria.json().history as { action: string }[]).map((h) => h.action);
+    expect(acciones).toContain("crm.patient.merged");
+  });
+
+  it("no se puede fusionar contra un alias", async () => {
+    const otraPrincipal = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Otra Principal", document: `F3${Date.now().toString().slice(-7)}` },
+    });
+    const respuesta = await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${otraPrincipal.json().patientId}/merge`,
+      headers,
+      payload: { secondaryPatientId: secundarioId },
+    });
+    expect(respuesta.statusCode).toBe(409);
+  });
+
+  it("se puede deshacer por registro: las filas movidas vuelven al secundario", async () => {
+    const auditoria = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/crm.patient/${principalId}`,
+      headers,
+    });
+    const entradaFusion = (
+      auditoria.json().history as { action: string; detail: { mergeId: string } }[]
+    ).find((h) => h.action === "crm.patient.merged");
+    const mergeId = entradaFusion?.detail.mergeId;
+    expect(mergeId).toBeTruthy();
+
+    const deshecha = await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/merges/${mergeId}/undo`,
+      headers,
+    });
+    expect(deshecha.statusCode, JSON.stringify(deshecha.json())).toBe(200);
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const turno = await tx.query("SELECT patient_id FROM scheduling.appointment WHERE id = $1", [
+        turnoId,
+      ]);
+      expect(turno.rows[0].patient_id).toBe(secundarioId);
+    });
+
+    const secundario = await app.inject({
+      method: "GET",
+      url: `/v1/crm/patients/${secundarioId}`,
+      headers,
+    });
+    expect(secundario.json().alias_of).toBeNull();
+
+    const otraVez = await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/merges/${mergeId}/undo`,
+      headers,
+    });
+    expect(otraVez.statusCode).toBe(409);
   });
 });

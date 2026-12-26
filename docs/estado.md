@@ -1749,6 +1749,34 @@ conocidos y documentados (`boundaries.test.ts` y la falla intermitente de `sched
 `pnpm lint` y `check:boundaries` fallan igual que antes (deuda preexistente ya documentada). Con
 esta historia se cierra el módulo `AUD` completo (8/8).
 
+## HU-141 — fusión de duplicados (CLI-04)
+
+El requisito enumera cuatro categorías (historial, turnos, ventas y documentos): el alcance se
+limita exactamente a eso, más `crm.patient_tag` y `crm.consent` por pertenecer al propio módulo
+`crm`. Quedan fuera, documentado como supuesto: `finance`, `payments`, `plans`, `portal`, `comms`,
+`engagement` y `retention`. Diseño: nunca se borra nada. El paciente secundario no se vacía, se
+convierte en alias (`crm.patient.alias_of`); cada tabla movible se repunta con `UPDATE ... SET
+patient_id = primario WHERE patient_id = secundario`. En las dos tablas con `UNIQUE` que podrían
+chocar (`patient_tag`, `consent`) el `UPDATE` se protege con `NOT EXISTS` contra el equivalente ya
+existente en el primario — si choca, la fila del secundario simplemente no se mueve, nunca se
+borra. Cada fusión deja una foto exacta de qué se movió (`crm.patient_merge.moved`), lo que permite
+deshacerla (`undoMergePatients`) devolviendo solo esas filas, nunca "todo lo que hoy apunta al
+primario" (evita reclamar datos nuevos que el primario recibió después de la fusión). Ambas
+operaciones quedan en la bitácora (`crm.patient.merged` / `crm.patient.merge_undone`). No se
+bloquean turnos/ventas/fichas nuevas contra un alias (el requisito no lo pide y tocaría los
+chequeos de `scheduling`/`sales`, que hoy hacen su propia verificación de estado del paciente
+directo por SQL) — documentado como fuera de alcance.
+
+Verificado: 4 pruebas nuevas de dominio (`assertMergeable`, `patient.test.ts`, 22/22 en el módulo
+`crm`), 4 pruebas de integración nuevas en `apps/api/src/crm.test.ts` (25/25 en el archivo,
+incluida la fusión real con ficha firmada, venta, turno y documento, la fusión contra un alias
+rechazada con `409`, y la deshacer-fusión completa). `pnpm --filter @aurea/module-crm typecheck`
+limpio, `pnpm typecheck` completo (39/39), `check:rls` (136 tablas, +1 por `crm.patient_merge`),
+`check:authz` (166/176 rutas mutantes, +2 por las rutas de fusión/deshacer). `pnpm test` completo:
+1306/1308 — los mismos dos rojos ya conocidos y documentados (`boundaries.test.ts` y la falla
+intermitente de `scheduling.test.ts`). `pnpm lint` y `check:boundaries` fallan igual que antes
+(deuda preexistente ya documentada).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

@@ -4476,3 +4476,24 @@ Queda fuera de esta historia, documentado como pendiente:
   funcional, para que una exportación no agote memoria de un tirón sobre una bitácora que puede
   crecer indefinidamente. Si una auditoría externa necesita más, hoy se tiene que paginar por
   fecha (`from`/`to`) y pedir varias exportaciones; si eso resulta insuficiente, revisar.
+
+## HU-141 — Fusión de duplicados (CLI-04)
+
+Queda fuera de esta historia, documentado como pendiente:
+
+- **Siete módulos no se repuntan en la fusión** — `finance`, `payments`, `plans`, `portal`,
+  `comms`, `engagement` y `retention` también tienen columnas `patient_id` apuntando al paciente
+  fusionado, pero el requisito funcional solo menciona historial, turnos, ventas y documentos.
+  Si se decide que la fusión también debe cubrirlos, es una ampliación de alcance explícita, no
+  algo que esta historia haya dejado a medias en silencio.
+- **Un alias no bloquea actividad nueva** — se puede seguir agendando turnos, facturando o
+  creando fichas contra un paciente que ya es alias de otro; el requisito no pide impedirlo y
+  `scheduling`/`sales` hacen su propio chequeo de estado de paciente por SQL directo, no a través
+  de `crm`. Si aparece el caso real, hay que decidir si se bloquea ahí.
+- **No hay fusión de más de dos pacientes a la vez** — cada llamada fusiona un par; fusionar un
+  grupo de N duplicados requiere N-1 llamadas secuenciales. No se construyó un endpoint de lote
+  porque el requisito no lo pide y la vista de duplicados no fue parte de este alcance.
+- **Corrección de conteo en `cobertura-requisitos.md`** — la fila `CLI` ya marcaba `CLI-04` como
+  `✅` antes de esta historia, sin que estuviera construido (el único `🔴` que la fila reconocía
+  era `CLI-14`, grupos familiares). Esta historia corrige esa fila para que `CLI-04` sea `✅` por
+  estar realmente construido, no por arrastre de un conteo previo erróneo.
