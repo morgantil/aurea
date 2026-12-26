@@ -421,3 +421,167 @@ describe("productos vendibles en paquetes (CAT-02)", () => {
     expect(conLosDos.statusCode).toBe(400);
   });
 });
+
+describe("protocolos y paquetes: listado, detalle y edición (CAT-03)", () => {
+  async function crearProducto(nombre: string) {
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers,
+      payload: { code: `${nombre}-${Date.now()}`, name: nombre },
+    });
+    return producto.json().productId as string;
+  }
+
+  it("crea un paquete con vigencia, detalle e ítems con valor unitario", async () => {
+    const productId = await crearProducto("producto-cat03");
+    const code = `pack-cat03-${Date.now()}`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/packages",
+      headers,
+      payload: {
+        code,
+        name: "Drenaje + vendas",
+        price: "6000.00",
+        validFrom: "2026-01-01",
+        validTo: "2026-12-31",
+        detail: "Drenaje linfático con vendas compresivas, seis sesiones.",
+        items: [
+          { serviceId, quantity: 6, unitPrice: "800.00" },
+          { productId, quantity: 1, unitPrice: "1200.00" },
+        ],
+      },
+    });
+    expect(alta.statusCode, JSON.stringify(alta.json())).toBe(201);
+    const { packageId } = alta.json();
+
+    const detalle = await app.inject({
+      method: "GET",
+      url: `/v1/catalog/packages/${packageId}`,
+      headers,
+    });
+    expect(detalle.statusCode).toBe(200);
+    const cuerpo = detalle.json();
+    expect(cuerpo.name).toBe("Drenaje + vendas");
+    expect(cuerpo.validFrom).toBe("2026-01-01");
+    expect(cuerpo.validTo).toBe("2026-12-31");
+    expect(cuerpo.detail).toBe("Drenaje linfático con vendas compresivas, seis sesiones.");
+    expect(cuerpo.items).toHaveLength(2);
+    const itemServicio = cuerpo.items.find((i: { type: string }) => i.type === "service");
+    expect(itemServicio.quantity).toBe(6);
+    expect(itemServicio.unitPrice.amountMinor).toBe("80000");
+    const itemProducto = cuerpo.items.find((i: { type: string }) => i.type === "product");
+    expect(itemProducto.quantity).toBe(1);
+  });
+
+  it("el listado muestra el precio cerrado del paquete, no la suma de sus ítems", async () => {
+    const code = `pack-listado-${Date.now()}`;
+    await app.inject({
+      method: "POST",
+      url: "/v1/catalog/packages",
+      headers,
+      payload: {
+        code,
+        name: "Paquete para listado",
+        price: "999.00",
+        items: [
+          { serviceId, quantity: 3, unitPrice: "100.00" },
+          { serviceId, quantity: 2, unitPrice: "50.00" },
+        ],
+      },
+    });
+
+    const lista = await app.inject({ method: "GET", url: "/v1/catalog/packages", headers });
+    expect(lista.statusCode).toBe(200);
+    const fila = (
+      lista.json().packages as {
+        code: string;
+        itemsCount: number;
+        price: { amountMinor: string };
+      }[]
+    ).find((p) => p.code === code);
+    expect(fila?.itemsCount).toBe(2);
+    expect(fila?.price.amountMinor).toBe("99900");
+  });
+
+  it("editar un paquete reemplaza nombre, vigencia, detalle e ítems", async () => {
+    const code = `pack-editar-${Date.now()}`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/packages",
+      headers,
+      payload: {
+        code,
+        name: "Nombre viejo",
+        price: "100.00",
+        items: [
+          { serviceId, quantity: 1, unitPrice: "50.00" },
+          { serviceId, quantity: 1, unitPrice: "50.00" },
+        ],
+      },
+    });
+    const { packageId } = alta.json();
+
+    const edicion = await app.inject({
+      method: "PUT",
+      url: `/v1/catalog/packages/${packageId}`,
+      headers,
+      payload: {
+        name: "Nombre nuevo",
+        price: "150.00",
+        validFrom: "2026-02-01",
+        detail: "Reemplazado",
+        items: [{ serviceId, quantity: 4, unitPrice: "30.00" }],
+      },
+    });
+    expect(edicion.statusCode, JSON.stringify(edicion.json())).toBe(200);
+
+    const detalle = await app.inject({
+      method: "GET",
+      url: `/v1/catalog/packages/${packageId}`,
+      headers,
+    });
+    const cuerpo = detalle.json();
+    expect(cuerpo.name).toBe("Nombre nuevo");
+    expect(cuerpo.detail).toBe("Reemplazado");
+    expect(cuerpo.items).toHaveLength(1);
+    expect(cuerpo.items[0].quantity).toBe(4);
+  });
+
+  it("editar con un ítem inválido no deja el paquete a medio actualizar", async () => {
+    const code = `pack-editar-invalido-${Date.now()}`;
+    const alta = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/packages",
+      headers,
+      payload: {
+        code,
+        name: "Paquete estable",
+        price: "100.00",
+        items: [{ serviceId, quantity: 1, unitPrice: "50.00" }],
+      },
+    });
+    const { packageId } = alta.json();
+
+    const edicion = await app.inject({
+      method: "PUT",
+      url: `/v1/catalog/packages/${packageId}`,
+      headers,
+      payload: {
+        name: "Intento inválido",
+        price: "100.00",
+        items: [{ quantity: 1, unitPrice: "50.00" }],
+      },
+    });
+    expect(edicion.statusCode).toBe(400);
+
+    const detalle = await app.inject({
+      method: "GET",
+      url: `/v1/catalog/packages/${packageId}`,
+      headers,
+    });
+    expect(detalle.json().name).toBe("Paquete estable");
+    expect(detalle.json().items).toHaveLength(1);
+  });
+});

@@ -4251,3 +4251,19 @@ Queda fuera de esta historia, documentado como pendiente:
 Con esto se cierra la cola de 5 puntos priorizados por Pablo Renzo al inicio de esta tanda:
 sucursales (`HU-124`), tratamientos (`HU-125`), lotes/vencimientos (`HU-126`) y la base de
 multi-moneda (`HU-127`). Multi-país real queda pendiente de una conversación de alcance aparte.
+
+## HU-128 — Protocolos y paquetes: listado, detalle, edición y precio cerrado (CAT-03)
+
+Primer ítem trabajado bajo la metodología de `docs/backlog-siap/`: relevar SIAP real antes de
+escribir la historia. Queda fuera de esta historia, documentado como pendiente:
+
+- **Vender un paquete** (`sales.quote_line` enlazando un `packageId`) — hoy ningún paquete se
+  vende desde `sales`, ni antes ni después de esta historia. Si se decide construir, es una
+  historia aparte.
+- **Ocultar paquetes vencidos de algún listado de venta** — no existe ese listado todavía; cuando
+  exista, decidir si debe filtrar por `validTo`.
+- **`CAT-06`** (actualización masiva de precios) y **`CAT-07`** (costos y márgenes) — cada uno
+  necesita su propia historia si se decide construir.
+- **Borrar un paquete o un ítem individual fuera de una edición completa** — SIAP no mostró esa
+  acción en el relevamiento (solo "editar el protocolo entero"); si aparece evidencia de que sí
+  existe, se revisa.

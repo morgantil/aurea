@@ -3,6 +3,7 @@
  */
 
 import {
+  type CurrencyCode,
   DomainError,
   monedaDelTenant,
   parse,
@@ -19,10 +20,13 @@ import {
   createService,
   disableServiceBranch,
   enableServiceBranch,
+  getPackage,
   listCategories,
+  listPackages,
   listServiceBranches,
   listServices,
   setPrice,
+  updatePackage,
 } from "../application/catalog.ts";
 
 function contexto(request: FastifyRequest): CatalogContext {
@@ -171,6 +175,24 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  type PackageItemBody = {
+    serviceId?: string;
+    productId?: string;
+    quantity: number;
+    unitPrice?: string;
+  };
+
+  function itemsDesdeBody(items: PackageItemBody[] | undefined, moneda: CurrencyCode) {
+    return (items ?? []).map((item) => ({
+      ...(item.serviceId ? { serviceId: item.serviceId } : {}),
+      ...(item.productId ? { productId: item.productId } : {}),
+      quantity: item.quantity,
+      ...(item.unitPrice !== undefined
+        ? { unitPriceMinor: parse(item.unitPrice, moneda).amount }
+        : {}),
+    }));
+  }
+
   app.post("/v1/catalog/packages", async (request, reply) => {
     try {
       await requirePermission("catalog.package.write")(request as AuthedRequest, reply);
@@ -178,16 +200,69 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         code?: string;
         name?: string;
         price?: string;
-        items?: { serviceId?: string; productId?: string; quantity: number }[];
+        validFrom?: string;
+        validTo?: string | null;
+        detail?: string | null;
+        items?: PackageItemBody[];
       };
       if (!body?.price) throw new DomainError("VALIDATION_FAILED", "price es obligatorio");
+      const moneda = monedaDelTenant(request.headers);
       const resultado = await createPackage(contexto(request), {
         code: body.code ?? "",
         name: body.name ?? "",
-        priceMinor: parse(body.price, monedaDelTenant(request.headers)).amount,
-        items: body.items ?? [],
+        priceMinor: parse(body.price, moneda).amount,
+        items: itemsDesdeBody(body.items, moneda),
+        ...(body.validFrom ? { validFrom: body.validFrom } : {}),
+        ...(body.validTo !== undefined ? { validTo: body.validTo } : {}),
+        ...(body.detail !== undefined ? { detail: body.detail } : {}),
       });
       reply.code(201).send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Listado y detalle de protocolos/paquetes (CAT-03): sin permiso, mismo criterio que servicios. */
+  app.get("/v1/catalog/packages", async (request, reply) => {
+    try {
+      reply.send({ packages: await listPackages(contexto(request)) });
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/catalog/packages/:id", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send(await getPackage(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.put("/v1/catalog/packages/:id", async (request, reply) => {
+    try {
+      await requirePermission("catalog.package.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as {
+        name?: string;
+        price?: string;
+        validFrom?: string;
+        validTo?: string | null;
+        detail?: string | null;
+        items?: PackageItemBody[];
+      };
+      if (!body?.price) throw new DomainError("VALIDATION_FAILED", "price es obligatorio");
+      const moneda = monedaDelTenant(request.headers);
+      await updatePackage(contexto(request), id, {
+        name: body.name ?? "",
+        priceMinor: parse(body.price, moneda).amount,
+        items: itemsDesdeBody(body.items, moneda),
+        ...(body.validFrom ? { validFrom: body.validFrom } : {}),
+        ...(body.validTo !== undefined ? { validTo: body.validTo } : {}),
+        ...(body.detail !== undefined ? { detail: body.detail } : {}),
+      });
+      reply.code(200).send({ id });
     } catch (error) {
       fallo(reply, error);
     }

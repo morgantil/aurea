@@ -286,6 +286,91 @@ export function deshabilitarEnSucursal(sesion: Sesion, serviceId: string, branch
   });
 }
 
+// ---------------------------------------------------------------- paquetes / protocolos (CAT-03)
+
+export interface PaqueteItem {
+  serviceId?: string;
+  productId?: string;
+  quantity: number;
+  unitPrice?: string;
+}
+
+export interface PaqueteFila {
+  id: string;
+  code: string;
+  name: string;
+  validFrom: string;
+  validTo: string | null;
+  active: boolean;
+  itemsCount: number;
+  price: { amountMinor: string; currency: string };
+}
+
+export interface PaqueteItemDetalle {
+  id: string;
+  type: "service" | "product";
+  conceptId: string;
+  conceptName: string | null;
+  quantity: number;
+  unitPrice: { amountMinor: string; currency: string };
+}
+
+export interface PaqueteDetalle {
+  id: string;
+  code: string;
+  name: string;
+  validFrom: string;
+  validTo: string | null;
+  active: boolean;
+  detail: string | null;
+  price: { amountMinor: string; currency: string };
+  items: PaqueteItemDetalle[];
+}
+
+export function paquetes(sesion: Sesion) {
+  return pedir<{ packages: PaqueteFila[] }>(sesion, "/v1/catalog/packages");
+}
+
+export function paquete(sesion: Sesion, id: string) {
+  return pedir<PaqueteDetalle>(sesion, `/v1/catalog/packages/${id}`);
+}
+
+export function crearPaquete(
+  sesion: Sesion,
+  input: {
+    code: string;
+    name: string;
+    price: string;
+    validFrom?: string;
+    validTo?: string;
+    detail?: string;
+    items: PaqueteItem[];
+  },
+) {
+  return pedir<{ packageId: string }>(sesion, "/v1/catalog/packages", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function editarPaquete(
+  sesion: Sesion,
+  id: string,
+  input: {
+    name: string;
+    price: string;
+    validFrom?: string;
+    validTo?: string;
+    detail?: string;
+    items: PaqueteItem[];
+  },
+) {
+  return pedir<{ id: string }>(sesion, `/v1/catalog/packages/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
 // ---------------------------------------------------------------- pacientes
 
 export interface Branch {

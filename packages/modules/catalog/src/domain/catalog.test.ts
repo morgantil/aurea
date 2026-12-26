@@ -8,6 +8,7 @@ import {
   isActiveOn,
   isAvailableInBranch,
   packageDuration,
+  packageItemsTotal,
   resolvePrice,
 } from "./catalog.ts";
 
@@ -152,6 +153,43 @@ describe("paquetes", () => {
         { durationMinutes: 30, quantity: 1 },
       ]),
     ).toBe(150);
+  });
+
+  it("rechaza un valor unitario negativo (CAT-03)", () => {
+    expect(() =>
+      assertPackageInput({
+        code: "p",
+        name: "P",
+        priceMinor: 100n,
+        items: [{ serviceId: "s", quantity: 1, unitPriceMinor: -1n }],
+      }),
+    ).toThrow(/valor/);
+  });
+
+  it("acepta un valor unitario en cero: el valor del ítem todavía no se definió (CAT-03)", () => {
+    expect(() =>
+      assertPackageInput({
+        code: "p",
+        name: "P",
+        priceMinor: 100n,
+        items: [{ serviceId: "s", quantity: 1, unitPriceMinor: 0n }],
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe("totales de ítems de un paquete (CAT-03)", () => {
+  it("suma cantidad y valor de los ítems, sin tocar el precio cerrado del paquete", () => {
+    expect(
+      packageItemsTotal([
+        { quantity: 2, unitPriceMinor: 1_000n },
+        { quantity: 1, unitPriceMinor: 500n },
+      ]),
+    ).toEqual({ totalQuantity: 3, totalValueMinor: 2_500n });
+  });
+
+  it("sin ítems, el total es cero", () => {
+    expect(packageItemsTotal([])).toEqual({ totalQuantity: 0, totalValueMinor: 0n });
   });
 });
 

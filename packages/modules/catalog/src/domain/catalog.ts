@@ -108,6 +108,8 @@ export interface PackageItemInput {
   serviceId?: string;
   productId?: string;
   quantity: number;
+  /** "Valor" del ítem en SIAP (CAT-03): referencia, no fija el precio de venta del paquete. */
+  unitPriceMinor?: bigint;
 }
 
 export interface PackageInput {
@@ -115,6 +117,11 @@ export interface PackageInput {
   name: string;
   priceMinor: bigint;
   items: PackageItemInput[];
+  /** Vigencia del protocolo (CAT-03), igual que la de un precio: sin `validTo`, no vence. */
+  validFrom?: string;
+  validTo?: string | null;
+  /** "Detalle del protocolo" en SIAP (CAT-03): texto libre, opcional. */
+  detail?: string | null;
 }
 
 /**
@@ -142,12 +149,34 @@ export function assertPackageInput(input: PackageInput): void {
         { serviceId: item.serviceId, productId: item.productId },
       );
     }
+    if (item.unitPriceMinor !== undefined && item.unitPriceMinor < 0n) {
+      throw new DomainError("VALIDATION_FAILED", "el valor del ítem no puede ser negativo", {
+        serviceId: item.serviceId,
+        productId: item.productId,
+      });
+    }
   }
 }
 
 /** Suma de duraciones de un paquete: sirve para saber cuánto ocupa en la agenda. */
 export function packageDuration(items: { durationMinutes: number; quantity: number }[]): number {
   return items.reduce((total, item) => total + item.durationMinutes * item.quantity, 0);
+}
+
+/**
+ * Totales de la tabla "Contenido del protocolo" (CAT-03): cantidad y valor de los ítems.
+ * Nunca reemplaza al precio cerrado del paquete (`priceMinor`), que se fija aparte.
+ */
+export function packageItemsTotal(
+  items: { quantity: number; unitPriceMinor: bigint }[],
+): { totalQuantity: number; totalValueMinor: bigint } {
+  return items.reduce(
+    (total, item) => ({
+      totalQuantity: total.totalQuantity + item.quantity,
+      totalValueMinor: total.totalValueMinor + item.unitPriceMinor * BigInt(item.quantity),
+    }),
+    { totalQuantity: 0, totalValueMinor: 0n },
+  );
 }
 
 // ---------------------------------------------------------------- categorías (CAT-10)

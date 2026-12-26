@@ -1348,6 +1348,36 @@ un segundo país/moneda real, conversión de cambio entre monedas (lo que pide l
 multi-moneda); multi-país real sigue pendiente de una conversación de alcance aparte (qué reglas
 impositivas y de facturación necesita cada país).
 
+## HU-128 — Protocolos y paquetes: listado, detalle, edición y precio cerrado (CAT-03)
+
+Primer ítem trabajado bajo la nueva metodología del backlog (`docs/backlog-siap/`): comparar
+contra **SIAP real**, no solo contra el documento de relevamiento. Se relevó en vivo la pantalla
+de SIAP (`Administración → Procedimientos y Productos → Protocolos`) antes de escribir la
+historia, siguiendo el pedido explícito del usuario tras el caso de `FIN-16` (ver historia).
+
+`catalog.package`/`catalog.package_item` existían desde `HU-106`, pero sin pantalla ni endpoint de
+lectura — un paquete creado por API quedaba invisible. Se agregaron dos columnas
+(`catalog.package.detail`, `catalog.package_item.unit_price_minor`) y se completó el CRUD que
+faltaba: `listPackages`, `getPackage`, `updatePackage` (reemplaza nombre/vigencia/detalle/ítems
+en una transacción, mismo criterio que `setPrice` usa para precios). El precio del paquete sigue
+siendo independiente de la suma de sus ítems, tal cual SIAP (protocolo = presupuesto no editable).
+
+Rutas nuevas: `GET /v1/catalog/packages`, `GET /v1/catalog/packages/:id` (sin permiso, mismo
+criterio que servicios/categorías), `PUT /v1/catalog/packages/:id` (`catalog.package.write`,
+reutilizado). Frontend: pantalla nueva `Paquetes.tsx` con listado, alta y edición (tabla de ítems
+tipo servicio/producto, con totales de cantidad y valor calculados en pantalla).
+
+Verificado: `packages/modules/catalog` (21 pruebas de dominio, 4 nuevas), `apps/api/src/catalog.test.ts`
+(4 pruebas nuevas de CAT-03), `pnpm typecheck` (39/39), `pnpm test` (1227/1227 salvo el mismo rojo
+preexistente de `boundaries.test.ts`, confirmado también en `main` sin este cambio), `check:rls`,
+`check:authz`, `check:historias` y `check:boundaries` en verde (mismos 2 ciclos preexistentes de
+`comms`). Frontend verificado en vivo con API real (no mockeada): tenant de prueba creado por API,
+alta de paquete con dos ítems (servicio + producto) y vigencia, edición que quita un ítem y
+confirma que el precio cerrado no cambia y el listado refleja la cantidad de ítems nueva.
+
+Queda fuera (ver historia): enlazar un paquete a una venta (`sales.quote_line`), ocultar paquetes
+vencidos de algún listado de venta (no existe ese listado todavía), `CAT-06`/`CAT-07`.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
@@ -1357,3 +1387,5 @@ impositivas y de facturación necesita cada país).
 5. **Accesibilidad auditada** — falta revisar con lector de pantalla real.
 6. **Multi-país real** — habilitar un segundo país/moneda implica definir con Pablo/el usuario las
    reglas impositivas y de facturación de ese país (fuera de alcance de `HU-127`).
+7. **Vender un paquete** — `sales.quote_line` no enlaza paquetes todavía; es una historia aparte
+   si se decide construir (ver `HU-128`).

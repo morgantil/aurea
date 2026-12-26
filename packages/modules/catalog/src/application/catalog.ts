@@ -339,8 +339,9 @@ export async function createPackage(
   return withTenantTx(context, async (tx) => {
     const packageId = uuidv7();
     await tx.query(
-      `INSERT INTO catalog.package (tenant_id, id, code, name, price_minor, currency, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      `INSERT INTO catalog.package
+         (tenant_id, id, code, name, price_minor, currency, valid_from, valid_to, detail, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, current_date), $8, $9, $10)`,
       [
         context.tenantId,
         packageId,
@@ -348,25 +349,14 @@ export async function createPackage(
         input.name,
         input.priceMinor,
         "ARS",
+        input.validFrom ?? null,
+        input.validTo ?? null,
+        input.detail ?? null,
         context.userId ?? null,
       ],
     );
 
-    for (const item of input.items) {
-      await tx.query(
-        `INSERT INTO catalog.package_item
-           (tenant_id, package_id, service_id, product_id, quantity, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [
-          context.tenantId,
-          packageId,
-          item.serviceId ?? null,
-          item.productId ?? null,
-          item.quantity,
-          context.userId ?? null,
-        ],
-      );
-    }
+    await insertPackageItems(tx, context, packageId, input.items);
 
     await publishEvent(
       tx,
@@ -378,6 +368,175 @@ export async function createPackage(
     );
 
     return { packageId };
+  });
+}
+
+async function insertPackageItems(
+  tx: Tx,
+  context: CatalogContext,
+  packageId: string,
+  items: PackageInput["items"],
+): Promise<void> {
+  for (const item of items) {
+    await tx.query(
+      `INSERT INTO catalog.package_item
+         (tenant_id, package_id, service_id, product_id, quantity, unit_price_minor, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        context.tenantId,
+        packageId,
+        item.serviceId ?? null,
+        item.productId ?? null,
+        item.quantity,
+        item.unitPriceMinor ?? 0n,
+        context.userId ?? null,
+      ],
+    );
+  }
+}
+
+/**
+ * Lista de paquetes (CAT-03): nombre, vigencia, cantidad de ítems y precio cerrado.
+ * El precio es el del paquete (`price_minor`), nunca la suma de sus ítems — mismo criterio que
+ * SIAP, donde un protocolo es un presupuesto no editable.
+ */
+export async function listPackages(context: CatalogContext) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT p.id, p.code, p.name, p.price_minor, p.currency,
+              p.valid_from::text AS valid_from, p.valid_to::text AS valid_to, p.active,
+              COUNT(pi.id)::int AS items_count
+         FROM catalog.package p
+         LEFT JOIN catalog.package_item pi ON pi.package_id = p.id
+        GROUP BY p.id, p.code, p.name, p.price_minor, p.currency, p.valid_from, p.valid_to, p.active
+        ORDER BY p.name`,
+    );
+    return rows.map(
+      (row: {
+        id: string;
+        code: string;
+        name: string;
+        price_minor: string;
+        currency: string;
+        valid_from: string;
+        valid_to: string | null;
+        active: boolean;
+        items_count: number;
+      }) => ({
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        validFrom: row.valid_from,
+        validTo: row.valid_to,
+        active: row.active,
+        itemsCount: row.items_count,
+        price: { amountMinor: row.price_minor, currency: row.currency },
+      }),
+    );
+  });
+}
+
+/**
+ * Detalle de un paquete (CAT-03): igual que el listado, más el detalle de texto libre y cada
+ * ítem con su tipo (servicio/producto), el nombre resuelto y su valor unitario.
+ */
+export async function getPackage(context: CatalogContext, packageId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows: paquetes } = await tx.query(
+      `SELECT id, code, name, price_minor, currency,
+              valid_from::text AS valid_from, valid_to::text AS valid_to, active, detail
+         FROM catalog.package
+        WHERE id = $1`,
+      [packageId],
+    );
+    const paquete = paquetes[0];
+    if (!paquete) {
+      throw new DomainError("NOT_FOUND", "el paquete no existe", { packageId });
+    }
+
+    const { rows: items } = await tx.query(
+      `SELECT pi.id, pi.service_id, pi.product_id, pi.quantity, pi.unit_price_minor,
+              COALESCE(s.name, pr.name) AS concept_name
+         FROM catalog.package_item pi
+         LEFT JOIN catalog.service s ON s.id = pi.service_id
+         LEFT JOIN inventory.product pr ON pr.id = pi.product_id
+        WHERE pi.package_id = $1
+        ORDER BY pi.created_at`,
+      [packageId],
+    );
+
+    return {
+      id: paquete.id,
+      code: paquete.code,
+      name: paquete.name,
+      validFrom: paquete.valid_from,
+      validTo: paquete.valid_to,
+      active: paquete.active,
+      detail: paquete.detail,
+      price: { amountMinor: paquete.price_minor, currency: paquete.currency },
+      items: items.map(
+        (item: {
+          id: string;
+          service_id: string | null;
+          product_id: string | null;
+          quantity: number;
+          unit_price_minor: string;
+          concept_name: string | null;
+        }) => ({
+          id: item.id,
+          type: item.service_id ? "service" : "product",
+          conceptId: item.service_id ?? item.product_id,
+          conceptName: item.concept_name,
+          quantity: item.quantity,
+          unitPrice: { amountMinor: item.unit_price_minor, currency: paquete.currency },
+        }),
+      ),
+    };
+  });
+}
+
+/**
+ * Edita un paquete (CAT-03): reemplaza nombre, precio, vigencia, detalle y la lista completa de
+ * ítems en una sola transacción. Mismo criterio que la pantalla de SIAP: no se edita ítem por
+ * ítem, se reemplaza la tabla entera al guardar.
+ */
+export async function updatePackage(
+  context: CatalogContext,
+  packageId: string,
+  input: Omit<PackageInput, "code">,
+): Promise<void> {
+  assertPackageInput({ ...input, code: "sin-cambios" });
+
+  await withTenantTx(context, async (tx) => {
+    const { rowCount } = await tx.query(
+      `UPDATE catalog.package
+          SET name = $2, price_minor = $3, valid_from = COALESCE($4, valid_from),
+              valid_to = $5, detail = $6, updated_at = now()
+        WHERE id = $1`,
+      [
+        packageId,
+        input.name,
+        input.priceMinor,
+        input.validFrom ?? null,
+        input.validTo ?? null,
+        input.detail ?? null,
+      ],
+    );
+    if (!rowCount) {
+      throw new DomainError("NOT_FOUND", "el paquete no existe", { packageId });
+    }
+
+    await tx.query("DELETE FROM catalog.package_item WHERE package_id = $1", [packageId]);
+    await insertPackageItems(tx, context, packageId, input.items);
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "catalog.package.updated",
+        tenantId: context.tenantId,
+        payload: { packageId, priceMinor: input.priceMinor.toString() },
+      }),
+    );
   });
 }
 
