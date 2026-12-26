@@ -7,6 +7,7 @@ import {
   divideRoundHalfAwayFromZero,
   equals,
   format,
+  monedaDelTenant,
   money,
   multiplyByBps,
   multiplyByInt,
@@ -119,5 +120,15 @@ describe("dinero", () => {
       ),
       { numRuns: 1000 },
     );
+  });
+
+  it("moneda del negocio (HU-127): sin header o con uno inválido, usa ARS", () => {
+    expect(monedaDelTenant({})).toBe("ARS");
+    expect(monedaDelTenant({ "x-tenant-currency": "XXX" })).toBe("ARS");
+    expect(monedaDelTenant({ "x-tenant-currency": ["ARS", "USD"] })).toBe("ARS");
+  });
+
+  it("moneda del negocio: con un header válido, lo usa", () => {
+    expect(monedaDelTenant({ "x-tenant-currency": "USD" })).toBe("USD");
   });
 });

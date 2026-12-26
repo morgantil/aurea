@@ -10,8 +10,11 @@ import {
 import {
   type AjusteResuelto,
   ajustes,
+  ajustesDelNegocio,
   CLAVES,
+  CLAVES_NEGOCIO,
   guardarAjuste,
+  guardarAjusteDelNegocio,
   textoOrigen,
 } from "../api-ajustes.ts";
 import { Cargando } from "../componentes/Cargando.tsx";
@@ -162,8 +165,101 @@ export function Ajustes({
           })
         : null}
 
+      <PaisYMonedaDelNegocio sesion={sesion} />
       <SucursalesDelNegocio sesion={sesion} onCambio={onSucursalesCambiaron} />
     </>
+  );
+}
+
+/**
+ * País y moneda del negocio (FIN-16, HU-127).
+ *
+ * Alcance tenant, no por sucursal: no depende de `branchId`, igual que `SucursalesDelNegocio`.
+ * Hoy solo hay una opción válida para cada clave (Argentina/ARS) — el backend la rechaza si se
+ * manda otra, así que el select no necesita más validación que mostrar esa única opción.
+ */
+function PaisYMonedaDelNegocio({ sesion }: { sesion: Sesion }) {
+  const [valores, setValores] = useState<Record<string, AjusteResuelto>>({});
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelado = false;
+    ajustesDelNegocio(sesion)
+      .then((datos) => {
+        if (cancelado) return;
+        const mapa: Record<string, AjusteResuelto> = {};
+        for (const ajuste of datos.settings) mapa[ajuste.key] = ajuste;
+        setValores(mapa);
+      })
+      .catch((fallo: unknown) => {
+        if (!cancelado)
+          setError(fallo instanceof Error ? fallo.message : "No pudimos leer el país y la moneda.");
+      })
+      .finally(() => {
+        if (!cancelado) setCargando(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [sesion]);
+
+  async function guardar(clave: (typeof CLAVES_NEGOCIO)[keyof typeof CLAVES_NEGOCIO]) {
+    setError(null);
+    setAviso(null);
+    const valor = String(valores[clave.key]?.value ?? clave.opciones[0]?.value ?? "");
+    try {
+      await guardarAjusteDelNegocio(sesion, clave.key, valor);
+      setValores((actual) => ({ ...actual, [clave.key]: { key: clave.key, value: valor, source: "tenant" } }));
+      setAviso(`${clave.label} guardado.`);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : `No pudimos guardar ${clave.label}.`);
+    }
+  }
+
+  if (cargando) return <Cargando>Cargando país y moneda…</Cargando>;
+
+  return (
+    <section className="tarjeta" aria-labelledby="pais-moneda-titulo">
+      <h2 id="pais-moneda-titulo" className="titulo-seccion">
+        País y moneda del negocio
+      </h2>
+
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {aviso ? (
+        <p className="exito" role="status">
+          {aviso}
+        </p>
+      ) : null}
+
+      {Object.values(CLAVES_NEGOCIO).map((clave) => {
+        const actual = valores[clave.key];
+        const valor = String(actual?.value ?? clave.opciones[0]?.value ?? "");
+        return (
+          <div className="campo" key={clave.key}>
+            <label htmlFor={`negocio-${clave.key}`}>{clave.label}</label>
+            <select id={`negocio-${clave.key}`} value={valor} disabled>
+              {clave.opciones.map((opcion) => (
+                <option key={opcion.value} value={opcion.value}>
+                  {opcion.label}
+                </option>
+              ))}
+            </select>
+            <span className="ayuda">
+              Origen actual: <strong>{textoOrigen(actual?.source ?? "default")}</strong>
+            </span>
+            <button type="button" className="chico secundario" onClick={() => void guardar(clave)}>
+              Guardar
+            </button>
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

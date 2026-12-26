@@ -125,6 +125,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-124 | Alta y baja de sucursales desde la consola del negocio (ORG-01/ORG-02)              | ORG                | Must          | lista    |
 | HU-125 | Catálogo de tratamientos: alta, categorías, precio por sucursal y disponibilidad (CAT-01/04/05/09/10) | CAT                | Must          | lista    |
 | HU-126 | Lotes y vencimientos de productos desde Inventario (INV-05)                          | INV                | Must          | lista    |
+| HU-127 | País y moneda base del negocio (FIN-16, preparación de arquitectura)                  | ORG/FIN            | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

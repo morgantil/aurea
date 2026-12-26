@@ -4,7 +4,7 @@
  * Registra observabilidad, salud, el guardián de sesión y las rutas de cada módulo.
  */
 
-import { type TenantId, toProblem } from "@aurea/kernel";
+import { type TenantId, toProblem, type UserId } from "@aurea/kernel";
 import { auditRoutes } from "@aurea/module-audit";
 import { assertCanAdd, billingRoutes } from "@aurea/module-billing";
 import { catalogRoutes } from "@aurea/module-catalog";
@@ -32,7 +32,7 @@ import {
 } from "@aurea/module-iam";
 import { integrationsRoutes } from "@aurea/module-integrations";
 import { inventoryRoutes } from "@aurea/module-inventory";
-import { orgRoutes } from "@aurea/module-org";
+import { orgRoutes, resolveSettings } from "@aurea/module-org";
 import { paymentsRoutes } from "@aurea/module-payments";
 import { planRoutes, catalogRoutes as plansCatalogRoutes } from "@aurea/module-plans";
 import { platformRoutes } from "@aurea/module-platform";
@@ -202,6 +202,30 @@ export function buildServer() {
     } catch (error) {
       const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
       reply.code(problema.status).type("application/problem+json").send(problema);
+    }
+  });
+
+  /**
+   * Moneda del negocio (HU-127, `AGENTS.md`: nada de hardcodear configuración de negocio).
+   *
+   * Cada módulo necesitaba la moneda al parsear un importe, pero hacer que `billing` o
+   * `scheduling` importaran `org` para resolverla cerraría un ciclo (`org` ya depende de ambos).
+   * Se resuelve una sola vez acá, igual que `assertCanAdd` más arriba, y se propaga por
+   * `x-tenant-currency`: cada módulo la lee con `monedaDelTenant(request.headers)` en vez de
+   * hardcodear `"ARS"`.
+   */
+  app.addHook("preHandler", async (request) => {
+    const tenantId = request.headers["x-tenant-id"];
+    const userId = request.headers["x-user-id"];
+    if (typeof tenantId !== "string" || !tenantId) return; // el guardián de sesión ya lo rechaza
+    if (typeof userId !== "string" || !userId) return; // credencial de servicio: sin usuario resuelto
+
+    const [resuelto] = await resolveSettings(
+      { tenantId: tenantId as TenantId, userId: userId as UserId },
+      ["finance.currency"],
+    );
+    if (typeof resuelto?.value === "string") {
+      request.headers["x-tenant-currency"] = resuelto.value;
     }
   });
 

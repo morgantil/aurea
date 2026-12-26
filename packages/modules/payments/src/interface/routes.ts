@@ -10,7 +10,14 @@
  */
 
 import { withTenantTx } from "@aurea/db";
-import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import {
+  DomainError,
+  monedaDelTenant,
+  parse,
+  type TenantId,
+  toProblem,
+  type UserId,
+} from "@aurea/kernel";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import { authenticateOperator } from "@aurea/module-platform";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -114,7 +121,9 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
         await refundBalancePayment(contexto(request), {
           paymentIntentId: id,
           reason: body.reason,
-          ...(body.amount ? { amountMinor: parse(body.amount, "ARS").amount } : {}),
+          ...(body.amount
+            ? { amountMinor: parse(body.amount, monedaDelTenant(request.headers)).amount }
+            : {}),
         }),
       );
     } catch (error) {
@@ -175,7 +184,7 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
       }
       reply.code(201).send(
         await setDepositPolicy(contexto(request), {
-          amountMinor: parse(body.amount, "ARS").amount,
+          amountMinor: parse(body.amount, monedaDelTenant(request.headers)).amount,
           ...(body.serviceId ? { serviceId: body.serviceId } : {}),
         }),
       );

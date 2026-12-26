@@ -2,7 +2,14 @@
  * Rutas de inventario.
  */
 
-import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import {
+  DomainError,
+  monedaDelTenant,
+  parse,
+  type TenantId,
+  toProblem,
+  type UserId,
+} from "@aurea/kernel";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { listServiceConsumption, removeServiceConsumption } from "../application/consumption.ts";
@@ -79,8 +86,12 @@ export async function inventoryRoutes(app: FastifyInstance): Promise<void> {
           code: body.code,
           name: body.name,
           ...(body.unit ? { unit: body.unit } : {}),
-          ...(body.cost ? { costMinor: parse(body.cost, "ARS").amount } : {}),
-          ...(body.price ? { priceMinor: parse(body.price, "ARS").amount } : {}),
+          ...(body.cost
+            ? { costMinor: parse(body.cost, monedaDelTenant(request.headers)).amount }
+            : {}),
+          ...(body.price
+            ? { priceMinor: parse(body.price, monedaDelTenant(request.headers)).amount }
+            : {}),
           ...(body.minStock !== undefined ? { minStock: body.minStock } : {}),
           ...(body.categoryId ? { categoryId: body.categoryId } : {}),
           ...(body.supplier ? { supplier: body.supplier } : {}),

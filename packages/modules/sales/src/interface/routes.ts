@@ -2,7 +2,14 @@
  * Rutas de ventas.
  */
 
-import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import {
+  DomainError,
+  monedaDelTenant,
+  parse,
+  type TenantId,
+  toProblem,
+  type UserId,
+} from "@aurea/kernel";
 import { type AuthedRequest, authorizeForUser, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -112,7 +119,7 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
             kind: body.kind ?? "service",
             description: body.description,
             quantity: Number(body.quantity ?? 1),
-            unitMinor: parse(body.unitPrice, "ARS").amount,
+            unitMinor: parse(body.unitPrice, monedaDelTenant(request.headers)).amount,
             ...(body.serviceId ? { serviceId: body.serviceId } : {}),
             ...(body.reason ? { reason: body.reason } : {}),
           },

@@ -20,7 +20,14 @@ import { createResource, listResources, type ResourceKind } from "../application
  * Rutas de agenda.
  */
 
-import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import {
+  DomainError,
+  monedaDelTenant,
+  parse,
+  type TenantId,
+  toProblem,
+  type UserId,
+} from "@aurea/kernel";
 import { type AuthedRequest, authorizeForUser, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -783,7 +790,7 @@ export async function schedulingRoutes(app: FastifyInstance): Promise<void> {
       reply.code(201).send(
         await setCancellationPolicy(contexto(request), {
           minimumNoticeHours: body.minimumNoticeHours,
-          penaltyMinor: parse(body.penalty, "ARS").amount,
+          penaltyMinor: parse(body.penalty, monedaDelTenant(request.headers)).amount,
           ...(body.serviceId ? { serviceId: body.serviceId } : {}),
         }),
       );

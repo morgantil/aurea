@@ -69,6 +69,11 @@ internos. Si dos módulos necesitan hablarse de otra forma, el diseño está mal
 se usan a través de una interfaz propia. En desarrollo se usan adaptadores simulados; en producción
 el real. Nunca al revés.
 
+**Nada de hardcodear configuración de negocio.** País, moneda, condición impositiva y cualquier
+valor que dependa de qué negocio o qué país es: se lee de la configuración del negocio
+(`app.setting` u otro mecanismo explícito), nunca un literal en el código. Vale incluso cuando hoy
+solo exista una opción válida — el valor cambia, el lugar de donde se lee no.
+
 **Medir antes de optimizar.** Ninguna decisión de rendimiento sin un número. Los pasos de prueba
 de concepto existen para eso: si no hay medición, no hay conclusión.
 

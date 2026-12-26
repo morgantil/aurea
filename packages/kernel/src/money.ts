@@ -132,6 +132,29 @@ export function format(a: Money, locale = "es-AR"): string {
   );
 }
 
+const MONEDAS_VALIDAS: ReadonlySet<string> = new Set<CurrencyCode>([
+  "ARS",
+  "USD",
+  "EUR",
+  "BRL",
+  "CLP",
+  "UYU",
+]);
+
+/**
+ * Moneda del negocio, resuelta por `apps/api/src/server.ts` (HU-127) y propagada vía
+ * `x-tenant-currency` para que ningún módulo hardcodee una moneda en su capa de interfaz. Sin el
+ * header (negocio recién creado, o un test que no pasa por ese `preHandler`), vale "ARS": mismo
+ * comportamiento que tenía el hardcodeo que reemplaza.
+ */
+export function monedaDelTenant(
+  headers: Record<string, string | string[] | undefined>,
+): CurrencyCode {
+  const valor = headers["x-tenant-currency"];
+  if (typeof valor === "string" && MONEDAS_VALIDAS.has(valor)) return valor as CurrencyCode;
+  return "ARS";
+}
+
 /** Convierte un texto decimal ("1234.56", "1.234,56") a la unidad menor, sin punto flotante. */
 export function parse(text: string, currency: CurrencyCode): Money {
   const places = decimals(currency);

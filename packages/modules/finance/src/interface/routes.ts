@@ -3,7 +3,14 @@
  */
 
 import { withTenantTx } from "@aurea/db";
-import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import {
+  DomainError,
+  monedaDelTenant,
+  parse,
+  type TenantId,
+  toProblem,
+  type UserId,
+} from "@aurea/kernel";
 import { recordAccess } from "@aurea/module-audit";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -105,7 +112,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
         await chargeForSale(contexto(request), {
           saleId: body.saleId,
           patientId: body.patientId,
-          totalMinor: parse(body.amount, "ARS").amount,
+          totalMinor: parse(body.amount, monedaDelTenant(request.headers)).amount,
         }),
       );
     } catch (error) {
@@ -173,7 +180,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           patientId: body.patientId,
           branchId: body.branchId,
           method: body.method,
-          amountMinor: parse(body.amount, "ARS").amount,
+          amountMinor: parse(body.amount, monedaDelTenant(request.headers)).amount,
           ...(body.idempotencyKey ? { idempotencyKey: body.idempotencyKey } : {}),
         }),
       );
@@ -249,7 +256,9 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       reply.code(201).send(
         await openCashSession(contexto(request), {
           branchId: body.branchId,
-          ...(body.opening ? { openingMinor: parse(body.opening, "ARS").amount } : {}),
+          ...(body.opening
+            ? { openingMinor: parse(body.opening, monedaDelTenant(request.headers)).amount }
+            : {}),
         }),
       );
     } catch (error) {
@@ -299,7 +308,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       const body = request.body as { counted?: string; reason?: string };
       if (!body?.counted) throw new DomainError("VALIDATION_FAILED", "counted es obligatorio");
       const resultado = await closeCashSession(contexto(request), id, {
-        countedMinor: parse(body.counted, "ARS").amount,
+        countedMinor: parse(body.counted, monedaDelTenant(request.headers)).amount,
         ...(body.reason ? { reason: body.reason } : {}),
       });
       await recordAccess(contexto(request), {
@@ -307,7 +316,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
         entityType: "cash_session",
         entityId: id,
         detail: {
-          countedMinor: parse(body.counted, "ARS").amount.toString(),
+          countedMinor: parse(body.counted, monedaDelTenant(request.headers)).amount.toString(),
           differenceMinor: resultado.differenceMinor,
           kind: resultado.kind,
           ...(body.reason ? { reason: body.reason } : {}),

@@ -68,6 +68,28 @@ export function guardarAjuste(
   });
 }
 
+/** País y moneda del negocio (HU-127): alcance tenant, no por sucursal. */
+export const CLAVES_NEGOCIO = {
+  pais: { key: "org.country", label: "País", opciones: [{ value: "AR", label: "Argentina" }] },
+  moneda: {
+    key: "finance.currency",
+    label: "Moneda",
+    opciones: [{ value: "ARS", label: "Peso argentino (ARS)" }],
+  },
+} as const;
+
+export function ajustesDelNegocio(sesion: Sesion) {
+  const claves = [CLAVES_NEGOCIO.pais.key, CLAVES_NEGOCIO.moneda.key].join(",");
+  return pedir<{ settings: AjusteResuelto[] }>(sesion, `/v1/org/settings?keys=${claves}`);
+}
+
+export function guardarAjusteDelNegocio(sesion: Sesion, key: string, value: string) {
+  return pedir<{ key: string }>(sesion, "/v1/org/settings", {
+    method: "PUT",
+    body: JSON.stringify({ key, value, scopeType: "tenant" }),
+  });
+}
+
 export function textoOrigen(source: string): string {
   const mapa: Record<string, string> = {
     branch: "definido en esta sucursal",

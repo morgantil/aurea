@@ -13,6 +13,7 @@ import {
   assertCanDeactivateBranch,
   assertCanDeleteBranch,
   assertHolidayInput,
+  assertSettingValue,
   type BranchInput,
   certificateStatus,
   resolveSetting,
@@ -266,6 +267,7 @@ export async function setSetting(
   context: OrgContext,
   input: { key: string; value: unknown; scopeType: ScopeType; scopeId?: string },
 ): Promise<{ key: string; scopeType: ScopeType }> {
+  assertSettingValue(input.key, input.value);
   return withTenantTx(context, async (tx) => {
     const scopeId = input.scopeType === "branch" ? input.scopeId : WHOLE_TENANT;
     if (input.scopeType === "branch" && !scopeId) {

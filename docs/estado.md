@@ -1314,6 +1314,40 @@ Verificado: `packages/modules/inventory` (13) y `apps/api/src/inventory.test.ts`
 mockeada (lote vigente y vencido distinguidos visualmente, alta de lote con aviso de éxito,
 control de "autorizar igual" visible solo en el lote vencido).
 
+## HU-127 — país y moneda base del negocio (FIN-16, preparación de arquitectura)
+
+Último punto de la cola de Pablo Renzo, después de sucursales (`HU-124`), tratamientos (`HU-125`)
+y lotes/vencimientos (`HU-126`). A diferencia de esas tres, no era solo falta de pantalla: `FIN-16`
+especificaba muy poco y "país" de negocio no existía como configuración en ningún lado. El alcance
+se acordó explícitamente con el usuario (ver historia): Argentina/ARS es la única opción válida
+hoy, pero se reemplazan todos los hardcodeos de `"ARS"` existentes aunque el valor no cambie — a
+pedido explícito del usuario, que además lo convirtió en regla de proyecto
+("Nada de hardcodear configuración de negocio", agregada a `AGENTS.md`).
+
+Se agregaron dos claves nuevas de `app.setting` (`org.country`, `finance.currency`, alcance
+tenant) con validación de dominio (`assertSettingValue` en `org`). Para evitar un ciclo de
+dependencias entre módulos (`org` ya depende de `scheduling` y `billing`), la moneda del negocio se
+resuelve una vez por request en un `preHandler` de `apps/api/src/server.ts` (mismo patrón que el
+`preHandler` de cupo de usuarios) y se propaga por `x-tenant-currency`; un helper nuevo en
+`@aurea/kernel`, `monedaDelTenant(headers)`, reemplaza los ~18 call-sites que hardcodeaban
+`parse(monto, "ARS")` en la capa de interfaz de `inventory`, `sales`, `catalog`, `finance`,
+`payments`, `billing` y `scheduling`. Frontend: sección nueva "País y moneda del negocio" en
+`Ajustes.tsx` (alcance tenant, no por sucursal).
+
+Verificado: `pnpm typecheck` (39/39), `pnpm test` (1218/1219 — 8 pruebas nuevas, mismo rojo
+preexistente de `boundaries.test.ts`), `check:rls`, `check:authz`, `check:historias` y
+`check:boundaries` en verde (mismos 2 ciclos preexistentes de `comms`, ajenos a este cambio).
+Frontend verificado con build local + Chromium headless + API mockeada: valor por defecto
+(Argentina/ARS, origen "valor por defecto"), guardado explícito con el origen actualizándose al
+instante, rechazo de un valor no soportado.
+
+Queda explícitamente fuera (ver historia): reglas impositivas/de facturación por país, habilitar
+un segundo país/moneda real, conversión de cambio entre monedas (lo que pide literalmente
+`FIN-16`), formateo de montos sensible a la moneda en el frontend. Con esto se cierra la cola de
+5 puntos que priorizó Pablo Renzo (sucursales, tratamientos, lotes/vencimientos, y la base de
+multi-moneda); multi-país real sigue pendiente de una conversación de alcance aparte (qué reglas
+impositivas y de facturación necesita cada país).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
@@ -1321,3 +1355,5 @@ control de "autorizar igual" visible solo en el lote vencido).
 3. **Panel con datos reales** — hoy muestra la sucursal, no indicadores.
 4. **Íconos y densidad** — el diseño es correcto pero todavía no tiene iconografía.
 5. **Accesibilidad auditada** — falta revisar con lector de pantalla real.
+6. **Multi-país real** — habilitar un segundo país/moneda implica definir con Pablo/el usuario las
+   reglas impositivas y de facturación de ese país (fuera de alcance de `HU-127`).

@@ -4224,3 +4224,30 @@ una orden de compra (`INV-07`, _Should_, no existe en el backend); costo promedi
 Siguientes de la misma tanda: multi-moneda (`FIN-16`, ya especificado pero sin código) y
 multi-país (sin ninguna especificación todavía — necesita definir alcance con Pablo/el usuario
 antes de escribir su historia, regla 2 de `AGENTS.md`).
+
+## HU-127 — país y moneda base del negocio (FIN-16, preparación de arquitectura)
+
+Cuarta y última historia de la tanda de Pablo Renzo. `FIN-16` especificaba muy poco y no había
+concepto de "país del negocio" en ningún lado del código — se acordó el alcance con el usuario
+antes de escribir la historia (`AskUserQuestion`, tres rondas): solo Argentina/ARS es válido hoy,
+pero la arquitectura queda lista para un segundo país sin reescribir nada, y se reemplazan todos
+los hardcodeos de `"ARS"` existentes aunque el valor no cambie todavía. El usuario pidió
+explícitamente que esto último sea regla de proyecto, no una decisión puntual — agregada a
+`AGENTS.md` ("Nada de hardcodear configuración de negocio").
+
+Queda fuera de esta historia, documentado como pendiente:
+
+- **Reglas impositivas y de facturación por país** (categorías impositivas, numeración de
+  comprobantes, etc.) — necesita definir alcance con Pablo/el usuario antes de escribir su
+  historia, regla 2 de `AGENTS.md`.
+- **Habilitar un segundo país/moneda real** — la arquitectura ya lo soporta (extender
+  `assertSettingValue` en `org`), pero no hay todavía un segundo país definido para habilitar.
+- **Conversión de cambio/cotización entre monedas** — lo que pide literalmente `FIN-16` para
+  "operaciones en moneda distinta a la del negocio, con cotización versionada por fecha". Sin un
+  segundo país/moneda real habilitado no hay contra qué cotizar; queda para cuando lo haya.
+- **Formateo de montos sensible a la moneda en el frontend** — `pesos()` sigue asumiendo `$`
+  argentino; cambiarlo ahora sería abstraer sin un segundo caso de uso real en producción.
+
+Con esto se cierra la cola de 5 puntos priorizados por Pablo Renzo al inicio de esta tanda:
+sucursales (`HU-124`), tratamientos (`HU-125`), lotes/vencimientos (`HU-126`) y la base de
+multi-moneda (`HU-127`). Multi-país real queda pendiente de una conversación de alcance aparte.

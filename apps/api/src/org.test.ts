@@ -156,6 +156,56 @@ describe("organización", () => {
     expect(response.json().settings[0]).toMatchObject({ value: 10, source: "branch" });
   });
 
+  describe("país y moneda del negocio (HU-127)", () => {
+    it("rechaza un valor no soportado para org.country o finance.currency", async () => {
+      const pais = await app.inject({
+        method: "PUT",
+        url: "/v1/org/settings",
+        headers: auth,
+        payload: { key: "org.country", value: "MX", scopeType: "tenant" },
+      });
+      expect(pais.statusCode).toBe(400);
+
+      const moneda = await app.inject({
+        method: "PUT",
+        url: "/v1/org/settings",
+        headers: auth,
+        payload: { key: "finance.currency", value: "USD", scopeType: "tenant" },
+      });
+      expect(moneda.statusCode).toBe(400);
+    });
+
+    it("acepta el único valor soportado hoy y lo deja con origen 'tenant'", async () => {
+      await app.inject({
+        method: "PUT",
+        url: "/v1/org/settings",
+        headers: auth,
+        payload: { key: "finance.currency", value: "ARS", scopeType: "tenant" },
+      });
+      const response = await app.inject({
+        method: "GET",
+        url: "/v1/org/settings?keys=finance.currency",
+        headers: auth,
+      });
+      expect(response.json().settings[0]).toMatchObject({ value: "ARS", source: "tenant" });
+    });
+
+    it("sin moneda configurada, un servicio del catálogo igual se crea en ARS", async () => {
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/catalog/services",
+        headers: auth,
+        payload: {
+          code: "sin-moneda-config",
+          name: "Sin moneda config",
+          durationMinutes: 30,
+          price: "100.00",
+        },
+      });
+      expect(response.statusCode).toBe(201);
+    });
+  });
+
   it("devuelve terminología del negocio y del núcleo", async () => {
     await app.inject({
       method: "PUT",

@@ -2,7 +2,14 @@
  * Rutas de suscripciones y límites.
  */
 
-import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import {
+  DomainError,
+  monedaDelTenant,
+  parse,
+  type TenantId,
+  toProblem,
+  type UserId,
+} from "@aurea/kernel";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -85,7 +92,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
       reply.code(201).send(
         await subscribe(contexto(request), {
           planCode: body.planCode,
-          priceMinor: parse(body.price, "ARS").amount,
+          priceMinor: parse(body.price, monedaDelTenant(request.headers)).amount,
           ...(body.seats !== undefined ? { seats: body.seats } : {}),
           ...(body.trial !== undefined ? { trial: body.trial } : {}),
         }),
@@ -105,7 +112,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
       reply.send(
         await changePlan(contexto(request), {
           planCode: body.planCode,
-          priceMinor: parse(body.price, "ARS").amount,
+          priceMinor: parse(body.price, monedaDelTenant(request.headers)).amount,
           ...(body.changeDate ? { changeDate: body.changeDate } : {}),
         }),
       );

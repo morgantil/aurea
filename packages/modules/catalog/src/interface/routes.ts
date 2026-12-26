@@ -2,7 +2,14 @@
  * Rutas de catálogo.
  */
 
-import { DomainError, parse, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import {
+  DomainError,
+  monedaDelTenant,
+  parse,
+  type TenantId,
+  toProblem,
+  type UserId,
+} from "@aurea/kernel";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -69,7 +76,9 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         price?: string;
         branchId?: string;
       };
-      const precio = body?.price ? parse(body.price, "ARS").amount : undefined;
+      const precio = body?.price
+        ? parse(body.price, monedaDelTenant(request.headers)).amount
+        : undefined;
       const resultado = await createService(contexto(request), {
         code: body?.code ?? "",
         name: body?.name ?? "",
@@ -90,7 +99,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const body = request.body as { amount?: string; branchId?: string; validFrom?: string };
       if (!body?.amount) throw new DomainError("VALIDATION_FAILED", "amount es obligatorio");
-      const monto = parse(body.amount, "ARS").amount;
+      const monto = parse(body.amount, monedaDelTenant(request.headers)).amount;
       reply.code(201).send(
         await setPrice(contexto(request), {
           serviceId: id,
@@ -175,7 +184,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       const resultado = await createPackage(contexto(request), {
         code: body.code ?? "",
         name: body.name ?? "",
-        priceMinor: parse(body.price, "ARS").amount,
+        priceMinor: parse(body.price, monedaDelTenant(request.headers)).amount,
         items: body.items ?? [],
       });
       reply.code(201).send(resultado);

@@ -138,6 +138,28 @@ export function resolveSetting(input: {
   throw new DomainError("NOT_FOUND", `la configuración "${key}" no está definida`, { key });
 }
 
+/**
+ * País y moneda del negocio (HU-127): únicas dos claves de `app.setting` con valores restringidos
+ * hoy a una sola opción (Argentina/ARS) — el resto de las claves no se valida, igual que antes.
+ * Habilitar un país/moneda nuevo es extender esta lista, nada más de la arquitectura cambia.
+ */
+const VALORES_SOPORTADOS: Record<string, ReadonlySet<string>> = {
+  "org.country": new Set(["AR"]),
+  "finance.currency": new Set(["ARS"]),
+};
+
+export function assertSettingValue(key: string, value: unknown): void {
+  const soportados = VALORES_SOPORTADOS[key];
+  if (!soportados) return;
+  if (typeof value !== "string" || !soportados.has(value)) {
+    throw new DomainError(
+      "VALIDATION_FAILED",
+      `"${String(value)}" no es un valor soportado para "${key}" (válidos: ${[...soportados].join(", ")})`,
+      { key, value },
+    );
+  }
+}
+
 // ---------------------------------------------------------------- terminología
 
 /** Valores por defecto del núcleo; cada pack puede cambiarlos. */

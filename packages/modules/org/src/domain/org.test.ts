@@ -5,6 +5,7 @@ import {
   assertCanDeactivateBranch,
   assertCanDeleteBranch,
   assertHolidayInput,
+  assertSettingValue,
   canIssueInvoice,
   certificateStatus,
   formatSequence,
@@ -92,6 +93,22 @@ describe("configuración en cascada", () => {
 
   it("si no hay valor ni defecto, es un error de dominio", () => {
     expect(() => resolveSetting({ key: "inexistente", rows })).toThrow(DomainError);
+  });
+});
+
+describe("país y moneda del negocio (HU-127)", () => {
+  it("acepta el único valor soportado hoy para cada clave", () => {
+    expect(() => assertSettingValue("org.country", "AR")).not.toThrow();
+    expect(() => assertSettingValue("finance.currency", "ARS")).not.toThrow();
+  });
+
+  it("rechaza un país o moneda no soportados todavía", () => {
+    expect(() => assertSettingValue("org.country", "MX")).toThrow(DomainError);
+    expect(() => assertSettingValue("finance.currency", "USD")).toThrow(/no es un valor soportado/);
+  });
+
+  it("no valida claves que no son país ni moneda", () => {
+    expect(() => assertSettingValue("agenda.slot_minutes", 999)).not.toThrow();
   });
 });
 
