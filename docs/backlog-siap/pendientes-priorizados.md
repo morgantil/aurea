@@ -28,7 +28,14 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 ## Impacto medio
 
 - [ ] **`PLN-07/08/10`** — aviso de vencimiento, transferencia y congelamiento de planes
-      prepagos de sesiones. `Should`/`Could`.
+      prepagos de sesiones. `Should`/`Could`. Relevado en vivo (2026-12-26): el tratamiento con
+      sesiones de SIAP (`Cliente → Tratamientos → Ver tratamiento`) no muestra vencimiento,
+      transferencia ni congelamiento en ningún lado de la pantalla — solo estado, sesiones
+      realizadas, fotos y pagos. Puede que estas tres funciones no existan en SIAP para este
+      concepto, o vivan en otro lugar no explorado (el botón "Cambiar estado" del tratamiento no
+      se probó: cambiar el estado de un tratamiento real de un cliente real es una acción
+      destructiva sobre datos de producción ajenos, no una lectura). **No construir nada sin
+      volver a relevar con más cuidado** (idealmente con un cliente de prueba, no uno real).
 - [ ] **`REP-10`** — clientes sin cohortes/riesgo/ranking (reporte parcial).
 - [ ] **`REP-11`** — reporte de inventario, no existe.
 - [ ] **`AUD-06/07/08`** — integridad encadenada de la bitácora, purga propia, exportación.
