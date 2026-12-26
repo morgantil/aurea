@@ -49,6 +49,12 @@ describe("assertCriteria", () => {
     );
   });
 
+  it("acepta disconforme como estado de cliente válido (CLI-06)", () => {
+    expect(() =>
+      assertCriteria([{ field: "status", op: "=", value: "dissatisfied" }]),
+    ).not.toThrow();
+  });
+
   it("rechaza más de diez criterios", () => {
     const muchos = Array.from({ length: 11 }, () => ({
       field: "balance",

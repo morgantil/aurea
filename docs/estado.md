@@ -1614,6 +1614,36 @@ test` (1270/1271, el mismo rojo preexistente de `boundaries.test.ts`), `check:rl
 y `check:boundaries` en verde (mismos 2 ciclos preexistentes de `comms`), `pnpm --filter web
 build` sin errores.
 
+## HU-136 — estado "disconforme" del cliente (CLI-06)
+
+Relevamiento en vivo de SIAP (formulario "Modificar Datos" de un cliente real) mostró que el
+desplegable "Estado del Cliente" tiene cinco valores: "Baja comercial", "Disconforme",
+"Falleció", "Legales", "Normal" — SIAP distingue "disconforme" de "baja comercial" como dos
+estados separados, y AUREA usaba `inactive` para los dos, perdiendo esa distinción.
+
+Lo construido: nuevo valor `dissatisfied` en `PATIENT_STATUSES`
+(`packages/modules/crm/src/domain/patient.ts`), migración
+`packages/modules/crm/migrations/0055-disconforme.sql` que agrega `'dissatisfied'` al `CHECK` de
+`crm.patient.status` sin tocar la migración original (regla 11), y traducción en
+`apps/web/src/api.ts` (`textoEstadoPaciente` → "Disconforme"). `canBook` y `canContact` quedan
+sin cambios: el análisis funcional solo liga el bloqueo de contacto a "no contactar"
+(`do_not_contact`), no a "disconforme" — un cliente disconforme no agenda turno nuevo (como
+cualquier estado que no sea `active`/`inactive`) pero sí recibe comunicaciones transaccionales,
+igual que hoy un cliente `legal` o `deceased`. De paso se encontró que
+`packages/modules/engagement/src/domain/segment.ts` tenía su propia lista de estados válidos
+para segmentos, duplicada de `PATIENT_STATUSES` y ya desincronizada una vez; se reemplazó por el
+import real de `@aurea/module-crm`.
+
+No se migran datos existentes: no hay forma de inferir, para los clientes ya `inactive`, cuáles
+eran "baja comercial" y cuáles "disconforme" en SIAP.
+
+Verificado: 2 pruebas nuevas (`patient.test.ts`, `segment.test.ts`), `pnpm typecheck` (39/39),
+`pnpm test` (1272/1273, el mismo rojo preexistente de `boundaries.test.ts`), `check:rls` (135
+tablas), `check:authz` (162/172 rutas mutantes, sin cambios porque no agrega rutas), `check:historias`
+en verde, `pnpm --filter web build` sin errores. `pnpm lint` falla igual que antes de esta
+historia (26 errores preexistentes en ~20 historias viejas, documentado en `pendientes.md` desde
+2026-12-06) y `check:boundaries` falla igual que antes (2 ciclos preexistentes de `comms`) — ninguno de los dos lo causó este cambio.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

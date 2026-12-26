@@ -99,4 +99,9 @@ describe("comunicación y turnos", () => {
     expect(canBook("deceased")).toBe(false);
     expect(canBook("legal")).toBe(false);
   });
+
+  it("disconforme es un estado distinto de baja comercial (CLI-06)", () => {
+    expect(canBook("dissatisfied")).toBe(false);
+    expect(canContact("dissatisfied", {}, "transactional").allowed).toBe(true);
+  });
 });

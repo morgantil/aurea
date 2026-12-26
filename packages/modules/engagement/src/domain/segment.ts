@@ -6,6 +6,7 @@
  * sea exactamente uno de estos filtros, conocidos y probados, sobre datos reales del negocio.
  */
 import { DomainError } from "@aurea/kernel";
+import { PATIENT_STATUSES } from "@aurea/module-crm";
 
 export const SEGMENT_FIELDS = [
   "balance",
@@ -43,8 +44,6 @@ const FIELD_SHAPE: Record<
   no_outbound_message_days: { value: "number", ops: [">", ">="] },
 };
 
-const PATIENT_STATUSES = ["active", "inactive", "deceased", "legal", "do_not_contact"];
-
 export function assertCriteria(criteria: unknown): asserts criteria is SegmentCriterion[] {
   if (!Array.isArray(criteria)) {
     throw new DomainError("VALIDATION_FAILED", "los criterios deben ser una lista");
@@ -79,7 +78,7 @@ export function assertCriteria(criteria: unknown): asserts criteria is SegmentCr
     if (forma.value === "string" && typeof value !== "string") {
       throw new DomainError("VALIDATION_FAILED", `"${field}" necesita un valor de texto`);
     }
-    if (field === "status" && !PATIENT_STATUSES.includes(value as string)) {
+    if (field === "status" && !(PATIENT_STATUSES as readonly string[]).includes(value as string)) {
       throw new DomainError("VALIDATION_FAILED", `estado de cliente desconocido: ${String(value)}`);
     }
   }

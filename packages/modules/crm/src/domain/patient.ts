@@ -12,6 +12,7 @@ export const PATIENT_STATUSES = [
   "deceased",
   "legal",
   "do_not_contact",
+  "dissatisfied",
 ] as const;
 export type PatientStatus = (typeof PATIENT_STATUSES)[number];
 

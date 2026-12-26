@@ -601,6 +601,7 @@ export function textoEstadoPaciente(status: string): string {
     deceased: "Fallecido",
     legal: "En legales",
     do_not_contact: "No contactar",
+    dissatisfied: "Disconforme",
   };
   return mapa[status] ?? status;
 }

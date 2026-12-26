@@ -4379,3 +4379,43 @@ Octavo ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado 
 - **Documentos cuyo dueño no es directamente el paciente** (adjuntos a un turno o a una venta) —
   no aparecen en la línea de tiempo porque ya están representados por ese turno o esa venta;
   listarlos aparte sería duplicar el evento.
+
+## HU-136 — Estado "disconforme" del cliente (CLI-06)
+
+Queda fuera de esta historia, documentado como pendiente:
+
+- **Reclasificar clientes `inactive` existentes** en `inactive`/`dissatisfied` — no hay dato de
+  origen en AUREA para inferir cuáles eran "baja comercial" y cuáles "disconforme" en SIAP; la
+  reclasificación la tiene que hacer el negocio, cliente por cliente.
+- **Regla de bloqueo de contacto o de campañas para `dissatisfied`** — SIAP no muestra ningún
+  vínculo entre ese estado y un bloqueo (el único estado con esa regla explícita es "no
+  contactar"); agregarlo sería inventar un requisito.
+
+## 2026-12-26 · Relevamiento en vivo de SIAP: cuatro ítems sin evidencia suficiente para construir
+
+Durante el relevamiento de `CLI-06`/`VTA-12`/`VTA-13` (misma instancia de SIAP, cliente real
+`CORIA, JESICA`, id `15544`) se revisaron también otros ítems del backlog que aparecían como
+"parcial" o "no existe" en `docs/cobertura-requisitos.md`. Para estos cuatro, el relevamiento no
+encontró evidencia suficiente para construir nada sin inventar la regla (regla 2 de AGENTS.md);
+quedan documentados acá en vez de en una historia, para no perder lo relevado:
+
+- **`COM-05` (ventanas de envío por canal, horario/zona horaria configurable)** — la única
+  pantalla de configuración de WhatsApp (`/admin/index.php?action=whatsapp_settings`) tiene un
+  solo horario fijo ("Hora de recordatorio automático de turnos", 08:00) y tres plantillas de
+  mensaje editables. No hay ningún mecanismo general de horario/zona horaria por canal visible.
+  No se construye sin relevar más (p. ej. si existe en otra pantalla no visitada).
+- **`REG-04`/`REG-11` (lógica condicional entre campos de una ficha, alertas por respuesta)** —
+  en la Ficha Médica (`/do.php?controller=client&screen=medical_history&...`) el campo "¿Cual
+  DIU?" está siempre visible sin importar la respuesta de "¿Usa DIU?" (no es condicional), y no
+  se observó ningún banner de alerta para los campos de riesgo respondidos. La evidencia es
+  débil (la mayoría de los campos del cliente relevado estaban sin responder), pero no respalda
+  construir ninguno de los dos mecanismos.
+- **`VTA-14` (listado general de presupuestos/ventas con filtros, separado del listado por
+  cliente)** — el dashboard comercial (`/do.php?controller=commercial&screen=user&...`) es un
+  tablero de KPIs/gráficos (convertidos/pendientes/anulados, evolución, producción), no un
+  listado filtrable. Un intento de drill-down (`action=salesDetail&detail=ventas`) devolvió una
+  página vacía para el rango de fechas probado. No se confirmó que exista como pantalla propia,
+  distinta del listado por cliente (ya cubierto) y de `REP-06`.
+- **`VTA-15` (ajuste posterior de venta)** — no se encontró ninguna opción de este tipo en la
+  pantalla de detalle de una venta ya convertida (solo "Duplicar", "Facturar", "E-Mail",
+  "Imprimir", "Volver").
