@@ -103,6 +103,60 @@ export function agendaDetallada(sesion: Sesion, month: string) {
   return pedir<AgendaDetallada>(sesion, `/v1/reports/agenda-detail?month=${month}`);
 }
 
+export interface ConsumoDeInsumos {
+  period: { from: string; to: string };
+  products: {
+    productId: string;
+    productName: string;
+    unit: string;
+    quantity: string;
+    valuedMinor: string;
+  }[];
+  totalMinor: string;
+}
+
+export function consumoDeInsumos(sesion: Sesion, month: string, branchId?: string) {
+  const sucursal = branchId ? `&branchId=${branchId}` : "";
+  return pedir<ConsumoDeInsumos>(
+    sesion,
+    `/v1/reports/inventory-consumption?month=${month}${sucursal}`,
+  );
+}
+
+export interface MovimientosDeInsumos {
+  period: { from: string; to: string };
+  count: number;
+  movements: {
+    movementId: string;
+    kind: string;
+    quantity: string;
+    reason: string | null;
+    createdAt: string;
+    productName: string;
+    unit: string;
+    branchName: string;
+  }[];
+}
+
+export function movimientosDeInsumos(sesion: Sesion, month: string, branchId?: string) {
+  const sucursal = branchId ? `&branchId=${branchId}` : "";
+  return pedir<MovimientosDeInsumos>(
+    sesion,
+    `/v1/reports/inventory-movements?month=${month}${sucursal}`,
+  );
+}
+
+export function textoTipoMovimiento(kind: string): string {
+  const mapa: Record<string, string> = {
+    in: "Ingreso",
+    out: "Egreso",
+    adjust: "Ajuste",
+    transfer_in: "Transferencia (entrada)",
+    transfer_out: "Transferencia (salida)",
+  };
+  return mapa[kind] ?? kind;
+}
+
 export function textoEstadoTurno(status: string): string {
   const mapa: Record<string, string> = {
     scheduled: "Agendado",

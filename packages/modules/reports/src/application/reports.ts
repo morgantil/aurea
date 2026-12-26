@@ -855,3 +855,109 @@ export async function noShowReport(
     return { period, count: noShows.length, noShows };
   });
 }
+
+/**
+ * Consumo de insumos por período y sucursal (REP-11): suma de movimientos de salida por insumo,
+ * valuado al costo vigente del producto — mismo criterio de costo que `profitabilityByService`,
+ * para no introducir un tercer criterio de costeo en el módulo de reportes.
+ */
+export async function inventoryConsumption(
+  context: ReportsContext,
+  period: Period,
+  branchId?: string,
+) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT m.product_id, p.name AS product_name, p.unit,
+              sum(m.quantity) AS quantity,
+              sum(round(m.quantity * p.cost_minor)) AS valued_minor
+         FROM inventory.movement m
+         JOIN inventory.product p ON p.tenant_id = m.tenant_id AND p.id = m.product_id
+        WHERE m.kind = 'out'
+          AND m.created_at >= $1::date AND m.created_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR m.branch_id = $3::uuid)
+        GROUP BY m.product_id, p.name, p.unit
+        ORDER BY valued_minor DESC`,
+      [period.from, period.to, branchId ?? null],
+    );
+
+    const products = rows.map(
+      (row: {
+        product_id: string;
+        product_name: string;
+        unit: string;
+        quantity: string;
+        valued_minor: string;
+      }) => ({
+        productId: row.product_id,
+        productName: row.product_name,
+        unit: row.unit,
+        quantity: row.quantity,
+        valuedMinor: String(row.valued_minor),
+      }),
+    );
+
+    const totalMinor = products.reduce(
+      (suma: bigint, fila: { valuedMinor: string }) => suma + BigInt(fila.valuedMinor),
+      0n,
+    );
+
+    return { period, products, totalMinor: totalMinor.toString() };
+  });
+}
+
+/**
+ * Movimientos de insumos de un período (REP-11): auditoría completa, no solo consumo — incluye
+ * ingreso, egreso, ajuste y transferencias. Filtrable por sucursal y por insumo.
+ */
+export async function inventoryMovements(
+  context: ReportsContext,
+  period: Period,
+  filters: { branchId?: string; productId?: string } = {},
+) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT m.id, m.kind, m.quantity, m.reason, m.created_at,
+              p.id AS product_id, p.name AS product_name, p.unit,
+              COALESCE(b.name, 'Sucursal eliminada') AS branch_name
+         FROM inventory.movement m
+         JOIN inventory.product p ON p.tenant_id = m.tenant_id AND p.id = m.product_id
+         LEFT JOIN app.branch b ON b.tenant_id = m.tenant_id AND b.id = m.branch_id
+        WHERE m.created_at >= $1::date AND m.created_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR m.branch_id = $3::uuid)
+          AND ($4::uuid IS NULL OR m.product_id = $4::uuid)
+        ORDER BY m.created_at DESC`,
+      [period.from, period.to, filters.branchId ?? null, filters.productId ?? null],
+    );
+
+    const movements = rows.map(
+      (row: {
+        id: string;
+        kind: string;
+        quantity: string;
+        reason: string | null;
+        created_at: string;
+        product_id: string;
+        product_name: string;
+        unit: string;
+        branch_name: string;
+      }) => ({
+        movementId: row.id,
+        kind: row.kind,
+        quantity: row.quantity,
+        reason: row.reason,
+        createdAt: new Date(row.created_at).toISOString(),
+        productId: row.product_id,
+        productName: row.product_name,
+        unit: row.unit,
+        branchName: row.branch_name,
+      }),
+    );
+
+    return { period, count: movements.length, movements };
+  });
+}

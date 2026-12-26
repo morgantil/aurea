@@ -1330,3 +1330,107 @@ describe("reportes", () => {
     expect(cuerpo.byStatus.draft).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe("reporte de inventario (REP-11)", () => {
+  const tenantInv = `4e900000-9999-4999-8999-${Date.now().toString().slice(-12)}`;
+  let headersInv: Record<string, string>;
+  let productoId = "";
+  const hoyInv = new Date().toISOString().slice(0, 10);
+
+  beforeAll(async () => {
+    headersInv = (await crearSesionDePrueba(app, tenantInv)).headers;
+    const producto = await app.inject({
+      method: "POST",
+      url: "/v1/inventory/products",
+      headers: headersInv,
+      payload: {
+        code: "insumo-rep-11",
+        name: "Insumo de prueba REP-11",
+        unit: "ml",
+        cost: "10.00",
+        price: "20.00",
+        minStock: 0,
+      },
+    });
+    productoId = producto.json().productId;
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/inventory/movements",
+      headers: headersInv,
+      payload: {
+        branchId: BRANCH,
+        productId: productoId,
+        kind: "in",
+        quantity: 50,
+        reason: "compra inicial",
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/inventory/movements",
+      headers: headersInv,
+      payload: {
+        branchId: BRANCH,
+        productId: productoId,
+        kind: "out",
+        quantity: 8,
+        reason: "consumo de prueba",
+      },
+    });
+  });
+
+  it("suma el consumo de insumos del período, valuado al costo vigente", async () => {
+    const respuesta = await app.inject({
+      method: "GET",
+      url: `/v1/reports/inventory-consumption?from=${hoyInv}&to=${hoyInv}&branchId=${BRANCH}`,
+      headers: headersInv,
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(200);
+    const fila = (
+      respuesta.json().products as { productId: string; quantity: string; valuedMinor: string }[]
+    ).find((p) => p.productId === productoId);
+    expect(fila).toMatchObject({ quantity: "8.000", valuedMinor: "8000" });
+  });
+
+  it("lista los movimientos del insumo en el período, ingreso y egreso incluidos", async () => {
+    const respuesta = await app.inject({
+      method: "GET",
+      url: `/v1/reports/inventory-movements?from=${hoyInv}&to=${hoyInv}&productId=${productoId}`,
+      headers: headersInv,
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(200);
+    const kinds = (respuesta.json().movements as { kind: string }[]).map((m) => m.kind);
+    expect(kinds).toContain("in");
+    expect(kinds).toContain("out");
+    expect(respuesta.json().count).toBeGreaterThanOrEqual(2);
+  });
+
+  it("exporta a CSV ambos reportes", async () => {
+    const csvConsumo = await app.inject({
+      method: "GET",
+      url: `/v1/reports/inventory-consumption?from=${hoyInv}&to=${hoyInv}&format=csv`,
+      headers: headersInv,
+    });
+    expect(csvConsumo.statusCode, csvConsumo.body).toBe(200);
+    expect(csvConsumo.headers["content-type"]).toContain("text/csv");
+
+    const csvMovimientos = await app.inject({
+      method: "GET",
+      url: `/v1/reports/inventory-movements?from=${hoyInv}&to=${hoyInv}&format=csv`,
+      headers: headersInv,
+    });
+    expect(csvMovimientos.statusCode, csvMovimientos.body).toBe(200);
+    expect(csvMovimientos.headers["content-type"]).toContain("text/csv");
+  });
+
+  it("sin datos devuelve lista vacía, no un error", async () => {
+    const respuesta = await app.inject({
+      method: "GET",
+      url: `/v1/reports/inventory-consumption?from=${hoyInv}&to=${hoyInv}&branchId=${`4e900000-8888-4888-8888-${Date.now().toString().slice(-12)}`}`,
+      headers: headersInv,
+    });
+    expect(respuesta.json().products).toEqual([]);
+    expect(respuesta.json().totalMinor).toBe("0");
+  });
+});

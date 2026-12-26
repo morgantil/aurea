@@ -4338,3 +4338,16 @@ Quinto ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado 
   relevamiento (link dentro de `Administración de Insumos`) pero AUREA no modela un depósito
   central separado de sucursal todavía; es un cambio de modelo más grande, no parte de esta
   historia.
+
+## HU-133 — Reportes de inventario (REP-11)
+
+Sexto ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado como pendiente:
+
+- **Costeo por lote del consumo** — el reporte de consumo valúa al costo vigente del producto
+  (`inventory.product.cost_minor`), no al costo del lote específico consumido (que existe desde
+  `HU-132`, `inventory.lot.unit_cost_minor`). Usar el costo del lote introduciría un tercer
+  criterio de costeo en el módulo de reportes (que ya usa el costo vigente del producto en
+  `profitability`/`profitabilityByService`) — si en el futuro se decide migrar todo el módulo a
+  costeo por lote, es un cambio más grande y consciente, no algo para resolver de paso acá.
+- **Entrega desde depósito central** — igual que en `HU-132`, AUREA no modela depósito central;
+  el "Entregado"/"Usuario Entrega" de los reportes de SIAP no tiene equivalente.

@@ -3,10 +3,14 @@ import { pesos } from "../api.ts";
 import {
   type AgendaDetallada,
   agendaDetallada,
+  type ConsumoDeInsumos,
   type ControlDeCaja,
   cobrosPorMedio,
+  consumoDeInsumos,
   controlDeCaja,
+  type MovimientosDeInsumos,
   mesActual,
+  movimientosDeInsumos,
   nombreMes,
   type PrimerasConsultas,
   primerasConsultas,
@@ -15,6 +19,7 @@ import {
   type Tablero,
   tablero,
   textoEstadoTurno,
+  textoTipoMovimiento,
 } from "../api-reportes.ts";
 import type { Sesion } from "../sesion.ts";
 
@@ -41,6 +46,8 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
   const [primeras, setPrimeras] = useState<PrimerasConsultas | null>(null);
   const [rentabilidadDelMes, setRentabilidadDelMes] = useState<Rentabilidad | null>(null);
   const [agenda, setAgenda] = useState<AgendaDetallada | null>(null);
+  const [consumo, setConsumo] = useState<ConsumoDeInsumos | null>(null);
+  const [movimientosInsumos, setMovimientosInsumos] = useState<MovimientosDeInsumos | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
 
@@ -55,16 +62,31 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
       primerasConsultas(sesion, mes),
       rentabilidad(sesion, mes),
       agendaDetallada(sesion, mes),
+      consumoDeInsumos(sesion, mes),
+      movimientosDeInsumos(sesion, mes),
     ])
-      .then(([resumen, pagos, cajaDelMes, primerasDelMes, rentabilidadMes, agendaDelMes]) => {
-        if (cancelado) return;
-        setDatos(resumen);
-        setMedios(pagos.methods);
-        setCaja(cajaDelMes);
-        setPrimeras(primerasDelMes);
-        setRentabilidadDelMes(rentabilidadMes);
-        setAgenda(agendaDelMes);
-      })
+      .then(
+        ([
+          resumen,
+          pagos,
+          cajaDelMes,
+          primerasDelMes,
+          rentabilidadMes,
+          agendaDelMes,
+          consumoDelMes,
+          movimientosDelMes,
+        ]) => {
+          if (cancelado) return;
+          setDatos(resumen);
+          setMedios(pagos.methods);
+          setCaja(cajaDelMes);
+          setPrimeras(primerasDelMes);
+          setRentabilidadDelMes(rentabilidadMes);
+          setAgenda(agendaDelMes);
+          setConsumo(consumoDelMes);
+          setMovimientosInsumos(movimientosDelMes);
+        },
+      )
       .catch((fallo: unknown) => {
         if (!cancelado)
           setError(fallo instanceof Error ? fallo.message : "No pudimos leer los reportes.");
@@ -366,6 +388,85 @@ export function Reportes({ sesion }: { sesion: Sesion }) {
                         <td data-etiqueta="Profesional">{turno.professionalName}</td>
                         <td data-etiqueta="Sucursal">{turno.branchName}</td>
                         <td data-etiqueta="Estado">{textoEstadoTurno(turno.status)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="tarjeta" aria-labelledby="consumo-insumos-titulo">
+            <h2 id="consumo-insumos-titulo" className="titulo-seccion">
+              Consumo de insumos
+            </h2>
+            <p className="ayuda">Egresos de insumos del mes, valuados al costo vigente.</p>
+            {!consumo || consumo.products.length === 0 ? (
+              <p className="ayuda">Sin consumo de insumos en {nombreMes(mes)}.</p>
+            ) : (
+              <>
+                <p className="ayuda">Total consumido: {pesos(consumo.totalMinor)}.</p>
+                <div className="tabla-envoltura">
+                  <table>
+                    <caption>Consumo de insumos de {nombreMes(mes)}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Insumo</th>
+                        <th scope="col">Cantidad</th>
+                        <th scope="col">Valorizado</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {consumo.products.map((fila) => (
+                        <tr key={fila.productId}>
+                          <th scope="row">{fila.productName}</th>
+                          <td data-etiqueta="Cantidad">{fila.quantity}</td>
+                          <td data-etiqueta="Valorizado">{pesos(fila.valuedMinor)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </section>
+
+          <section className="tarjeta" aria-labelledby="movimientos-insumos-titulo">
+            <h2 id="movimientos-insumos-titulo" className="titulo-seccion">
+              Movimientos de insumos
+            </h2>
+            {!movimientosInsumos || movimientosInsumos.count === 0 ? (
+              <p className="ayuda">Sin movimientos de insumos en {nombreMes(mes)}.</p>
+            ) : (
+              <div className="tabla-envoltura">
+                <table>
+                  <caption>
+                    Movimientos de {nombreMes(mes)} ({movimientosInsumos.count})
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Fecha</th>
+                      <th scope="col">Insumo</th>
+                      <th scope="col">Tipo</th>
+                      <th scope="col">Cantidad</th>
+                      <th scope="col">Sucursal</th>
+                      <th scope="col">Motivo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {movimientosInsumos.movements.map((movimiento) => (
+                      <tr key={movimiento.movementId}>
+                        <th scope="row">
+                          {new Date(movimiento.createdAt).toLocaleString("es-AR", {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                          })}
+                        </th>
+                        <td data-etiqueta="Insumo">{movimiento.productName}</td>
+                        <td data-etiqueta="Tipo">{textoTipoMovimiento(movimiento.kind)}</td>
+                        <td data-etiqueta="Cantidad">{movimiento.quantity}</td>
+                        <td data-etiqueta="Sucursal">{movimiento.branchName}</td>
+                        <td data-etiqueta="Motivo">{movimiento.reason ?? "—"}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -37,7 +37,9 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
       destructiva sobre datos de producción ajenos, no una lectura). **No construir nada sin
       volver a relevar con más cuidado** (idealmente con un cliente de prueba, no uno real).
 - [ ] **`REP-10`** — clientes sin cohortes/riesgo/ranking (reporte parcial).
-- [ ] **`REP-11`** — reporte de inventario, no existe.
+- [x] **`REP-11`** — reporte de inventario. Resuelto por `HU-133`: consumo de insumos por
+      período/sucursal valuado al costo vigente, y movimientos por insumo exportables a CSV. El
+      valorizado actual ya estaba resuelto por `HU-132`.
 - [ ] **`AUD-06/07/08`** — integridad encadenada de la bitácora, purga propia, exportación.
 - [ ] **`CLI-04`** — fusión de clientes duplicados.
 - [ ] **`CLI-09`** — timeline unificado de cliente.
@@ -79,6 +81,7 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 - `HU-130` — costos y comisiones por procedimiento (`CAT-07`)
 - `HU-131` — anular cobro (nota de crédito) y reapertura de caja en pantalla (`FIN`)
 - `HU-132` — compras con proveedor y costo, y valorizado de stock por lote (`INV-07`/`INV-08`)
+- `HU-133` — reportes de inventario: consumo por período/sucursal y movimientos (`REP-11`)
 
 ## Cómo se calculó el número aproximado de avance
 

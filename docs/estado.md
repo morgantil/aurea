@@ -1519,6 +1519,31 @@ stock y aparece en el valorizado, lote sin costo no entra), `pnpm typecheck` (39
 `check:boundaries` en verde (mismos 2 ciclos preexistentes de `comms`), `pnpm --filter web build`
 sin errores.
 
+## HU-133 — reportes de inventario: consumo por período/sucursal y movimientos (REP-11)
+
+Relevamiento en vivo de SIAP (`Informes → Insumos`) mostró que cuatro de sus cinco reportes de
+insumos son la misma tabla por lote filtrada distinto (Comprados/Detallados/Entregados/Retirados);
+"Entregado" (entrega desde depósito central) no aplica a AUREA. El quinto, "Valorizado de Stock",
+ya estaba resuelto por `HU-132`.
+
+Lo construido: `inventoryConsumption` (`GET /v1/reports/inventory-consumption`, permiso
+`reports.read`) suma el consumo de insumos por período y sucursal, valuado al costo vigente del
+producto — mismo criterio de costeo que ya usa `profitabilityByService`, no uno nuevo.
+`inventoryMovements` (`GET /v1/reports/inventory-movements`) lista todos los movimientos (ingreso,
+egreso, ajuste, transferencia) de un período, filtrable por sucursal e insumo. Ambos exportan a
+CSV (`REP-03`) y quedan en `Reportes.tsx` como dos secciones nuevas del reporte mensual existente.
+
+Fuera de alcance, explícito: entrega desde depósito central (AUREA no modela depósito central) y
+costeo por lote del consumo (usar el costo vigente del producto, no el del lote específico, para
+no introducir un tercer criterio de costeo en reportes).
+
+Verificado: 4 pruebas nuevas en `apps/api/src/reports.test.ts` (consumo valuado, listado de
+movimientos, exportación CSV de ambos, período sin datos devuelve lista vacía), `pnpm typecheck`
+(39/39), `pnpm test` (1263/1264, el mismo rojo preexistente de `boundaries.test.ts`), `check:rls`
+(135 tablas), `check:authz` (162/172 rutas mutantes, sin cambios porque son rutas de lectura),
+`check:historias` y `check:boundaries` en verde (mismos 2 ciclos preexistentes de `comms`),
+`pnpm --filter web build` sin errores.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

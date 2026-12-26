@@ -16,6 +16,8 @@ import {
   cashControl,
   dashboard,
   firstVisits,
+  inventoryConsumption,
+  inventoryMovements,
   noShowReport,
   paymentsByMethod,
   professionalProduction,
@@ -381,6 +383,50 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
         ...(query.branchId ? { branchId: query.branchId } : {}),
       });
       if (await siCsv(request, reply, "no-shows", resultado.noShows)) return;
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Consumo de insumos por período y sucursal, valuado al costo vigente (REP-11). */
+  app.get("/v1/reports/inventory-consumption", async (request, reply) => {
+    try {
+      await requirePermission("reports.read")(request as AuthedRequest, reply);
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+      };
+      const resultado = await inventoryConsumption(
+        contexto(request),
+        periodo(query),
+        query.branchId,
+      );
+      if (await siCsv(request, reply, "inventory-consumption", resultado.products)) return;
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Movimientos de insumos del período: auditoría completa, filtrable por sucursal e insumo (REP-11). */
+  app.get("/v1/reports/inventory-movements", async (request, reply) => {
+    try {
+      await requirePermission("reports.read")(request as AuthedRequest, reply);
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+        productId?: string;
+      };
+      const resultado = await inventoryMovements(contexto(request), periodo(query), {
+        ...(query.branchId ? { branchId: query.branchId } : {}),
+        ...(query.productId ? { productId: query.productId } : {}),
+      });
+      if (await siCsv(request, reply, "inventory-movements", resultado.movements)) return;
       reply.send(resultado);
     } catch (error) {
       fallo(reply, error);
