@@ -167,9 +167,10 @@ export function packageDuration(items: { durationMinutes: number; quantity: numb
  * Totales de la tabla "Contenido del protocolo" (CAT-03): cantidad y valor de los ítems.
  * Nunca reemplaza al precio cerrado del paquete (`priceMinor`), que se fija aparte.
  */
-export function packageItemsTotal(
-  items: { quantity: number; unitPriceMinor: bigint }[],
-): { totalQuantity: number; totalValueMinor: bigint } {
+export function packageItemsTotal(items: { quantity: number; unitPriceMinor: bigint }[]): {
+  totalQuantity: number;
+  totalValueMinor: bigint;
+} {
   return items.reduce(
     (total, item) => ({
       totalQuantity: total.totalQuantity + item.quantity,
@@ -189,6 +190,47 @@ export interface CategoryInput {
 export function assertCategoryInput(input: CategoryInput): void {
   if (!input.name?.trim()) {
     throw new DomainError("VALIDATION_FAILED", "la categoría necesita un nombre");
+  }
+}
+
+// ---------------------------------------------------------------- costos y comisiones (CAT-07)
+
+export interface ServiceCostsInput {
+  costProfessionalFixedMinor?: bigint;
+  costProfessionalPercent?: number;
+  commissionFixedMinor?: bigint;
+  commissionPercent?: number;
+}
+
+/**
+ * Costo profesional / comisión de vendedor por procedimiento (HU-130, relevado en SIAP: sección
+ * "Costos y comisiones" de la edición del procedimiento). Único por procedimiento, sin versión y
+ * sin variación por sucursal.
+ */
+export function assertServiceCostsInput(input: ServiceCostsInput): void {
+  if (input.costProfessionalFixedMinor !== undefined && input.costProfessionalFixedMinor < 0n) {
+    throw new DomainError("VALIDATION_FAILED", "el costo profesional fijo no puede ser negativo");
+  }
+  if (input.commissionFixedMinor !== undefined && input.commissionFixedMinor < 0n) {
+    throw new DomainError("VALIDATION_FAILED", "la comisión por importe no puede ser negativa");
+  }
+  if (
+    input.costProfessionalPercent !== undefined &&
+    (input.costProfessionalPercent < 0 || input.costProfessionalPercent > 100)
+  ) {
+    throw new DomainError(
+      "VALIDATION_FAILED",
+      "el costo profesional porcentual debe estar entre 0 y 100",
+      { costProfessionalPercent: input.costProfessionalPercent },
+    );
+  }
+  if (
+    input.commissionPercent !== undefined &&
+    (input.commissionPercent < 0 || input.commissionPercent > 100)
+  ) {
+    throw new DomainError("VALIDATION_FAILED", "la comisión porcentual debe estar entre 0 y 100", {
+      commissionPercent: input.commissionPercent,
+    });
   }
 }
 

@@ -22,10 +22,12 @@ export {
   priceFor,
   setPrice,
   updatePackage,
+  updateServiceCosts,
 } from "./src/application/catalog.ts";
 export {
   assertCategoryInput,
   assertPackageInput,
+  assertServiceCostsInput,
   assertServiceInput,
   type CategoryInput,
   closingDateFor,
@@ -37,6 +39,7 @@ export {
   packageDuration,
   packageItemsTotal,
   resolvePrice,
+  type ServiceCostsInput,
   type ServiceInput,
 } from "./src/domain/catalog.ts";
 export { catalogRoutes } from "./src/interface/routes.ts";

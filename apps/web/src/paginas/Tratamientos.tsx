@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Branch } from "../api.ts";
 import {
+  actualizarCostos,
   type Categoria,
   categorias,
   crearCategoria,
@@ -35,12 +36,22 @@ export function Tratamientos({ sesion }: { sesion: Sesion }) {
   const [durationMinutes, setDurationMinutes] = useState("30");
   const [categoryId, setCategoryId] = useState("");
   const [precioInicial, setPrecioInicial] = useState("");
+  const [costoProfesionalFijo, setCostoProfesionalFijo] = useState("");
+  const [costoProfesionalPorcentual, setCostoProfesionalPorcentual] = useState("");
+  const [comisionImporte, setComisionImporte] = useState("");
+  const [comisionPorcentual, setComisionPorcentual] = useState("");
 
   const [nombreCategoria, setNombreCategoria] = useState("");
 
   const [precioServicio, setPrecioServicio] = useState<Record<string, string>>({});
   const [sucursalPrecio, setSucursalPrecio] = useState<Record<string, string>>({});
   const [sucursalDisponibilidad, setSucursalDisponibilidad] = useState<Record<string, string>>({});
+  const [costosServicio, setCostosServicio] = useState<
+    Record<
+      string,
+      { costoFijo: string; costoPct: string; comisionFija: string; comisionPct: string }
+    >
+  >({});
 
   useEffect(() => {
     void refresco;
@@ -79,11 +90,21 @@ export function Tratamientos({ sesion }: { sesion: Sesion }) {
         durationMinutes: Number(durationMinutes),
         ...(categoryId ? { categoryId } : {}),
         ...(precioInicial ? { price: precioInicial } : {}),
+        ...(costoProfesionalFijo ? { costProfessionalFixed: costoProfesionalFijo } : {}),
+        ...(costoProfesionalPorcentual
+          ? { costProfessionalPercent: Number(costoProfesionalPorcentual) }
+          : {}),
+        ...(comisionImporte ? { commissionFixed: comisionImporte } : {}),
+        ...(comisionPorcentual ? { commissionPercent: Number(comisionPorcentual) } : {}),
       });
       setAviso(`Tratamiento "${name.trim()}" creado.`);
       setCode("");
       setName("");
       setPrecioInicial("");
+      setCostoProfesionalFijo("");
+      setCostoProfesionalPorcentual("");
+      setComisionImporte("");
+      setComisionPorcentual("");
       setRefresco((valor) => valor + 1);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos crear el tratamiento.");
@@ -118,6 +139,30 @@ export function Tratamientos({ sesion }: { sesion: Sesion }) {
       setRefresco((valor) => valor + 1);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos fijar el precio.");
+    }
+  }
+
+  async function guardarCostos(serviceId: string) {
+    const campos = costosServicio[serviceId];
+    setError(null);
+    setAviso(null);
+    try {
+      await actualizarCostos(sesion, serviceId, {
+        ...(campos?.costoFijo ? { costProfessionalFixed: campos.costoFijo } : {}),
+        ...(campos?.costoPct ? { costProfessionalPercent: Number(campos.costoPct) } : {}),
+        ...(campos?.comisionFija ? { commissionFixed: campos.comisionFija } : {}),
+        ...(campos?.comisionPct ? { commissionPercent: Number(campos.comisionPct) } : {}),
+      });
+      setAviso("Costos y comisiones actualizados.");
+      setCostosServicio((actual) => ({
+        ...actual,
+        [serviceId]: { costoFijo: "", costoPct: "", comisionFija: "", comisionPct: "" },
+      }));
+      setRefresco((valor) => valor + 1);
+    } catch (fallo) {
+      setError(
+        fallo instanceof Error ? fallo.message : "No pudimos actualizar costos y comisiones.",
+      );
     }
   }
 
@@ -218,6 +263,52 @@ export function Tratamientos({ sesion }: { sesion: Sesion }) {
               placeholder="15000.00"
             />
           </div>
+          <div className="campo campo-inline">
+            <label htmlFor="costo-profesional-fijo">Costo profesional fijo</label>
+            <input
+              id="costo-profesional-fijo"
+              value={costoProfesionalFijo}
+              onChange={(evento) => setCostoProfesionalFijo(evento.target.value)}
+              placeholder="0.00"
+              title="Valor fijo que se abona al profesional por sesión."
+            />
+          </div>
+          <div className="campo campo-inline">
+            <label htmlFor="costo-profesional-porcentual">Costo profesional porcentual</label>
+            <input
+              id="costo-profesional-porcentual"
+              type="number"
+              min={0}
+              max={100}
+              value={costoProfesionalPorcentual}
+              onChange={(evento) => setCostoProfesionalPorcentual(evento.target.value)}
+              placeholder="0"
+              title="Porcentaje del valor de venta de la sesión realizada."
+            />
+          </div>
+          <div className="campo campo-inline">
+            <label htmlFor="comision-importe">Comisión por importe</label>
+            <input
+              id="comision-importe"
+              value={comisionImporte}
+              onChange={(evento) => setComisionImporte(evento.target.value)}
+              placeholder="0.00"
+              title="Valor fijo que se abona al vendedor por cada sesión vendida."
+            />
+          </div>
+          <div className="campo campo-inline">
+            <label htmlFor="comision-porcentual">Comisión porcentual</label>
+            <input
+              id="comision-porcentual"
+              type="number"
+              min={0}
+              max={100}
+              value={comisionPorcentual}
+              onChange={(evento) => setComisionPorcentual(evento.target.value)}
+              placeholder="0"
+              title="Porcentaje que puede combinarse con la comisión fija."
+            />
+          </div>
           <button
             type="button"
             onClick={() => void agregarTratamiento()}
@@ -268,7 +359,11 @@ export function Tratamientos({ sesion }: { sesion: Sesion }) {
                 <li key={servicio.id} className="barra">
                   <span>
                     {servicio.name} ({servicio.code}) · {servicio.duration_minutes} min ·{" "}
-                    {servicio.price ? pesos(servicio.price.amountMinor) : "sin precio"}
+                    {servicio.price ? pesos(servicio.price.amountMinor) : "sin precio"} · costo
+                    profesional {pesos(servicio.costs.costProfessionalFixedMinor)} +{" "}
+                    {servicio.costs.costProfessionalPercent}% · comisión{" "}
+                    {pesos(servicio.costs.commissionFixedMinor)} +{" "}
+                    {servicio.costs.commissionPercent}%
                   </span>
                   <span className="campo campo-inline">
                     <input
@@ -338,6 +433,85 @@ export function Tratamientos({ sesion }: { sesion: Sesion }) {
                       onClick={() => void deshabilitar(servicio.id)}
                     >
                       Deshabilitar ahí
+                    </button>
+                  </span>
+                  <span className="campo campo-inline">
+                    <input
+                      aria-label={`Costo profesional fijo de ${servicio.name}`}
+                      placeholder="costo profesional fijo"
+                      value={costosServicio[servicio.id]?.costoFijo ?? ""}
+                      onChange={(evento) =>
+                        setCostosServicio((actual) => ({
+                          ...actual,
+                          [servicio.id]: {
+                            costoFijo: evento.target.value,
+                            costoPct: actual[servicio.id]?.costoPct ?? "",
+                            comisionFija: actual[servicio.id]?.comisionFija ?? "",
+                            comisionPct: actual[servicio.id]?.comisionPct ?? "",
+                          },
+                        }))
+                      }
+                    />
+                    <input
+                      aria-label={`Costo profesional porcentual de ${servicio.name}`}
+                      placeholder="costo %"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={costosServicio[servicio.id]?.costoPct ?? ""}
+                      onChange={(evento) =>
+                        setCostosServicio((actual) => ({
+                          ...actual,
+                          [servicio.id]: {
+                            costoFijo: actual[servicio.id]?.costoFijo ?? "",
+                            costoPct: evento.target.value,
+                            comisionFija: actual[servicio.id]?.comisionFija ?? "",
+                            comisionPct: actual[servicio.id]?.comisionPct ?? "",
+                          },
+                        }))
+                      }
+                    />
+                    <input
+                      aria-label={`Comisión por importe de ${servicio.name}`}
+                      placeholder="comisión importe"
+                      value={costosServicio[servicio.id]?.comisionFija ?? ""}
+                      onChange={(evento) =>
+                        setCostosServicio((actual) => ({
+                          ...actual,
+                          [servicio.id]: {
+                            costoFijo: actual[servicio.id]?.costoFijo ?? "",
+                            costoPct: actual[servicio.id]?.costoPct ?? "",
+                            comisionFija: evento.target.value,
+                            comisionPct: actual[servicio.id]?.comisionPct ?? "",
+                          },
+                        }))
+                      }
+                    />
+                    <input
+                      aria-label={`Comisión porcentual de ${servicio.name}`}
+                      placeholder="comisión %"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={costosServicio[servicio.id]?.comisionPct ?? ""}
+                      onChange={(evento) =>
+                        setCostosServicio((actual) => ({
+                          ...actual,
+                          [servicio.id]: {
+                            costoFijo: actual[servicio.id]?.costoFijo ?? "",
+                            costoPct: actual[servicio.id]?.costoPct ?? "",
+                            comisionFija: actual[servicio.id]?.comisionFija ?? "",
+                            comisionPct: evento.target.value,
+                          },
+                        }))
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="secundario"
+                      onClick={() => void guardarCostos(servicio.id)}
+                    >
+                      Guardar costos y comisiones
                     </button>
                   </span>
                 </li>

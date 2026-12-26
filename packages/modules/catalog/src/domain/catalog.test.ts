@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertCategoryInput,
   assertPackageInput,
+  assertServiceCostsInput,
   assertServiceInput,
   closingDateFor,
   isActiveOn,
@@ -208,5 +209,40 @@ describe("disponibilidad por sucursal (CAT-09)", () => {
   it("con sucursales declaradas, solo está disponible en esas", () => {
     expect(isAvailableInBranch([SUCURSAL], SUCURSAL)).toBe(true);
     expect(isAvailableInBranch([SUCURSAL], "bbbbbbbb-0000-4000-8000-00000000000b")).toBe(false);
+  });
+});
+
+describe("costos y comisiones de procedimiento (CAT-07)", () => {
+  it("acepta valores válidos, incluyendo los límites 0 y 100", () => {
+    expect(() =>
+      assertServiceCostsInput({
+        costProfessionalFixedMinor: 1000n,
+        costProfessionalPercent: 15.5,
+        commissionFixedMinor: 500n,
+        commissionPercent: 0,
+      }),
+    ).not.toThrow();
+    expect(() => assertServiceCostsInput({ costProfessionalPercent: 100 })).not.toThrow();
+    expect(() => assertServiceCostsInput({})).not.toThrow();
+  });
+
+  it("rechaza un costo profesional fijo negativo", () => {
+    expect(() => assertServiceCostsInput({ costProfessionalFixedMinor: -1n })).toThrow(/costo/);
+  });
+
+  it("rechaza una comisión por importe negativa", () => {
+    expect(() => assertServiceCostsInput({ commissionFixedMinor: -1n })).toThrow(/comisión/);
+  });
+
+  it("rechaza un costo profesional porcentual fuera de 0–100", () => {
+    expect(() => assertServiceCostsInput({ costProfessionalPercent: -1 })).toThrow(/entre 0 y 100/);
+    expect(() => assertServiceCostsInput({ costProfessionalPercent: 101 })).toThrow(
+      /entre 0 y 100/,
+    );
+  });
+
+  it("rechaza una comisión porcentual fuera de 0–100", () => {
+    expect(() => assertServiceCostsInput({ commissionPercent: -1 })).toThrow(/entre 0 y 100/);
+    expect(() => assertServiceCostsInput({ commissionPercent: 101 })).toThrow(/entre 0 y 100/);
   });
 });

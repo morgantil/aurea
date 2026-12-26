@@ -19,6 +19,7 @@ import { record } from "@aurea/module-audit";
 import {
   assertCategoryInput,
   assertPackageInput,
+  assertServiceCostsInput,
   assertServiceInput,
   type CategoryInput,
   closingDateFor,
@@ -26,6 +27,7 @@ import {
   type PackageInput,
   type PriceRow,
   resolvePrice,
+  type ServiceCostsInput,
   type ServiceInput,
 } from "../domain/catalog.ts";
 
@@ -38,15 +40,20 @@ export interface CatalogContext {
 
 export async function createService(
   context: CatalogContext,
-  input: ServiceInput & { priceMinor?: bigint; currency?: string; branchId?: string },
+  input: ServiceInput &
+    ServiceCostsInput & { priceMinor?: bigint; currency?: string; branchId?: string },
 ): Promise<{ serviceId: string }> {
   assertServiceInput(input);
+  assertServiceCostsInput(input);
 
   return withTenantTx(context, async (tx) => {
     const serviceId = uuidv7();
     await tx.query(
-      `INSERT INTO catalog.service (tenant_id, id, code, name, category_id, duration_minutes, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      `INSERT INTO catalog.service
+         (tenant_id, id, code, name, category_id, duration_minutes, created_by,
+          cost_professional_fixed_minor, cost_professional_percent,
+          commission_fixed_minor, commission_percent)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         context.tenantId,
         serviceId,
@@ -55,6 +62,10 @@ export async function createService(
         input.categoryId ?? null,
         input.durationMinutes,
         context.userId ?? null,
+        input.costProfessionalFixedMinor ?? 0n,
+        input.costProfessionalPercent ?? 0,
+        input.commissionFixedMinor ?? 0n,
+        input.commissionPercent ?? 0,
       ],
     );
 
@@ -190,6 +201,85 @@ export async function setPrice(
 }
 
 /**
+ * Actualiza los cuatro campos de "Costos y comisiones" de un procedimiento (HU-130, CAT-07).
+ *
+ * A diferencia del precio, estos campos no se versionan: se pisan, igual que en SIAP (el
+ * formulario de edición del procedimiento los muestra como un único valor vigente, sin
+ * historial).
+ */
+export async function updateServiceCosts(
+  context: CatalogContext,
+  input: { serviceId: string } & ServiceCostsInput,
+): Promise<void> {
+  assertServiceCostsInput(input);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT cost_professional_fixed_minor, cost_professional_percent,
+              commission_fixed_minor, commission_percent
+         FROM catalog.service
+        WHERE id = $1`,
+      [input.serviceId],
+    );
+    const anterior = rows[0];
+    if (!anterior) {
+      throw new DomainError("NOT_FOUND", "el procedimiento no existe", {
+        serviceId: input.serviceId,
+      });
+    }
+
+    const nuevo = {
+      costProfessionalFixedMinor:
+        input.costProfessionalFixedMinor ?? BigInt(anterior.cost_professional_fixed_minor),
+      costProfessionalPercent:
+        input.costProfessionalPercent ?? Number(anterior.cost_professional_percent),
+      commissionFixedMinor: input.commissionFixedMinor ?? BigInt(anterior.commission_fixed_minor),
+      commissionPercent: input.commissionPercent ?? Number(anterior.commission_percent),
+    };
+
+    await tx.query(
+      `UPDATE catalog.service
+          SET cost_professional_fixed_minor = $2,
+              cost_professional_percent = $3,
+              commission_fixed_minor = $4,
+              commission_percent = $5,
+              updated_by = $6,
+              updated_at = now(),
+              version = version + 1
+        WHERE id = $1`,
+      [
+        input.serviceId,
+        nuevo.costProfessionalFixedMinor,
+        nuevo.costProfessionalPercent,
+        nuevo.commissionFixedMinor,
+        nuevo.commissionPercent,
+        context.userId ?? null,
+      ],
+    );
+
+    await record(tx, context, {
+      action: "catalog.service.costs.changed",
+      entityType: "catalog.service",
+      entityId: input.serviceId,
+      detail: {
+        before: {
+          costProfessionalFixedMinor: String(anterior.cost_professional_fixed_minor),
+          costProfessionalPercent: Number(anterior.cost_professional_percent),
+          commissionFixedMinor: String(anterior.commission_fixed_minor),
+          commissionPercent: Number(anterior.commission_percent),
+        },
+        after: {
+          costProfessionalFixedMinor: nuevo.costProfessionalFixedMinor.toString(),
+          costProfessionalPercent: nuevo.costProfessionalPercent,
+          commissionFixedMinor: nuevo.commissionFixedMinor.toString(),
+          commissionPercent: nuevo.commissionPercent,
+        },
+      },
+    });
+  });
+}
+
+/**
  * Lista de servicios con el precio vigente para la sucursal indicada.
  *
  * Con `branchId` real (no el comodín de negocio), además filtra disponibilidad (CAT-09): un
@@ -205,7 +295,9 @@ export async function listServices(
 
   return withTenantTx(context, async (tx) => {
     const { rows: servicios } = await tx.query(
-      `SELECT id, code, name, category_id, duration_minutes, active
+      `SELECT id, code, name, category_id, duration_minutes, active,
+              cost_professional_fixed_minor, cost_professional_percent,
+              commission_fixed_minor, commission_percent
          FROM catalog.service
         WHERE ($1::boolean OR active)
         ORDER BY name`,
@@ -247,22 +339,37 @@ export async function listServices(
         if (!options.branchId) return true;
         return isAvailableInBranch(sucursalesPorServicio.get(servicio.id) ?? [], branchId);
       })
-      .map((servicio: { id: string }) => {
-        const preciosDelServicio = porServicio.get(servicio.id) ?? [];
-        try {
-          const resuelto = resolvePrice(preciosDelServicio, { branchId, onDate });
-          return {
-            ...servicio,
-            price: {
-              amountMinor: resuelto.amountMinor.toString(),
-              currency: resuelto.currency,
-              source: resuelto.source,
-            },
+      .map(
+        (servicio: {
+          id: string;
+          cost_professional_fixed_minor: string;
+          cost_professional_percent: string;
+          commission_fixed_minor: string;
+          commission_percent: string;
+        }) => {
+          const costs = {
+            costProfessionalFixedMinor: String(servicio.cost_professional_fixed_minor),
+            costProfessionalPercent: Number(servicio.cost_professional_percent),
+            commissionFixedMinor: String(servicio.commission_fixed_minor),
+            commissionPercent: Number(servicio.commission_percent),
           };
-        } catch {
-          return { ...servicio, price: null };
-        }
-      });
+          const preciosDelServicio = porServicio.get(servicio.id) ?? [];
+          try {
+            const resuelto = resolvePrice(preciosDelServicio, { branchId, onDate });
+            return {
+              ...servicio,
+              costs,
+              price: {
+                amountMinor: resuelto.amountMinor.toString(),
+                currency: resuelto.currency,
+                source: resuelto.source,
+              },
+            };
+          } catch {
+            return { ...servicio, costs, price: null };
+          }
+        },
+      );
     return resultado;
   });
 }

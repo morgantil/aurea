@@ -743,3 +743,131 @@ describe("actualización masiva de precios (CAT-06)", () => {
     expect(response.statusCode).toBe(400);
   });
 });
+
+describe("costos y comisiones de procedimiento (CAT-07)", () => {
+  it("crea un procedimiento con costos y comisiones", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `con-costos-${Date.now()}`,
+        name: "Con costos",
+        durationMinutes: 45,
+        costProfessionalFixed: "1000.00",
+        costProfessionalPercent: 15.5,
+        commissionFixed: "500.00",
+        commissionPercent: 5,
+      },
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    const id = response.json().serviceId;
+
+    const listado = await app.inject({ method: "GET", url: "/v1/catalog/services", headers });
+    const servicio = listado.json().services.find((s: { id: string }) => s.id === id);
+    expect(servicio.costs).toEqual({
+      costProfessionalFixedMinor: "100000",
+      costProfessionalPercent: 15.5,
+      commissionFixedMinor: "50000",
+      commissionPercent: 5,
+    });
+  });
+
+  it("un procedimiento sin costos declarados queda en cero, no en nulo", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: { code: `sin-costos-${Date.now()}`, name: "Sin costos", durationMinutes: 30 },
+    });
+    const id = response.json().serviceId;
+
+    const listado = await app.inject({ method: "GET", url: "/v1/catalog/services", headers });
+    const servicio = listado.json().services.find((s: { id: string }) => s.id === id);
+    expect(servicio.costs).toEqual({
+      costProfessionalFixedMinor: "0",
+      costProfessionalPercent: 0,
+      commissionFixedMinor: "0",
+      commissionPercent: 0,
+    });
+  });
+
+  it("actualiza los costos y comisiones de un procedimiento existente y lo audita", async () => {
+    const creado = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: { code: `editable-${Date.now()}`, name: "Editable", durationMinutes: 30 },
+    });
+    const id = creado.json().serviceId;
+
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: `/v1/catalog/services/${id}/costs`,
+      headers,
+      payload: {
+        costProfessionalFixed: "2000.00",
+        costProfessionalPercent: 20,
+        commissionFixed: "300.00",
+        commissionPercent: 3,
+      },
+    });
+    expect(edicion.statusCode, edicion.body).toBe(204);
+
+    const listado = await app.inject({ method: "GET", url: "/v1/catalog/services", headers });
+    const servicio = listado.json().services.find((s: { id: string }) => s.id === id);
+    expect(servicio.costs).toEqual({
+      costProfessionalFixedMinor: "200000",
+      costProfessionalPercent: 20,
+      commissionFixedMinor: "30000",
+      commissionPercent: 3,
+    });
+
+    const historia = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/catalog.service/${id}`,
+      headers,
+    });
+    const entrada = historia
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "catalog.service.costs.changed");
+    expect(entrada, JSON.stringify(historia.json())).toBeTruthy();
+  });
+
+  it("rechaza un costo profesional fijo negativo sin modificar el procedimiento", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: {
+        code: `negativo-${Date.now()}`,
+        name: "Negativo",
+        durationMinutes: 30,
+        costProfessionalFixed: "-10.00",
+      },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("rechaza un porcentaje fuera de 0-100 sin modificar el procedimiento", async () => {
+    const creado = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: { code: `pct-${Date.now()}`, name: "Pct", durationMinutes: 30 },
+    });
+    const id = creado.json().serviceId;
+
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: `/v1/catalog/services/${id}/costs`,
+      headers,
+      payload: { commissionPercent: 150 },
+    });
+    expect(edicion.statusCode).toBe(400);
+
+    const listado = await app.inject({ method: "GET", url: "/v1/catalog/services", headers });
+    const servicio = listado.json().services.find((s: { id: string }) => s.id === id);
+    expect(servicio.costs.commissionPercent).toBe(0);
+  });
+});

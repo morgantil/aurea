@@ -12,10 +12,6 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 
 ## Impacto alto — lo que un usuario de SIAP notaría primero
 
-- [ ] **`CAT-07` — Costos y márgenes.** La pantalla de "Procedimientos" en SIAP ya incluye
-      "costos y ventas sugeridas" por tratamiento — parte de este requisito puede estar adentro de
-      `CAT-03`/catálogo general, no ser una pantalla aparte. Verificar en SIAP antes de escribir
-      historia. `Should`.
 - [ ] **`FIN` — notas de crédito, cierre de período, conciliación de medios de pago,
   transferencias entre cajas.** Cuatro piezas del módulo de caja/finanzas que SIAP tiene
       (`Administración → Caja` tiene "Medios de pago" y "Monedas" con conversión, ya vistos en vivo;
@@ -71,6 +67,7 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 - `HU-127` — país y moneda base del negocio
 - `HU-128` — protocolos y paquetes: listado, detalle, edición y precio cerrado (`CAT-03`)
 - `HU-129` — actualización masiva de precios con vista previa obligatoria (`CAT-06`)
+- `HU-130` — costos y comisiones por procedimiento (`CAT-07`)
 
 ## Cómo se calculó el número aproximado de avance
 

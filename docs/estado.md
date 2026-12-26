@@ -1414,6 +1414,36 @@ test` (1239/1240 salvo el mismo rojo preexistente de `boundaries.test.ts`), `che
 un servicio con precio de $1.000 → vista previa muestra $1.100 sin escribir nada, "Aplicar
 cambios" versiona el precio (confirmado leyendo `GET /v1/catalog/services` después).
 
+## HU-130 — costos y comisiones por procedimiento (CAT-07)
+
+Relevamiento en vivo de SIAP confirmó que `CAT-07` no es una pantalla aparte: vive dentro del
+formulario de edición de "Procedimientos" (`Administración → Procedimientos y Productos →
+Procedimientos → Editar`), en una sección llamada "Costos y comisiones" con cuatro campos: costo
+profesional fijo (`$`), costo profesional porcentual (`%`), comisión por importe (`$`) y comisión
+porcentual (`%`). **El título del backlog ("costos y márgenes") no correspondía**: SIAP no calcula
+ni guarda ningún margen en esta pantalla, así que no se construyó ese cálculo — hacerlo hubiera
+sido inventar un requisito (regla 2 de `AGENTS.md`). Tampoco corresponde a "ventas sugeridas"
+(sección separada de SIAP, en realidad upselling/cross-selling, no precio ni costo).
+
+Los cuatro campos quedaron en `catalog.service` (migración `0012-costos-y-comisiones.sql`), sin
+versión y sin variación por sucursal — a diferencia del precio, en SIAP son un valor único por
+procedimiento. `createService` los acepta opcionalmente (default `0`, nunca `null`); nueva función
+`updateServiceCosts` los actualiza y registra auditoría (`catalog.service.costs.changed`). Nueva
+ruta `PATCH /v1/catalog/services/:id/costs` (`catalog.service.write`, el mismo permiso que crear).
+`Tratamientos.tsx` ahora tiene los cuatro campos en "Nuevo tratamiento" y una fila de edición por
+tratamiento existente, con los mismos textos de ayuda que SIAP.
+
+**Hallazgo adicional**: AUREA no tenía (y sigue sin tener) una función `updateService` genérica —
+solo `createService`, `setPrice` y habilitar/deshabilitar por sucursal. Esta historia no la agrega
+(deuda aparte, ver `pendientes.md`); sumó `updateServiceCosts`, acotada a los cuatro campos de
+costos/comisiones, con el mismo criterio que `setPrice` está acotada solo al precio.
+
+Verificado: `packages/modules/catalog/src/domain/catalog.test.ts` (6 pruebas nuevas de
+`assertServiceCostsInput`), `apps/api/src/catalog.test.ts` (5 pruebas nuevas de CAT-07, 28/28 en
+el archivo), `pnpm typecheck` (39/39), `pnpm test` (1249/1250 salvo el mismo rojo preexistente de
+`boundaries.test.ts`), `check:rls`, `check:authz`, `check:historias` y `check:boundaries` en verde
+(mismos 2 ciclos preexistentes de `comms`), `pnpm --filter web build` sin errores.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
@@ -1425,6 +1455,7 @@ cambios" versiona el precio (confirmado leyendo `GET /v1/catalog/services` despu
    reglas impositivas y de facturación de ese país (fuera de alcance de `HU-127`).
 7. **Vender un paquete** — `sales.quote_line` no enlaza paquetes todavía; es una historia aparte
    si se decide construir (ver `HU-128`).
-8. **`CAT-07` (costos y márgenes)** — siguiente ítem del backlog `docs/backlog-siap/`; verificar
-   primero si ya vive dentro de la pantalla de Procedimientos de SIAP antes de escribir la
-   historia.
+8. **Edición genérica de servicio** — nombre, código, categoría y duración no tienen ruta de
+   edición (solo creación). Deuda detectada durante `HU-130`.
+9. **Siguiente ítem del backlog** — revisar `docs/backlog-siap/pendientes-priorizados.md` para el
+   próximo módulo.

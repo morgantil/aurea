@@ -230,6 +230,14 @@ export function crearCategoria(sesion: Sesion, input: { name: string; sortOrder?
   });
 }
 
+/** Costos y comisiones de procedimiento (HU-130, CAT-07): sin versión, un valor por procedimiento. */
+export interface CostosTratamiento {
+  costProfessionalFixedMinor: string;
+  costProfessionalPercent: number;
+  commissionFixedMinor: string;
+  commissionPercent: number;
+}
+
 export interface Tratamiento {
   id: string;
   code: string;
@@ -238,11 +246,19 @@ export interface Tratamiento {
   duration_minutes: number;
   active: boolean;
   price: { amountMinor: string; currency: string; source: string } | null;
+  costs: CostosTratamiento;
 }
 
 export function tratamientos(sesion: Sesion, branchId?: string) {
   const query = branchId ? `?branchId=${branchId}` : "";
   return pedir<{ services: Tratamiento[] }>(sesion, `/v1/catalog/services${query}`);
+}
+
+export interface CostosTratamientoInput {
+  costProfessionalFixed?: string;
+  costProfessionalPercent?: number;
+  commissionFixed?: string;
+  commissionPercent?: number;
 }
 
 export function crearTratamiento(
@@ -253,10 +269,17 @@ export function crearTratamiento(
     durationMinutes: number;
     categoryId?: string;
     price?: string;
-  },
+  } & CostosTratamientoInput,
 ) {
   return pedir<{ id: string }>(sesion, "/v1/catalog/services", {
     method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function actualizarCostos(sesion: Sesion, serviceId: string, input: CostosTratamientoInput) {
+  return pedir<void>(sesion, `/v1/catalog/services/${serviceId}/costs`, {
+    method: "PATCH",
     body: JSON.stringify(input),
   });
 }

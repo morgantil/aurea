@@ -31,6 +31,7 @@ import {
   previewPriceUpdate,
   setPrice,
   updatePackage,
+  updateServiceCosts,
 } from "../application/catalog.ts";
 
 function contexto(request: FastifyRequest): CatalogContext {
@@ -51,6 +52,29 @@ function fallo(reply: FastifyReply, error: unknown): void {
   (reply as { error?: unknown }).error = error;
   const problema = toProblem(error, { production: process.env.NODE_ENV === "production" });
   reply.code(problema.status).type("application/problem+json").send(problema);
+}
+
+type CostsBody = {
+  costProfessionalFixed?: string;
+  costProfessionalPercent?: number;
+  commissionFixed?: string;
+  commissionPercent?: number;
+};
+
+/** Costos y comisiones de procedimiento (HU-130, CAT-07): los campos `$` son monto, no texto. */
+function costosDesdeBody(body: CostsBody, moneda: CurrencyCode) {
+  return {
+    ...(body.costProfessionalFixed !== undefined
+      ? { costProfessionalFixedMinor: parse(body.costProfessionalFixed, moneda).amount }
+      : {}),
+    ...(body.costProfessionalPercent !== undefined
+      ? { costProfessionalPercent: body.costProfessionalPercent }
+      : {}),
+    ...(body.commissionFixed !== undefined
+      ? { commissionFixedMinor: parse(body.commissionFixed, moneda).amount }
+      : {}),
+    ...(body.commissionPercent !== undefined ? { commissionPercent: body.commissionPercent } : {}),
+  };
 }
 
 export async function catalogRoutes(app: FastifyInstance): Promise<void> {
@@ -83,10 +107,9 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         categoryId?: string;
         price?: string;
         branchId?: string;
-      };
-      const precio = body?.price
-        ? parse(body.price, monedaDelTenant(request.headers)).amount
-        : undefined;
+      } & CostsBody;
+      const moneda = monedaDelTenant(request.headers);
+      const precio = body?.price ? parse(body.price, moneda).amount : undefined;
       const resultado = await createService(contexto(request), {
         code: body?.code ?? "",
         name: body?.name ?? "",
@@ -94,8 +117,25 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         ...(body?.categoryId ? { categoryId: body.categoryId } : {}),
         ...(precio !== undefined ? { priceMinor: precio } : {}),
         ...(body?.branchId ? { branchId: body.branchId } : {}),
+        ...costosDesdeBody(body ?? {}, moneda),
       });
       reply.code(201).send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Costos y comisiones de procedimiento (HU-130, CAT-07): sin versión, se pisan. */
+  app.patch("/v1/catalog/services/:id/costs", async (request, reply) => {
+    try {
+      await requirePermission("catalog.service.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as CostsBody;
+      await updateServiceCosts(contexto(request), {
+        serviceId: id,
+        ...costosDesdeBody(body ?? {}, monedaDelTenant(request.headers)),
+      });
+      reply.code(204).send();
     } catch (error) {
       fallo(reply, error);
     }

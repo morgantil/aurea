@@ -4283,3 +4283,20 @@ Segundo ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado
   el estado actual del catálogo.
 - **`CAT-07`** (costos y márgenes) — sigue pendiente, posiblemente ya parcialmente cubierto por la
   pantalla de Procedimientos de SIAP; hay que verificar antes de escribir la historia.
+
+## HU-130 — Costos y comisiones por procedimiento (CAT-07)
+
+Tercer ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado como pendiente:
+
+- **Edición genérica de servicio** (nombre, código, categoría, duración) — AUREA no tiene (y
+  nunca tuvo) un `updateService`; solo `createService`, `setPrice` y habilitar/deshabilitar por
+  sucursal. Esta historia agregó `updateServiceCosts`, acotada a los cuatro campos de
+  costos/comisiones, sin resolver la deuda más amplia.
+- **Cálculo o campo de "margen"** — el ítem original del backlog lo sugería, pero SIAP no lo tiene
+  en esta pantalla (ni en ninguna otra relevada hasta ahora). No se construyó; si en el futuro
+  aparece evidencia de que SIAP sí lo calcula en otro lugar, se revisa.
+- **"Ventas sugeridas" (upselling/cross-selling)** — sección real de SIAP en la misma pantalla de
+  edición del procedimiento, pero es una recomendación de tratamientos relacionados, no un dato de
+  costo ni de precio. Queda como requisito separado, no relevado todavía en detalle.
+- **Reportes de rentabilidad** que usen estos cuatro campos (p. ej. "cuánto costó esta sesión" o
+  "cuánto se pagó de comisión este mes") — esta historia solo guarda el dato, no lo consume.
