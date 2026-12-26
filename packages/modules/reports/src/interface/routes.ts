@@ -14,6 +14,7 @@ import {
   agendaDetail,
   appointmentsSummary,
   cashControl,
+  clientsAtRisk,
   dashboard,
   firstVisits,
   inventoryConsumption,
@@ -27,8 +28,10 @@ import {
   quotesReport,
   type ReportsContext,
   retention,
+  revenueRanking,
   revenueSummary,
   salesReport,
+  signupCohorts,
   topServices,
 } from "../application/reports.ts";
 import { toCsv } from "../domain/export.ts";
@@ -427,6 +430,59 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
         ...(query.productId ? { productId: query.productId } : {}),
       });
       if (await siCsv(request, reply, "inventory-movements", resultado.movements)) return;
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Cohortes de alta por mes: cuántos pacientes y qué porcentaje se retuvo alguna vez (REP-10). */
+  app.get("/v1/reports/client-cohorts", async (request, reply) => {
+    try {
+      await requirePermission("reports.read")(request as AuthedRequest, reply);
+      const query = request.query as { months?: string };
+      const resultado = await signupCohorts(
+        contexto(request),
+        query.months ? Number(query.months) : undefined,
+      );
+      if (await siCsv(request, reply, "client-cohorts", resultado.cohorts)) return;
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Clientes activos sin turnos ni presupuestos en 360 días (REP-10). */
+  app.get("/v1/reports/clients-at-risk", async (request, reply) => {
+    try {
+      await requirePermission("reports.read")(request as AuthedRequest, reply);
+      const query = request.query as { branchId?: string };
+      const resultado = await clientsAtRisk(contexto(request), query.branchId);
+      if (await siCsv(request, reply, "clients-at-risk", resultado.patients)) return;
+      reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Ranking de clientes por facturación del período (REP-10). */
+  app.get("/v1/reports/client-revenue-ranking", async (request, reply) => {
+    try {
+      await requirePermission("reports.read")(request as AuthedRequest, reply);
+      const query = request.query as {
+        from?: string;
+        to?: string;
+        month?: string;
+        branchId?: string;
+        limit?: string;
+      };
+      const resultado = await revenueRanking(
+        contexto(request),
+        periodo(query),
+        query.branchId,
+        query.limit ? Number(query.limit) : undefined,
+      );
+      if (await siCsv(request, reply, "client-revenue-ranking", resultado.ranking)) return;
       reply.send(resultado);
     } catch (error) {
       fallo(reply, error);

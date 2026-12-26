@@ -36,7 +36,11 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
       se probó: cambiar el estado de un tratamiento real de un cliente real es una acción
       destructiva sobre datos de producción ajenos, no una lectura). **No construir nada sin
       volver a relevar con más cuidado** (idealmente con un cliente de prueba, no uno real).
-- [ ] **`REP-10`** — clientes sin cohortes/riesgo/ranking (reporte parcial).
+- [x] **`REP-10`** — clientes sin cohortes/riesgo/ranking. Resuelto por `HU-134`: cohortes de
+      alta por mes con % retenido alguna vez, clientes en riesgo (360 días sin turnos ni
+      presupuestos, igual que "Cartera Pasiva" de SIAP) y ranking por facturación. Ranking por
+      referidos queda fuera (SIAP lo calcula pero AUREA no tiene el dato de quién refirió a
+      quién).
 - [x] **`REP-11`** — reporte de inventario. Resuelto por `HU-133`: consumo de insumos por
       período/sucursal valuado al costo vigente, y movimientos por insumo exportables a CSV. El
       valorizado actual ya estaba resuelto por `HU-132`.
@@ -82,6 +86,7 @@ Marcado `[ ]` pendiente, `[~]` relevado contra SIAP real (listo para convertirse
 - `HU-131` — anular cobro (nota de crédito) y reapertura de caja en pantalla (`FIN`)
 - `HU-132` — compras con proveedor y costo, y valorizado de stock por lote (`INV-07`/`INV-08`)
 - `HU-133` — reportes de inventario: consumo por período/sucursal y movimientos (`REP-11`)
+- `HU-134` — reportes de clientes: cohortes, riesgo y ranking por facturación (`REP-10`)
 
 ## Cómo se calculó el número aproximado de avance
 

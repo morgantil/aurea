@@ -1544,6 +1544,42 @@ movimientos, exportación CSV de ambos, período sin datos devuelve lista vacía
 `check:historias` y `check:boundaries` en verde (mismos 2 ciclos preexistentes de `comms`),
 `pnpm --filter web build` sin errores.
 
+## HU-134 — reportes de clientes: cohortes, riesgo y ranking por facturación (REP-10)
+
+Relevamiento en vivo de SIAP (`Informes → Clientes`) mostró que "Ranking de Clientes" es el
+ranking por facturación de `REP-10`, y "Cartera Pasiva" da la regla exacta de "clientes en
+riesgo": 360 días sin presupuesto ni contacto, estado activo. "Clientes VIP" es una etiqueta
+manual, no un ranking calculado, y no aplica. No hay pantalla de "cohortes" en SIAP, pero se
+construye igual por pedido explícito del requisito funcional. Hallazgo importante: SIAP sí
+calcula un "ranking por referidos" (visible en la ficha de cada cliente, "Referidor: N de
+11522"), pero AUREA no tiene ningún campo que capture quién refirió a quién
+(`crm.patient.origin` es texto libre de canal de adquisición, no una referencia a otro
+paciente) — se deja fuera de alcance, no se inventa el dato.
+
+Lo construido, los tres sub-requisitos restantes de `REP-10` ("altas" y "recurrencia" ya estaban
+resueltos por `firstVisits`/`retention`): `signupCohorts` (`GET /v1/reports/client-cohorts`)
+agrupa pacientes por mes de alta y calcula qué porcentaje tuvo al menos un turno atendido después
+de su propio mes de alta ("retenido alguna vez", no una curva mes a mes); la cohorte de un
+paciente es su mes de alta, fijo para siempre. `clientsAtRisk`
+(`GET /v1/reports/clients-at-risk`) usa la misma regla relevada de "Cartera Pasiva": paciente
+activo sin turnos ni presupuestos en los últimos 360 días. `revenueRanking`
+(`GET /v1/reports/client-revenue-ranking`) suma ventas convertidas por paciente en el período y
+ordena de mayor a menor — mismo dato que "Ranking de Clientes" de SIAP. Los tres reutilizan el
+permiso `reports.read`, exportan a CSV y aparecen como tres secciones nuevas en `Reportes.tsx`.
+
+Fuera de alcance, explícito: ranking por referidos (no existe el dato de quién refirió a quién;
+requiere una historia de captura de datos antes de poder construir el reporte), curva de
+retención mes a mes por cohorte (solo "retenido alguna vez" sí/no), umbral configurable de
+"clientes en riesgo" (360 días fijo, igual que SIAP).
+
+Verificado: 5 pruebas nuevas en `apps/api/src/reports.test.ts` (cohortes agrupan por mes, cliente
+sin actividad aparece en riesgo, cliente con presupuesto convertido no aparece, ranking ordena
+por facturación, exportación CSV de los tres reportes), `pnpm typecheck` (39/39), `pnpm test`
+(1268/1269, el mismo rojo preexistente de `boundaries.test.ts`), `check:rls` (135 tablas),
+`check:authz` (162/172 rutas mutantes, sin cambios porque son rutas de lectura), `check:historias`
+y `check:boundaries` en verde (mismos 2 ciclos preexistentes de `comms`), `pnpm --filter web
+build` sin errores.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

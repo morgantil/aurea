@@ -157,6 +157,37 @@ export function textoTipoMovimiento(kind: string): string {
   return mapa[kind] ?? kind;
 }
 
+export interface CohortesDeClientes {
+  cohorts: { cohortMonth: string; patients: number; retained: number; retainedPercent: number }[];
+}
+
+export function cohortesDeClientes(sesion: Sesion) {
+  return pedir<CohortesDeClientes>(sesion, "/v1/reports/client-cohorts");
+}
+
+export interface ClientesEnRiesgo {
+  count: number;
+  patients: { patientId: string; patientName: string; lastActivityAt: string | null }[];
+}
+
+export function clientesEnRiesgo(sesion: Sesion, branchId?: string) {
+  const sucursal = branchId ? `?branchId=${branchId}` : "";
+  return pedir<ClientesEnRiesgo>(sesion, `/v1/reports/clients-at-risk${sucursal}`);
+}
+
+export interface RankingDeClientes {
+  period: { from: string; to: string };
+  ranking: { rank: number; patientId: string; patientName: string; totalMinor: string }[];
+}
+
+export function rankingDeClientes(sesion: Sesion, month: string, branchId?: string) {
+  const sucursal = branchId ? `&branchId=${branchId}` : "";
+  return pedir<RankingDeClientes>(
+    sesion,
+    `/v1/reports/client-revenue-ranking?month=${month}${sucursal}`,
+  );
+}
+
 export function textoEstadoTurno(status: string): string {
   const mapa: Record<string, string> = {
     scheduled: "Agendado",

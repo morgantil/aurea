@@ -961,3 +961,126 @@ export async function inventoryMovements(
     return { period, count: movements.length, movements };
   });
 }
+
+/**
+ * Cohortes de alta por mes (REP-10): cuántos pacientes se dieron de alta cada mes y qué
+ * porcentaje tuvo al menos un turno atendido después de su propio mes de alta. La cohorte de un
+ * paciente es su mes de alta, fijo para siempre — agregar turnos posteriores solo puede sumarlo
+ * como "retenido", nunca cambiarlo de cohorte.
+ */
+export async function signupCohorts(context: ReportsContext, months = 12) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `WITH cohortes AS (
+         SELECT id AS patient_id, date_trunc('month', created_at) AS cohort_month
+           FROM crm.patient
+          WHERE created_at >= date_trunc('month', now()) - ($1::int || ' months')::interval
+       ),
+       retenidos AS (
+         SELECT DISTINCT a.patient_id
+           FROM scheduling.appointment a
+           JOIN cohortes c ON c.patient_id = a.patient_id
+          WHERE a.status = 'attended' AND a.starts_at >= c.cohort_month + interval '1 month'
+       )
+       SELECT to_char(c.cohort_month, 'YYYY-MM') AS cohort_month,
+              count(*)::int AS patients,
+              count(r.patient_id)::int AS retained
+         FROM cohortes c
+         LEFT JOIN retenidos r ON r.patient_id = c.patient_id
+        GROUP BY c.cohort_month
+        ORDER BY c.cohort_month`,
+      [months],
+    );
+
+    const cohorts = rows.map(
+      (row: { cohort_month: string; patients: number; retained: number }) => ({
+        cohortMonth: row.cohort_month,
+        patients: row.patients,
+        retained: row.retained,
+        retainedPercent: percent(row.retained, row.patients),
+      }),
+    );
+
+    return { cohorts };
+  });
+}
+
+/**
+ * Clientes en riesgo (REP-10): paciente activo sin turnos ni presupuestos en los últimos 360
+ * días — mismo criterio que la "Cartera Pasiva" de SIAP (relevado en vivo, 2026-12-26).
+ */
+export async function clientsAtRisk(context: ReportsContext, branchId?: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT p.id AS patient_id, p.full_name AS patient_name,
+              GREATEST(
+                (SELECT max(a.starts_at) FROM scheduling.appointment a
+                   WHERE a.tenant_id = p.tenant_id AND a.patient_id = p.id
+                     AND ($1::uuid IS NULL OR a.branch_id = $1::uuid)),
+                (SELECT max(q.created_at) FROM sales.quote q
+                   WHERE q.tenant_id = p.tenant_id AND q.patient_id = p.id
+                     AND ($1::uuid IS NULL OR q.branch_id = $1::uuid))
+              ) AS last_activity_at
+         FROM crm.patient p
+        WHERE p.status = 'active'`,
+      [branchId ?? null],
+    );
+
+    const corte = new Date(Date.now() - 360 * 24 * 60 * 60 * 1000);
+    const patients = rows
+      .filter(
+        (row: { last_activity_at: string | null }) =>
+          row.last_activity_at === null || new Date(row.last_activity_at) < corte,
+      )
+      .map(
+        (row: { patient_id: string; patient_name: string; last_activity_at: string | null }) => ({
+          patientId: row.patient_id,
+          patientName: row.patient_name,
+          lastActivityAt: row.last_activity_at
+            ? new Date(row.last_activity_at).toISOString()
+            : null,
+        }),
+      );
+
+    return { count: patients.length, patients };
+  });
+}
+
+/**
+ * Ranking de clientes por facturación del período (REP-10): mismo dato que "Ranking de Clientes"
+ * de SIAP, calculado sobre ventas convertidas.
+ */
+export async function revenueRanking(
+  context: ReportsContext,
+  period: Period,
+  branchId?: string,
+  limit = 20,
+) {
+  assertPeriod(period);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT s.patient_id, p.full_name AS patient_name, sum(s.total_minor) AS total_minor
+         FROM sales.sale s
+         JOIN crm.patient p ON p.tenant_id = s.tenant_id AND p.id = s.patient_id
+        WHERE s.status = 'open'
+          AND s.converted_at >= $1::date AND s.converted_at < ($2::date + interval '1 day')
+          AND ($3::uuid IS NULL OR s.branch_id = $3::uuid)
+        GROUP BY s.patient_id, p.full_name
+        ORDER BY total_minor DESC
+        LIMIT $4`,
+      [period.from, period.to, branchId ?? null, Math.min(limit, 100)],
+    );
+
+    const ranking = rows.map(
+      (row: { patient_id: string; patient_name: string; total_minor: string }, index: number) => ({
+        rank: index + 1,
+        patientId: row.patient_id,
+        patientName: row.patient_name,
+        totalMinor: String(row.total_minor),
+      }),
+    );
+
+    return { period, ranking };
+  });
+}

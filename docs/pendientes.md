@@ -4351,3 +4351,20 @@ Sexto ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado c
   costeo por lote, es un cambio más grande y consciente, no algo para resolver de paso acá.
 - **Entrega desde depósito central** — igual que en `HU-132`, AUREA no modela depósito central;
   el "Entregado"/"Usuario Entrega" de los reportes de SIAP no tiene equivalente.
+
+## HU-134 — Reportes de clientes: cohortes, riesgo y ranking por facturación (REP-10)
+
+Séptimo ítem de `docs/backlog-siap/`. Queda fuera de esta historia, documentado como pendiente:
+
+- **Ranking por referidos** — SIAP sí lo calcula (visible en la ficha de cada cliente:
+  "Referidor: N de 11522"), pero AUREA no tiene ningún campo que capture quién refirió a quién.
+  `crm.patient.origin` es texto libre de canal de adquisición ("Whatsapp", "Instagram @cuenta"),
+  no una referencia a otro paciente. Requiere una historia previa de captura de datos (agregar
+  `referred_by_patient_id` a `crm.patient` y el campo correspondiente en el alta del paciente)
+  antes de poder construir el reporte — no se inventa el cálculo sobre un dato inexistente.
+- **Curva de retención mes a mes por cohorte** — se construyó solo "retenido alguna vez" (sí/no
+  por paciente), porque SIAP no muestra evidencia de una curva y el requisito funcional dice
+  "cohortes", no "curva de retención por cohorte". Si en el futuro se pide una curva mes a mes,
+  es una decisión de producto aparte.
+- **Umbral configurable de "clientes en riesgo"** — se usa 360 días fijo, igual que la regla
+  relevada de "Cartera Pasiva" de SIAP (no hay evidencia de que sea configurable ahí tampoco).

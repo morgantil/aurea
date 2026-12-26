@@ -1434,3 +1434,109 @@ describe("reporte de inventario (REP-11)", () => {
     expect(respuesta.json().totalMinor).toBe("0");
   });
 });
+
+describe("reportes de clientes: cohortes, riesgo y ranking (REP-10)", () => {
+  const tenantCli = `4e900000-7777-4777-8777-${Date.now().toString().slice(-12)}`;
+  let headersCli: Record<string, string>;
+  let pacienteRiesgoId = "";
+  let pacienteActivoId = "";
+  const hoyCli = new Date().toISOString().slice(0, 10);
+  const mesActual = hoyCli.slice(0, 7);
+
+  beforeAll(async () => {
+    headersCli = (await crearSesionDePrueba(app, tenantCli)).headers;
+
+    const sinActividad = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersCli,
+      payload: { fullName: "Riesgo Prueba", document: `R${Date.now().toString().slice(-8)}` },
+    });
+    pacienteRiesgoId = sinActividad.json().patientId;
+
+    const conActividad = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: headersCli,
+      payload: { fullName: "Activo Prueba", document: `A${Date.now().toString().slice(-8)}` },
+    });
+    pacienteActivoId = conActividad.json().patientId;
+
+    const quote = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers: headersCli,
+      payload: { branchId: BRANCH, patientId: pacienteActivoId },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/lines`,
+      headers: headersCli,
+      payload: { description: "Limpieza facial", quantity: 1, unitPrice: "500.00" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/convert`,
+      headers: headersCli,
+    });
+  });
+
+  it("agrupa a los pacientes por mes de alta", async () => {
+    const respuesta = await app.inject({
+      method: "GET",
+      url: "/v1/reports/client-cohorts",
+      headers: headersCli,
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(200);
+    const cohorte = (respuesta.json().cohorts as { cohortMonth: string; patients: number }[]).find(
+      (c) => c.cohortMonth === mesActual,
+    );
+    expect(cohorte?.patients).toBeGreaterThanOrEqual(2);
+  });
+
+  it("un paciente activo sin turnos ni presupuestos aparece en riesgo", async () => {
+    const respuesta = await app.inject({
+      method: "GET",
+      url: "/v1/reports/clients-at-risk",
+      headers: headersCli,
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(200);
+    const ids = (respuesta.json().patients as { patientId: string }[]).map((p) => p.patientId);
+    expect(ids).toContain(pacienteRiesgoId);
+  });
+
+  it("un paciente con un presupuesto convertido hoy no aparece en riesgo", async () => {
+    const respuesta = await app.inject({
+      method: "GET",
+      url: "/v1/reports/clients-at-risk",
+      headers: headersCli,
+    });
+    const ids = (respuesta.json().patients as { patientId: string }[]).map((p) => p.patientId);
+    expect(ids).not.toContain(pacienteActivoId);
+  });
+
+  it("el ranking de clientes ordena por facturación del período", async () => {
+    const respuesta = await app.inject({
+      method: "GET",
+      url: `/v1/reports/client-revenue-ranking?from=${hoyCli}&to=${hoyCli}`,
+      headers: headersCli,
+    });
+    expect(respuesta.statusCode, JSON.stringify(respuesta.json())).toBe(200);
+    const fila = (respuesta.json().ranking as { patientId: string; totalMinor: string }[]).find(
+      (p) => p.patientId === pacienteActivoId,
+    );
+    expect(fila?.totalMinor).toBe("50000");
+  });
+
+  it("exporta a CSV los tres reportes", async () => {
+    for (const ruta of ["client-cohorts", "clients-at-risk", "client-revenue-ranking"]) {
+      const csv = await app.inject({
+        method: "GET",
+        url: `/v1/reports/${ruta}?from=${hoyCli}&to=${hoyCli}&format=csv`,
+        headers: headersCli,
+      });
+      expect(csv.statusCode, `${ruta}: ${csv.body}`).toBe(200);
+      expect(csv.headers["content-type"]).toContain("text/csv");
+    }
+  });
+});
