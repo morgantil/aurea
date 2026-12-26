@@ -1665,6 +1665,37 @@ enviar por correo encola el mensaje correcto, ambos 404 sobre un presupuesto ine
 las rutas nuevas), `check:historias` en verde. `pnpm lint` y `check:boundaries` fallan igual que
 antes de esta historia (deuda preexistente ya documentada, ninguna la causó este cambio).
 
+## HU-138 — integridad encadenada de la bitácora (AUD-06)
+
+Cada fila de `audit.log` ahora lleva su propia huella (`hash`) y la huella de la fila anterior
+del mismo negocio (`prev_hash`, reutilizando `fingerprint`/`stableStringify` de `@aurea/kernel`,
+ya probado para idempotencia). `record()` encadena cada fila nueva con un `SELECT ... FOR UPDATE`
+sobre la última fila del negocio, que serializa deliberadamente las escrituras de bitácora de un
+mismo negocio para que dos inserciones concurrentes no bifurquen la cadena. `id` y `created_at`
+pasan a generarse en la aplicación (antes `gen_random_uuid()`/`now()` de la base) porque la
+huella necesita conocerlos antes de insertar. Las filas de antes de esta migración quedan con
+`hash`/`prev_hash` en `NULL`: no se les inventa una huella retroactiva.
+
+El "comando" del criterio de aceptación se construyó en dos formas: `GET /v1/audit/integrity`
+(un negocio verifica su propia bitácora) y `pnpm audit:verify-integrity` (recorre todos los
+negocios desde una conexión directa, pensado para cron). El script de `tools/` repite el
+algoritmo de huella en vez de importarlo — los scripts ahí no resuelven paquetes del workspace
+que no declaran como dependencia (mismo motivo que `tools/db/cifrar-fichas-clinicas.mjs`).
+
+Verificado con una prueba que demuestra la detección real: se registra un evento, se verifica que
+no hay rupturas, y después se altera esa fila **saltando la aplicación por completo** (conexión
+superusuario con `SET session_replication_role = replica`, apagando el disparador que normalmente
+bloquea cualquier `UPDATE`) — la siguiente verificación la reporta como alterada.
+
+Verificado: 7 pruebas nuevas en el dominio (`integrity.test.ts`), 1 prueba de integración nueva
+en `apps/api/src/audit.test.ts` (9/9 en el archivo), `pnpm typecheck` (39/39), `check:rls` (135
+tablas), `check:authz` (164/174 rutas mutantes, 72 lecturas sensibles con permiso, +1 por la
+ruta nueva), `pnpm audit:verify-integrity` corrido contra la base real sin rupturas. `pnpm test`
+completo: 1284/1286 — el rojo ya conocido de `boundaries.test.ts` más una falla intermitente
+preexistente en `scheduling.test.ts` encontrada de paso (confirmada en `main`, sin relación con
+este cambio; documentada en `pendientes.md`). `pnpm lint` y `check:boundaries` fallan igual que
+antes (deuda preexistente ya documentada).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

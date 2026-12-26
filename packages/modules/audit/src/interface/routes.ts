@@ -18,6 +18,7 @@ import {
   quotaStatus,
   recordAccess,
   setQuota,
+  verifyLogIntegrity,
 } from "../application/audit.ts";
 
 function contextOf(request: FastifyRequest): AuditContext {
@@ -157,6 +158,17 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
       }
       const active = await activeSupportSession(context, query.userId, query.operatorId);
       reply.send({ active: active ?? null });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** AUD-06: ¿la bitácora de este negocio tiene filas alteradas o faltantes? */
+  app.get("/v1/audit/integrity", async (request, reply) => {
+    try {
+      await requirePermission("audit.read")(request as AuthedRequest, reply);
+      const context = contextOf(request);
+      reply.send(await verifyLogIntegrity(context));
     } catch (error) {
       fail(reply, error);
     }

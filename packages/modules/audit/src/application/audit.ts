@@ -6,6 +6,12 @@
 
 import { type Tx, withTenantTx } from "@aurea/db";
 import { DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  type ChainedRow,
+  computeLogHash,
+  type IntegrityBreak,
+  verifyChain,
+} from "../domain/integrity.ts";
 
 export interface AuditContext {
   tenantId: TenantId;
@@ -23,14 +29,49 @@ export interface AuditEntry {
   impersonatedBy?: string;
 }
 
-/** Escribe una línea de bitácora dentro de la transacción del hecho que la origina. */
+/**
+ * Escribe una línea de bitácora dentro de la transacción del hecho que la origina.
+ *
+ * Encadena la huella de esta fila con la de la última fila de este negocio (AUD-06): el
+ * `SELECT ... FOR UPDATE` bloquea esa última fila hasta que termine la transacción completa del
+ * hecho que originó este registro, no solo el INSERT — toda escritura de bitácora del mismo
+ * negocio se serializa por diseño, porque sin eso dos inserciones concurrentes podrían
+ * encadenarse sobre la misma huella previa y bifurcar la cadena. El costo es aceptable: escribir
+ * la bitácora es una inserción liviana, y la propiedad que se gana (una cadena, no un árbol) es
+ * la que pide `AUD-06`.
+ */
 export async function record(tx: Tx, context: AuditContext, entry: AuditEntry): Promise<void> {
+  const { rows: anterior } = await tx.query(
+    "SELECT hash FROM audit.log ORDER BY id DESC LIMIT 1 FOR UPDATE",
+  );
+  const prevHash: string | null = anterior[0]?.hash ?? null;
+
+  const id = uuidv7();
+  const createdAt = new Date().toISOString();
+  const chainable: ChainedRow = {
+    tenantId: context.tenantId,
+    id,
+    actorUserId: context.userId ?? null,
+    impersonatedBy: entry.impersonatedBy ?? null,
+    action: entry.action,
+    entityType: entry.entityType ?? null,
+    entityId: entry.entityId ?? null,
+    outcome: entry.outcome ?? "success",
+    detail: entry.detail ?? null,
+    createdAt,
+    hash: null,
+    prevHash,
+  };
+  const hash = computeLogHash(prevHash, chainable);
+
   await tx.query(
     `INSERT INTO audit.log
-       (tenant_id, actor_user_id, impersonated_by, action, entity_type, entity_id, outcome, detail, ip, user_agent, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $2)`,
+       (tenant_id, id, actor_user_id, impersonated_by, action, entity_type, entity_id, outcome,
+        detail, ip, user_agent, created_at, prev_hash, hash, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $3)`,
     [
       context.tenantId,
+      id,
       context.userId ?? null,
       entry.impersonatedBy ?? null,
       entry.action,
@@ -40,8 +81,58 @@ export async function record(tx: Tx, context: AuditContext, entry: AuditEntry): 
       entry.detail ? JSON.stringify(entry.detail) : null,
       entry.ip ?? null,
       entry.userAgent ?? null,
+      createdAt,
+      prevHash,
+      hash,
     ],
   );
+}
+
+/**
+ * Verifica la integridad de la cadena de este negocio (AUD-06): recorre la bitácora en orden y
+ * reporta cada fila alterada después de escrita o cada hueco (fila faltante) que encuentra.
+ */
+export async function verifyLogIntegrity(context: AuditContext): Promise<{
+  rows: number;
+  breaks: IntegrityBreak[];
+}> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, actor_user_id, impersonated_by, action, entity_type, entity_id, outcome,
+              detail, created_at, prev_hash, hash
+         FROM audit.log
+        ORDER BY id ASC`,
+    );
+    const encadenables: ChainedRow[] = rows.map(
+      (row: {
+        id: string;
+        actor_user_id: string | null;
+        impersonated_by: string | null;
+        action: string;
+        entity_type: string | null;
+        entity_id: string | null;
+        outcome: string;
+        detail: unknown;
+        created_at: string;
+        prev_hash: string | null;
+        hash: string | null;
+      }) => ({
+        tenantId: context.tenantId,
+        id: row.id,
+        actorUserId: row.actor_user_id,
+        impersonatedBy: row.impersonated_by,
+        action: row.action,
+        entityType: row.entity_type,
+        entityId: row.entity_id,
+        outcome: row.outcome,
+        detail: row.detail,
+        createdAt: new Date(row.created_at).toISOString(),
+        prevHash: row.prev_hash,
+        hash: row.hash,
+      }),
+    );
+    return { rows: encadenables.length, breaks: verifyChain(encadenables) };
+  });
 }
 
 /** Registra un acceso fuera de una transacción mayor. */

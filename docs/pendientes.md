@@ -4427,3 +4427,24 @@ Queda fuera de esta historia, documentado como pendiente:
 - **Adjuntar un PDF real al correo** — hoy el cuerpo es un resumen en texto plano; no se confirmó
   si SIAP adjunta un PDF real al hacer clic en "E-Mail" o solo muestra una vista HTML. Se deja
   para cuando se releve con certeza.
+
+## HU-138 — Integridad encadenada de la bitácora (AUD-06)
+
+Queda fuera de esta historia, documentado como pendiente:
+
+- **Alertar automáticamente ante una ruptura** — `pnpm audit:verify-integrity` sale con código de
+  error si encuentra una ruptura, listo para que un cron/orquestador externo dispare la alerta;
+  la alerta en sí (a quién avisa y por qué canal) no está construida.
+
+## 2026-12-26 · Prueba existente intermitente encontrada de paso, sin relación con `HU-138`
+
+Al correr `pnpm test` completo para `HU-138` apareció, además del rojo ya conocido de
+`boundaries.test.ts`, una segunda falla intermitente en
+`apps/api/src/scheduling.test.ts > alcance de cartera en agenda (HU-095)`: un turno de prueba
+agendado a `manana.getTime() + 3h` (`manana = new Date(Date.now() + 86_400_000)`, que arrastra la
+hora real del momento en que corre la suite, no medianoche) puede superponerse con otro turno de
+una `it` anterior agendado a una hora fija (`fecha`, mañana a las 14:00 UTC), dependiendo de qué
+hora sea cuando se corre la suite — confirmado que la falla existe también en `main`, **antes**
+de cualquier cambio de esta historia (se reprodujo con `git stash`). No se investigó ni se
+corrigió acá: es deuda de la fecha fija/relativa del archivo de pruebas de agenda, no algo que
+toque esta historia.

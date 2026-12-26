@@ -17,5 +17,12 @@ export {
   record,
   recordAccess,
   setQuota,
+  verifyLogIntegrity,
 } from "./src/application/audit.ts";
+export {
+  type ChainedRow,
+  computeLogHash,
+  type IntegrityBreak,
+  verifyChain,
+} from "./src/domain/integrity.ts";
 export { auditRoutes } from "./src/interface/routes.ts";

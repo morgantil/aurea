@@ -96,6 +96,50 @@ describe("auditoría", () => {
     ).rejects.toThrow(/solo inserción/);
   });
 
+  it("detecta una alteración hecha directamente en la base, saltando la aplicación (AUD-06)", async () => {
+    const entityId = "99999999-9999-4999-8999-999999999997";
+    await app.inject({
+      method: "POST",
+      url: "/v1/audit/events",
+      headers,
+      payload: { action: "crm.patient.read", entityType: "patient", entityId },
+    });
+
+    const antes = await app.inject({ method: "GET", url: "/v1/audit/integrity", headers });
+    expect(antes.statusCode, JSON.stringify(antes.json())).toBe(200);
+    expect(antes.json().breaks).toEqual([]);
+
+    // Nadie en la aplicación puede alterar una fila (la prueba de arriba ya lo demuestra, en dos
+    // capas). Para probar que la verificación detecta una alteración real, hay que saltarse la
+    // aplicación por completo: conectar como superusuario y apagar el disparador — exactamente
+    // lo que alguien con acceso directo a la base podría hacer, y lo que AUD-06 existe para
+    // detectar después, no para impedir en el momento.
+    const pg = (await import("pg")).default;
+    const cliente = new pg.Client({
+      host: process.env.POSTGRES_HOST ?? "127.0.0.1",
+      port: Number(process.env.POSTGRES_PORT ?? 5432),
+      database: process.env.POSTGRES_DB ?? "aurea",
+      user: process.env.POSTGRES_USER ?? "aurea_migrator",
+      password: process.env.POSTGRES_PASSWORD ?? "dev_migrator_cambiar",
+    });
+    await cliente.connect();
+    try {
+      await cliente.query("BEGIN");
+      await cliente.query("SET session_replication_role = replica");
+      await cliente.query(
+        "UPDATE audit.log SET action = 'alterado-a-mano' WHERE tenant_id = $1 AND action = 'crm.patient.read' AND entity_id = $2",
+        [tenantId, entityId],
+      );
+      await cliente.query("COMMIT");
+    } finally {
+      await cliente.end();
+    }
+
+    const despues = await app.inject({ method: "GET", url: "/v1/audit/integrity", headers });
+    expect(despues.statusCode, JSON.stringify(despues.json())).toBe(200);
+    expect(despues.json().breaks.some((b: { kind: string }) => b.kind === "altered")).toBe(true);
+  });
+
   it("otro negocio no ve estas líneas", async () => {
     const otroTenant = `aaaa1111-1111-4111-8111-${Date.now().toString().slice(-12)}`;
     const sesionOtroTenant = await crearSesionDePrueba(app, otroTenant);
