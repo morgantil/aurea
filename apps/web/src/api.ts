@@ -213,6 +213,79 @@ export function desactivarSucursal(sesion: Sesion, branchId: string) {
   );
 }
 
+export interface Categoria {
+  id: string;
+  name: string;
+  sort_order: number;
+}
+
+export function categorias(sesion: Sesion) {
+  return pedir<{ categories: Categoria[] }>(sesion, "/v1/catalog/categories");
+}
+
+export function crearCategoria(sesion: Sesion, input: { name: string; sortOrder?: number }) {
+  return pedir<{ categoryId: string }>(sesion, "/v1/catalog/categories", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export interface Tratamiento {
+  id: string;
+  code: string;
+  name: string;
+  category_id: string | null;
+  duration_minutes: number;
+  active: boolean;
+  price: { amountMinor: string; currency: string; source: string } | null;
+}
+
+export function tratamientos(sesion: Sesion, branchId?: string) {
+  const query = branchId ? `?branchId=${branchId}` : "";
+  return pedir<{ services: Tratamiento[] }>(sesion, `/v1/catalog/services${query}`);
+}
+
+export function crearTratamiento(
+  sesion: Sesion,
+  input: {
+    code: string;
+    name: string;
+    durationMinutes: number;
+    categoryId?: string;
+    price?: string;
+  },
+) {
+  return pedir<{ id: string }>(sesion, "/v1/catalog/services", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function fijarPrecio(
+  sesion: Sesion,
+  serviceId: string,
+  input: { amount: string; branchId?: string; validFrom?: string },
+) {
+  return pedir<{ id: string }>(sesion, `/v1/catalog/services/${serviceId}/prices`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function habilitarEnSucursal(sesion: Sesion, serviceId: string, branchId: string) {
+  return pedir<{ serviceId: string; branchId: string }>(
+    sesion,
+    `/v1/catalog/services/${serviceId}/branches`,
+    { method: "POST", body: JSON.stringify({ branchId }) },
+  );
+}
+
+export function deshabilitarEnSucursal(sesion: Sesion, serviceId: string, branchId: string) {
+  return pedir<void>(sesion, `/v1/catalog/services/${serviceId}/branches/${branchId}`, {
+    method: "DELETE",
+  });
+}
+
 // ---------------------------------------------------------------- pacientes
 
 export interface Branch {

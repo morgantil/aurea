@@ -4186,3 +4186,25 @@ primer tratamiento), lote y vencimiento de productos en el frontend (el backend 
 INV-05), multi-moneda (`FIN-16`, ya especificado en el análisis funcional pero sin código) y
 multi-país (sin ninguna especificación todavía — necesita definir alcance con Pablo/el usuario
 antes de escribir su historia, regla 2 de `AGENTS.md`).
+
+## HU-125 — catálogo de tratamientos: alta, categorías, precio por sucursal y disponibilidad (CAT-01/04/05/09/10)
+
+Segunda historia de la tanda de Pablo Renzo. El backend del módulo `catalog` ya tenía todo
+(crear servicio, categorías, precio versionado por sucursal o por todo el negocio, disponibilidad
+por sucursal) — lo que faltaba era la pantalla, porque la única vía de alta era la tarjeta de
+onboarding "Primeros Pasos", que desaparece para siempre después del primer tratamiento. Se agregó
+la vista `Tratamientos.tsx` con su entrada de menú, sin tocar nada del backend.
+
+Quedan fuera de esta historia, documentados como pendientes: editar o desactivar un servicio ya
+creado (no hay endpoint hoy, aunque la columna `active` ya existe en `catalog.service`); paquetes y
+protocolos (`CAT-03`) — existe `createPackage` pero no hay `listPackages` ni `GET`, una brecha de
+backend más grande que ésta; la taxonomía de "grupo"/"especialidad" que menciona el texto de
+`CAT-01` sin tener campo propio en `ServiceInput` (SIAP la tiene más rica: Especialidades, Grupos
+de tratamiento, Zonas, Tipos de sesión) — necesita conversación de alcance con Pablo/el usuario
+antes de construirse; actualización masiva de precios (`CAT-06`), costos y márgenes (`CAT-07`) y
+reglas impositivas (`CAT-08`), todas _Should_ y sin código hoy.
+
+Siguientes de la misma tanda: lote y vencimiento de productos en el frontend (`INV-05`, backend ya
+completo), multi-moneda (`FIN-16`, ya especificado pero sin código) y multi-país (sin ninguna
+especificación todavía — necesita definir alcance con Pablo/el usuario antes de escribir su
+historia, regla 2 de `AGENTS.md`).

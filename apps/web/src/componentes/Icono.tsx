@@ -21,6 +21,7 @@ const TRAZOS: Record<string, string> = {
   ajustes:
     "M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
   caja: "M3 8h18v11H3zM3 8l3-4h12l3 4M9 12h6",
+  tratamientos: "M9 3h6v4H9zM7 7h10l1 14H6zM10 11v6M14 11v6",
 };
 
 export function Icono({ nombre, className }: { nombre: string; className?: string }) {

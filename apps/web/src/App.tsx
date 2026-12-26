@@ -21,6 +21,7 @@ import { PantallaLlamado } from "./paginas/PantallaLlamado.tsx";
 import { Portal } from "./paginas/Portal.tsx";
 import { Reportes } from "./paginas/Reportes.tsx";
 import { Suscripcion } from "./paginas/Suscripcion.tsx";
+import { Tratamientos } from "./paginas/Tratamientos.tsx";
 import { Venta } from "./paginas/Venta.tsx";
 import { borrarSesion, guardarSesion, leerSesion, type Sesion } from "./sesion.ts";
 
@@ -47,6 +48,7 @@ const VISTAS: Vista[] = [
   "copiloto",
   "ajustes",
   "caja",
+  "tratamientos",
 ];
 
 function vistaDelHash(): Vista {
@@ -197,6 +199,7 @@ export function App() {
         />
       ) : null}
       {vista === "caja" ? <Caja sesion={sesion} branchId={branchId} /> : null}
+      {vista === "tratamientos" ? <Tratamientos sesion={sesion} /> : null}
     </Marco>
   );
 }

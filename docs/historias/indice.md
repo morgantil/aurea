@@ -123,6 +123,7 @@ Una historia por archivo. El estado se actualiza al abrir y cerrar la rama.
 | HU-122 | Alias de negocio en el login                                                        | IAM                | Should        | lista    |
 | HU-123 | Restaurar acceso a la consola de superadmin (regresión de HU-117)                   | PLT                | Must          | lista    |
 | HU-124 | Alta y baja de sucursales desde la consola del negocio (ORG-01/ORG-02)              | ORG                | Must          | lista    |
+| HU-125 | Catálogo de tratamientos: alta, categorías, precio por sucursal y disponibilidad (CAT-01/04/05/09/10) | CAT                | Must          | lista    |
 
 ## Épicas identificadas (sin desglosar todavía)
 

@@ -1261,6 +1261,36 @@ Chromium headless + API mockeada (alta, rechazo con turno futuro, mensaje de err
 y `check:boundaries` completos siguen con la misma deuda preexistente ya documentada en HU-123
 (formato de historias viejas, ciclo de `comms`), ninguna de origen en este cambio.
 
+## HU-125 — catálogo de tratamientos: alta, categorías, precio por sucursal y disponibilidad (CAT-01/04/05/09/10)
+
+Segundo punto de la cola de Pablo, después de sucursales (`HU-124`). Mismo patrón de brecha: el
+módulo `catalog` ya tenía completo y probado crear servicio, categorías, versiones de precio por
+sucursal o por todo el negocio y disponibilidad por sucursal, pero la única pantalla que llamaba a
+`POST /v1/catalog/services` era la tarjeta de onboarding "Primeros Pasos", que desaparece para
+siempre después del primer tratamiento — no había forma de cargar un segundo.
+
+No se tocó nada del backend: todo lo que esta historia expone ya existía. Se agregaron wrappers en
+`apps/web/src/api.ts` (`categorias`, `crearCategoria`, `tratamientos`, `crearTratamiento`,
+`fijarPrecio`, `habilitarEnSucursal`, `deshabilitarEnSucursal`) y una vista nueva,
+`apps/web/src/paginas/Tratamientos.tsx`, con su entrada de menú en `Marco.tsx` — listado agrupado
+por categoría con el precio ya resuelto, alta de tratamiento y de categoría, y controles por
+servicio para fijar un precio (todo el negocio o una sucursal puntual) y para
+habilitar/deshabilitar su disponibilidad en una sucursal.
+
+Quedó fuera de alcance, documentado en la historia: editar/desactivar un servicio ya creado (sin
+endpoint hoy), paquetes/protocolos (`CAT-03`, falta el `GET` de listado en el backend — una brecha
+mayor que ésta) y la taxonomía de "grupo"/"especialidad" que menciona `CAT-01` sin tener campo en
+`ServiceInput` (SIAP la tiene más rica: Especialidades, Grupos, Zonas, Tipos de sesión — requiere
+conversación de alcance con Pablo/el usuario).
+
+Verificado: `packages/modules/catalog` (13) y `apps/api/src/catalog.test.ts` (16), sin cambios,
+siguen en verde. `pnpm typecheck` (39/39), `pnpm test` (1210/1211 — mismo rojo preexistente de
+`boundaries.test.ts`, el ciclo de `comms`, ajeno a este cambio), `check:rls`, `check:authz` y
+`check:historias` en verde. Frontend verificado con build local + Chromium headless + API
+mockeada (listado agrupado por categoría con precio resuelto, alta de tratamiento con aviso de
+éxito). `lint` y `check:boundaries` completos siguen con la misma deuda preexistente ya
+documentada en HU-123/HU-124.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
