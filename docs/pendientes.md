@@ -4516,3 +4516,14 @@ código: SIAP no tiene copiloto de IA en absoluto, así que medir `CPL-01/02/05/
 falta a SIAP clonar" es un error de categoría. Pasan a `⚪` pero quedan abiertos a construirse como
 producto nuevo — no descartados, solo fuera de este conteo. Si en algún momento se decide invertir
 ahí, es una decisión de roadmap aparte, con su propia historia y priorización.
+
+## 2026-12-26 — `COM-05` diferido por no existir en SIAP (`ADR-027`)
+
+Se revisó WhatsApp (Configuración, Instancias) y los 23 eventos automáticos de email en el SIAP
+real: ningún canal tiene ventana de envío configurable por negocio, solo horarios fijos por
+evento (algunos inmediatos, algunos "todas las noches"), sin zona horaria ni reprogramación.
+`COM-05` pasa a `⚪`. Nota aparte, no resuelta por este ADR: `inQuietHours`/`adjustForQuietHours`
+en `packages/modules/comms/src/domain/message.ts` ya tiene un horario de silencio para marketing,
+pero hardcodeado (21-9 UTC) en vez de leído de `app.setting` — viola la regla de no hardcodear
+configuración de negocio. Queda como deuda técnica a corregir en otra oportunidad, sin agregar la
+ventana por canal que SIAP tampoco tiene.

@@ -1791,6 +1791,13 @@ de producto nuevo. Pasan de `🔴` a `⚪` en `cobertura-requisitos.md`, pero a 
 otros `⚪` (`ADR-016/017/022/025`) siguen abiertos a construirse — solo que no cuentan contra el
 objetivo de paridad 1:1. Lo ya construido (`CPL-03/04/07`) sigue como está.
 
+## `COM-05` — diferido por decisión (`ADR-027`)
+
+Se revisó el SIAP real: ningún canal (WhatsApp, email) tiene una ventana de envío configurable
+por negocio, solo horarios fijos no configurables por evento. Pasa de `🔴` a `⚪`. El horario de
+silencio de marketing que ya existe en el código (`inQuietHours`, 21-9 UTC) queda hardcodeado como
+deuda técnica aparte, no resuelta por esta decisión.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
