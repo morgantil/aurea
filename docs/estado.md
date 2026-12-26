@@ -1291,6 +1291,29 @@ mockeada (listado agrupado por categoría con precio resuelto, alta de tratamien
 éxito). `lint` y `check:boundaries` completos siguen con la misma deuda preexistente ya
 documentada en HU-123/HU-124.
 
+## HU-126 — lotes y vencimientos de productos desde Inventario (INV-05)
+
+Tercer punto de la cola de Pablo Renzo, después de sucursales (`HU-124`) y tratamientos
+(`HU-125`). Mismo patrón otra vez: `INV-05` (ingreso por lote, aviso previo configurable, estado
+vigente/por_vencer/vencido, y un lote vencido exige autorización explícita con motivo) estaba
+completo y probado en el backend desde `HU-101`, pero `Inventario.tsx` nunca llamaba a
+`receiveLot`/`listLots`/`consumeLot`.
+
+No se tocó nada del backend. Se agregó, dentro de la sección de detalle de un producto
+(`seleccionado`) que ya existía en `Inventario.tsx`, una subsección "Lotes": listado con código,
+saldo, vencimiento y una etiqueta de estado con color (verde/amarillo/rojo, mismas convenciones
+`.etiqueta`/`.estado-*` que ya usaba la agenda), formulario para recibir un lote nuevo, y un
+control de consumo por lote que, si está vencido, exige tildar "autorizar igual" y escribir un
+motivo antes de intentar la llamada (la API igual exige el permiso `inventory.lot.consume.override`
+del lado del servidor; si falta, el error se muestra tal cual, sin ocultarlo).
+
+Verificado: `packages/modules/inventory` (13) y `apps/api/src/inventory.test.ts` (19, incluidos los
+5 de "lotes y vencimientos"), sin cambios, siguen en verde. `pnpm typecheck` (39/39), `pnpm test`
+(1210/1211 — mismo rojo preexistente de `boundaries.test.ts`), `check:rls`, `check:authz` y
+`check:historias` en verde. Frontend verificado con build/dev local + Chromium headless + API
+mockeada (lote vigente y vencido distinguidos visualmente, alta de lote con aviso de éxito,
+control de "autorizar igual" visible solo en el lote vencido).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

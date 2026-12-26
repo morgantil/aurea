@@ -83,6 +83,53 @@ export function movimientos(sesion: Sesion, productId: string, branchId: string)
   }>(sesion, `/v1/inventory/products/${productId}/movements?branchId=${branchId}`);
 }
 
+export interface Lote {
+  lotId: string;
+  branchId: string;
+  code: string;
+  receivedQty: string;
+  remainingQty: string;
+  expiresAt: string;
+  noticeDays: number;
+  status: "vigente" | "por_vencer" | "vencido";
+}
+
+export function lotes(sesion: Sesion, productId: string, branchId: string) {
+  return pedir<{ lots: Lote[] }>(
+    sesion,
+    `/v1/inventory/products/${productId}/lots?branchId=${branchId}`,
+  );
+}
+
+export function recibirLote(
+  sesion: Sesion,
+  input: {
+    branchId: string;
+    productId: string;
+    code: string;
+    quantity: number;
+    expiresAt: string;
+    noticeDays?: number;
+  },
+) {
+  return pedir<{ lotId: string; quantity: string }>(sesion, "/v1/inventory/lots", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function consumirLote(
+  sesion: Sesion,
+  lotId: string,
+  input: { quantity: number; reason?: string; allowExpired?: boolean; expiredReason?: string },
+) {
+  return pedir<{ quantity: string; movementId: string; wasExpired: boolean }>(
+    sesion,
+    `/v1/inventory/lots/${lotId}/consume`,
+    { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
 export function textoUnidad(unit: string): string {
   const mapa: Record<string, string> = {
     unit: "u.",

@@ -654,4 +654,22 @@
     background: var(--peligro-suave);
     border-color: transparent;
   }
+
+  .estado-vigente {
+    color: var(--exito);
+    background: var(--exito-suave);
+    border-color: transparent;
+  }
+
+  .estado-por_vencer {
+    color: color-mix(in oklab, var(--aviso) 80%, var(--texto));
+    background: color-mix(in oklab, var(--aviso) 14%, transparent);
+    border-color: transparent;
+  }
+
+  .estado-vencido {
+    color: var(--peligro);
+    background: var(--peligro-suave);
+    border-color: transparent;
+  }
 }

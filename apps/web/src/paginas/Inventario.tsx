@@ -2,10 +2,14 @@ import { useEffect, useState } from "react";
 import { pesos } from "../api.ts";
 import {
   ajustar,
+  consumirLote,
   crearProducto,
   type FilaStock,
+  type Lote,
+  lotes,
   movimiento,
   movimientos,
+  recibirLote,
   stock,
   textoUnidad,
 } from "../api-inventario.ts";
@@ -33,6 +37,16 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
   const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   const [refresco, setRefresco] = useState(0);
+
+  const [lotesDelSeleccionado, setLotesDelSeleccionado] = useState<Lote[]>([]);
+  const [codigoLote, setCodigoLote] = useState("");
+  const [cantidadLote, setCantidadLote] = useState("1");
+  const [vencimientoLote, setVencimientoLote] = useState("");
+  const [avisoLote, setAvisoLote] = useState("");
+  const [consumoCantidad, setConsumoCantidad] = useState<Record<string, string>>({});
+  const [consumoMotivo, setConsumoMotivo] = useState<Record<string, string>>({});
+  const [autorizarVencido, setAutorizarVencido] = useState<Record<string, boolean>>({});
+  const [motivoVencido, setMotivoVencido] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!branchId) return;
@@ -106,10 +120,75 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
   async function abrir(fila: FilaStock) {
     setSeleccionado(fila);
     setHistorial([]);
-    const detalle = await movimientos(sesion, fila.productId, branchId).catch(() => ({
-      movements: [],
-    }));
+    setLotesDelSeleccionado([]);
+    const [detalle, lotesDetalle] = await Promise.all([
+      movimientos(sesion, fila.productId, branchId).catch(() => ({ movements: [] })),
+      lotes(sesion, fila.productId, branchId).catch(() => ({ lots: [] })),
+    ]);
     setHistorial(detalle.movements);
+    setLotesDelSeleccionado(lotesDetalle.lots);
+  }
+
+  async function recargarLotes(productId: string) {
+    const lotesDetalle = await lotes(sesion, productId, branchId).catch(() => ({ lots: [] }));
+    setLotesDelSeleccionado(lotesDetalle.lots);
+  }
+
+  async function recibirLoteNuevo() {
+    if (!seleccionado || !codigoLote.trim() || !vencimientoLote) return;
+    setError(null);
+    setAviso(null);
+    try {
+      await recibirLote(sesion, {
+        branchId,
+        productId: seleccionado.productId,
+        code: codigoLote.trim(),
+        quantity: Number(cantidadLote),
+        expiresAt: vencimientoLote,
+        ...(avisoLote ? { noticeDays: Number(avisoLote) } : {}),
+      });
+      setAviso(`Lote "${codigoLote.trim()}" recibido.`);
+      setCodigoLote("");
+      setCantidadLote("1");
+      setVencimientoLote("");
+      setAvisoLote("");
+      setRefresco((valor) => valor + 1);
+      await recargarLotes(seleccionado.productId);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos recibir el lote.");
+    }
+  }
+
+  async function consumirLoteElegido(lote: Lote) {
+    if (!seleccionado) return;
+    const cantidad = consumoCantidad[lote.lotId]?.trim();
+    if (!cantidad) return;
+    const vencido = lote.status === "vencido";
+    if (vencido && !autorizarVencido[lote.lotId]) {
+      setError("El lote está vencido: hay que tildar «autorizar igual» y escribir el motivo.");
+      return;
+    }
+    if (vencido && !motivoVencido[lote.lotId]?.trim()) {
+      setError("Falta el motivo para autorizar el consumo de un lote vencido.");
+      return;
+    }
+    setError(null);
+    setAviso(null);
+    try {
+      await consumirLote(sesion, lote.lotId, {
+        quantity: Number(cantidad),
+        ...(consumoMotivo[lote.lotId] ? { reason: consumoMotivo[lote.lotId] } : {}),
+        ...(vencido
+          ? { allowExpired: true, expiredReason: motivoVencido[lote.lotId]?.trim() }
+          : {}),
+      });
+      setAviso(`Consumo registrado en el lote "${lote.code}".`);
+      setConsumoCantidad((actual) => ({ ...actual, [lote.lotId]: "" }));
+      setRefresco((valor) => valor + 1);
+      await recargarLotes(seleccionado.productId);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos consumir el lote.");
+    }
   }
 
   async function nuevoProducto(evento: React.FormEvent<HTMLFormElement>) {
@@ -336,6 +415,140 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
                       ? "Egreso"
                       : "Ajuste"}{" "}
                   · {movimientoFila.quantity} · {movimientoFila.reason ?? "sin motivo"}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <h3 className="titulo-seccion" style={{ marginBlockStart: "1.5rem" }}>
+            Lotes
+          </h3>
+          <div className="barra">
+            <div className="campo campo-inline">
+              <label htmlFor="codigo-lote">Código del lote</label>
+              <input
+                id="codigo-lote"
+                value={codigoLote}
+                onChange={(evento) => setCodigoLote(evento.target.value)}
+                placeholder="L-2026-001"
+              />
+            </div>
+            <div className="campo campo-inline">
+              <label htmlFor="cantidad-lote">Cantidad</label>
+              <input
+                id="cantidad-lote"
+                type="number"
+                min={0.001}
+                step={0.001}
+                value={cantidadLote}
+                onChange={(evento) => setCantidadLote(evento.target.value)}
+              />
+            </div>
+            <div className="campo campo-inline">
+              <label htmlFor="vencimiento-lote">Vencimiento</label>
+              <input
+                id="vencimiento-lote"
+                type="date"
+                value={vencimientoLote}
+                onChange={(evento) => setVencimientoLote(evento.target.value)}
+              />
+            </div>
+            <div className="campo campo-inline">
+              <label htmlFor="aviso-lote">Días de aviso (opcional)</label>
+              <input
+                id="aviso-lote"
+                type="number"
+                min={0}
+                value={avisoLote}
+                onChange={(evento) => setAvisoLote(evento.target.value)}
+                placeholder="0"
+              />
+            </div>
+            <button
+              type="button"
+              className="secundario"
+              onClick={() => void recibirLoteNuevo()}
+              disabled={!codigoLote.trim() || !vencimientoLote}
+            >
+              Recibir lote
+            </button>
+          </div>
+
+          {lotesDelSeleccionado.length === 0 ? (
+            <p className="ayuda">Sin lotes recibidos para este producto en esta sucursal.</p>
+          ) : (
+            <ul className="lista-simple">
+              {lotesDelSeleccionado.map((lote) => (
+                <li key={lote.lotId} className="barra">
+                  <span>
+                    {lote.code} · saldo {lote.remainingQty} · vence {lote.expiresAt}{" "}
+                    <span className={`etiqueta estado-${lote.status}`}>
+                      {lote.status === "vigente"
+                        ? "vigente"
+                        : lote.status === "por_vencer"
+                          ? "por vencer"
+                          : "vencido"}
+                    </span>
+                  </span>
+                  <span className="campo campo-inline">
+                    <input
+                      aria-label={`Cantidad a consumir del lote ${lote.code}`}
+                      placeholder="cantidad"
+                      value={consumoCantidad[lote.lotId] ?? ""}
+                      onChange={(evento) =>
+                        setConsumoCantidad((actual) => ({
+                          ...actual,
+                          [lote.lotId]: evento.target.value,
+                        }))
+                      }
+                    />
+                    <input
+                      aria-label={`Motivo del consumo del lote ${lote.code}`}
+                      placeholder="motivo (opcional)"
+                      value={consumoMotivo[lote.lotId] ?? ""}
+                      onChange={(evento) =>
+                        setConsumoMotivo((actual) => ({
+                          ...actual,
+                          [lote.lotId]: evento.target.value,
+                        }))
+                      }
+                    />
+                    {lote.status === "vencido" ? (
+                      <>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={autorizarVencido[lote.lotId] ?? false}
+                            onChange={(evento) =>
+                              setAutorizarVencido((actual) => ({
+                                ...actual,
+                                [lote.lotId]: evento.target.checked,
+                              }))
+                            }
+                          />{" "}
+                          Autorizar igual
+                        </label>
+                        <input
+                          aria-label={`Motivo de la excepción del lote ${lote.code}`}
+                          placeholder="motivo de la excepción"
+                          value={motivoVencido[lote.lotId] ?? ""}
+                          onChange={(evento) =>
+                            setMotivoVencido((actual) => ({
+                              ...actual,
+                              [lote.lotId]: evento.target.value,
+                            }))
+                          }
+                        />
+                      </>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="chico secundario"
+                      onClick={() => void consumirLoteElegido(lote)}
+                    >
+                      Consumir
+                    </button>
+                  </span>
                 </li>
               ))}
             </ul>

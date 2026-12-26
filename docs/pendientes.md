@@ -4208,3 +4208,19 @@ Siguientes de la misma tanda: lote y vencimiento de productos en el frontend (`I
 completo), multi-moneda (`FIN-16`, ya especificado pero sin código) y multi-país (sin ninguna
 especificación todavía — necesita definir alcance con Pablo/el usuario antes de escribir su
 historia, regla 2 de `AGENTS.md`).
+
+## HU-126 — lotes y vencimientos de productos desde Inventario (INV-05)
+
+Tercera historia de la tanda de Pablo Renzo. El backend ya tenía todo desde `HU-101`
+(`receiveLot`, `listLots`, `consumeLot`, estado vigente/por_vencer/vencido, autorización
+explícita para consumir un lote vencido) — faltaba la pantalla. Se agregó una subsección "Lotes"
+dentro del detalle de producto que ya existía en `Inventario.tsx`, sin tocar nada del backend.
+
+Queda fuera de esta historia, documentado como pendiente: edición de un lote ya recibido;
+requerimientos mínimos con alerta de reposición (`INV-06`, _Should_); compras y recepción contra
+una orden de compra (`INV-07`, _Should_, no existe en el backend); costo promedio ponderado real
+(`INV-08`, parcial, ya documentado como deuda en `docs/cobertura-requisitos.md`).
+
+Siguientes de la misma tanda: multi-moneda (`FIN-16`, ya especificado pero sin código) y
+multi-país (sin ninguna especificación todavía — necesita definir alcance con Pablo/el usuario
+antes de escribir su historia, regla 2 de `AGENTS.md`).
