@@ -12,6 +12,7 @@ export {
   countDistinctActors,
   historyForEntity,
   openSupportSession,
+  purgeAuditLogBefore,
   type QuotaStatus,
   quotaStatus,
   record,

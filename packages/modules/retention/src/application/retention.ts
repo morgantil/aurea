@@ -11,6 +11,7 @@ import {
   type UserId,
   uuidv7,
 } from "@aurea/kernel";
+import { purgeAuditLogBefore } from "@aurea/module-audit";
 import { patientMessages, purgeMessage } from "@aurea/module-comms";
 import { deleteDocument, patientOwnedDocuments } from "@aurea/module-documents";
 import {
@@ -23,6 +24,7 @@ import {
   type Policy,
   type RetentionAction,
   type RetentionEntity,
+  retentionCutoff,
 } from "../domain/retention.ts";
 
 export interface RetentionContext {
@@ -507,4 +509,50 @@ export async function sweepRetention(context: RetentionContext): Promise<{
   }
 
   return { eligible: elegibles.length, anonymized, purgedDocuments, purgedMessages, failed };
+}
+
+/**
+ * Purga programada de la propia bitácora (AUD-07).
+ *
+ * Va aparte de `sweepRetention`: ese recorre registro por registro con su propia última
+ * actividad, bloqueos y turnos futuros, pensado para datos de un cliente puntual. La bitácora no
+ * tiene nada de eso — es un corte por fecha sobre toda la tabla del negocio — así que acá se
+ * calcula directo el corte (`retentionCutoff`) y se delega el borrado a `purgeAuditLogBefore`,
+ * que es quien sabe dejar la constancia encadenada antes de borrar. Sin política activa para
+ * `audit`, no hace nada: no hay plazo legal de fábrica para la propia bitácora, lo fija cada
+ * negocio con `upsertPolicy`.
+ */
+export async function sweepAuditRetention(
+  context: RetentionContext,
+  today?: string,
+): Promise<{ applied: boolean; purged: number; cutoff?: string }> {
+  const hoy = today ?? new Date().toISOString().slice(0, 10);
+
+  const { rows } = await withTenantTx(context, (tx) =>
+    tx.query(
+      `SELECT retention_months
+         FROM retention.policy
+        WHERE entity = 'audit' AND active
+          AND (tenant_id = app_current_tenant() OR tenant_id = '00000000-0000-0000-0000-000000000000')
+        ORDER BY (tenant_id <> '00000000-0000-0000-0000-000000000000') DESC
+        LIMIT 1`,
+    ),
+  );
+  const politica = rows[0];
+  if (!politica) return { applied: false, purged: 0 };
+
+  const cutoff = retentionCutoff(hoy, Number(politica.retention_months));
+  const resultado = await purgeAuditLogBefore(context, cutoff);
+
+  if (resultado.purged > 0) {
+    await withTenantTx(context, (tx) =>
+      tx.query(
+        `INSERT INTO retention.action_log (tenant_id, entity, action, detail, created_by)
+         VALUES ($1, 'audit', 'purge', $2, $3)`,
+        [context.tenantId, `corte ${cutoff}: ${resultado.purged} filas`, context.userId ?? null],
+      ),
+    );
+  }
+
+  return { applied: true, purged: resultado.purged, cutoff };
 }

@@ -4448,3 +4448,17 @@ hora sea cuando se corre la suite — confirmado que la falla existe también en
 de cualquier cambio de esta historia (se reprodujo con `git stash`). No se investigó ni se
 corrigió acá: es deuda de la fecha fija/relativa del archivo de pruebas de agenda, no algo que
 toque esta historia.
+
+## HU-139 — Retención y purga de la bitácora (AUD-07)
+
+Queda fuera de esta historia, documentado como pendiente:
+
+- **No hay plazo de retención de fábrica para `audit`** — a diferencia de `records`,
+  `documents`, `sales` y `messages`, que traen un plazo por defecto con fundamento legal citado
+  (`0020-retention.sql`), no se inventó uno para la propia bitácora: no hay una norma conocida
+  que fije ese número. Hasta que un negocio no configure su propia política con
+  `PUT /v1/retention/policies` (`entity: "audit"`), la purga programada no hace nada. Si en algún
+  momento se decide un plazo de fábrica, agregarlo ahí.
+- **Sin botón manual para disparar la purga de la bitácora** — igual que `sweepRetention`, solo
+  corre programada desde el worker (`audit.retention_sweep`); no hay endpoint HTTP para correrla
+  a demanda.

@@ -11,6 +11,7 @@ import {
   hasActiveHold,
   isExpired,
   type Policy,
+  retentionCutoff,
 } from "./retention.ts";
 
 const politica: Policy = {
@@ -34,6 +35,19 @@ describe("plazos", () => {
   it("rechaza plazos inválidos", () => {
     expect(() => expiryDate("2026-01-01", 0)).toThrow(DomainError);
     expect(() => expiryDate("2026-01-01", -5)).toThrow(DomainError);
+  });
+});
+
+describe("corte de purga (AUD-07)", () => {
+  it("resta meses a hoy", () => {
+    expect(retentionCutoff("2026-06-15", 24)).toBe("2024-06-15");
+    expect(retentionCutoff("2026-02-28", 1)).toBe("2026-01-28");
+    expect(retentionCutoff("2026-03-31", 1)).toBe("2026-02-28");
+  });
+
+  it("rechaza plazos inválidos", () => {
+    expect(() => retentionCutoff("2026-01-01", 0)).toThrow(DomainError);
+    expect(() => retentionCutoff("2026-01-01", -5)).toThrow(DomainError);
   });
 });
 

@@ -12,6 +12,7 @@ export {
   type RetentionContext,
   releaseHold,
   retentionLog,
+  sweepAuditRetention,
   sweepRetention,
   upsertPolicy,
 } from "./src/application/retention.ts";
@@ -29,5 +30,6 @@ export {
   type Policy,
   type RetentionAction,
   type RetentionEntity,
+  retentionCutoff,
 } from "./src/domain/retention.ts";
 export { retentionRoutes } from "./src/interface/routes.ts";

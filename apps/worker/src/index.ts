@@ -9,7 +9,7 @@ import { dispatchDue, runAutomations } from "@aurea/module-comms";
 import { dispatchDueWebhooks, enqueueWebhookDeliveries } from "@aurea/module-integrations";
 import { expirePendingDeposits } from "@aurea/module-payments";
 import { finalizeClosures, listActiveTenantIds } from "@aurea/module-platform";
-import { sweepRetention } from "@aurea/module-retention";
+import { sweepAuditRetention, sweepRetention } from "@aurea/module-retention";
 import { changeAppointmentStatus } from "@aurea/module-scheduling";
 import { on, onEveryEvent, run, stop } from "./dispatcher.ts";
 import {
@@ -102,6 +102,31 @@ schedule({
       if (resultado.eligible > 0) {
         console.log(
           JSON.stringify({ nivel: "info", evento: "retention.sweep", tenantId, ...resultado }),
+        );
+      }
+    }
+  },
+});
+
+/**
+ * Purga de la bitácora por retención (AUD-07): sin política activa para `audit` no hace nada, por
+ * eso solo se loguea cuando `applied` es true — la ausencia de política no es un evento, es el
+ * estado por defecto hasta que el negocio fije su propio plazo.
+ */
+schedule({
+  name: "audit.retention_sweep",
+  run: async () => {
+    const tenantIds = await listActiveTenantIds();
+    for (const tenantId of tenantIds) {
+      const resultado = await sweepAuditRetention({ tenantId: tenantId as TenantId });
+      if (resultado.applied) {
+        console.log(
+          JSON.stringify({
+            nivel: "info",
+            evento: "audit.retention_sweep",
+            tenantId,
+            ...resultado,
+          }),
         );
       }
     }

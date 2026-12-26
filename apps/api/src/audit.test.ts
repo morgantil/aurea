@@ -153,6 +153,97 @@ describe("auditoría", () => {
   });
 });
 
+describe("retención de la bitácora (AUD-07)", () => {
+  const tenantPurga = `66666666-6666-4666-8666-${Date.now().toString().slice(-12)}`;
+  let headersPurga: Record<string, string>;
+
+  beforeAll(async () => {
+    headersPurga = (await crearSesionDePrueba(app, tenantPurga)).headers;
+  });
+
+  it("purga lo anterior al corte, deja constancia encadenada y no rompe la cadena", async () => {
+    const hace3Anios = "1999-12-25T00:00:00.000Z";
+    for (const action of ["vieja-uno", "vieja-dos", "reciente"]) {
+      const creado = await app.inject({
+        method: "POST",
+        url: "/v1/audit/events",
+        headers: headersPurga,
+        payload: { action },
+      });
+      expect(creado.statusCode, JSON.stringify(creado.json())).toBe(201);
+    }
+
+    // se simula que las dos primeras son viejas: lo mismo que la prueba de alteración de arriba,
+    // apagando el disparador como solo un acceso directo a la base podría hacer.
+    const pg = (await import("pg")).default;
+    const cliente = new pg.Client({
+      host: process.env.POSTGRES_HOST ?? "127.0.0.1",
+      port: Number(process.env.POSTGRES_PORT ?? 5432),
+      database: process.env.POSTGRES_DB ?? "aurea",
+      user: process.env.POSTGRES_USER ?? "aurea_migrator",
+      password: process.env.POSTGRES_PASSWORD ?? "dev_migrator_cambiar",
+    });
+    await cliente.connect();
+    try {
+      await cliente.query("BEGIN");
+      await cliente.query("SET session_replication_role = replica");
+      await cliente.query(
+        "UPDATE audit.log SET created_at = $2 WHERE tenant_id = $1 AND action IN ('vieja-uno','vieja-dos')",
+        [tenantPurga, hace3Anios],
+      );
+      await cliente.query("COMMIT");
+    } finally {
+      await cliente.end();
+    }
+
+    const { purgeAuditLogBefore } = await import("@aurea/module-audit");
+    const corte = "2010-01-01T00:00:00.000Z";
+    const resultado = await purgeAuditLogBefore({ tenantId: tenantPurga as never }, corte);
+    expect(resultado.purged).toBe(2);
+
+    const { withTenantTx } = await import("@aurea/db");
+    const { rows } = await withTenantTx({ tenantId: tenantPurga as never }, (tx) =>
+      tx.query("SELECT action FROM audit.log ORDER BY id ASC"),
+    );
+    const acciones = rows.map((row: { action: string }) => row.action);
+    expect(acciones).not.toContain("vieja-uno");
+    expect(acciones).not.toContain("vieja-dos");
+    expect(acciones).toContain("reciente");
+    expect(acciones).toContain("audit.retention.purge");
+
+    const integridad = await app.inject({
+      method: "GET",
+      url: "/v1/audit/integrity",
+      headers: headersPurga,
+    });
+    expect(integridad.json().breaks).toEqual([]);
+  });
+
+  it("si no hay nada anterior al corte, no purga ni deja constancia", async () => {
+    const { purgeAuditLogBefore } = await import("@aurea/module-audit");
+    const resultado = await purgeAuditLogBefore(
+      { tenantId: tenantPurga as never },
+      "1999-01-01T00:00:00.000Z",
+    );
+    expect(resultado.purged).toBe(0);
+
+    const { withTenantTx } = await import("@aurea/db");
+    const { rows } = await withTenantTx({ tenantId: tenantPurga as never }, (tx) =>
+      tx.query("SELECT count(*)::int AS n FROM audit.log WHERE action = 'audit.retention.purge'"),
+    );
+    expect(rows[0].n).toBe(1); // sigue siendo la única constancia, de la prueba anterior
+  });
+
+  it("sin pasar por purgeAuditLogBefore, un DELETE directo sigue bloqueado", async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    await expect(
+      withTenantTx({ tenantId: tenantPurga as never }, (tx) =>
+        tx.query("DELETE FROM audit.log WHERE tenant_id = $1", [tenantPurga]),
+      ),
+    ).rejects.toThrow(/solo inserción/);
+  });
+});
+
 describe("soporte y cuotas", () => {
   it("la sesión de soporte exige motivo y consentimiento", async () => {
     const sinConsentimiento = await app.inject({

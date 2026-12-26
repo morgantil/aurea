@@ -796,6 +796,9 @@ importers:
       '@aurea/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aurea/module-audit':
+        specifier: workspace:*
+        version: link:../audit
       '@aurea/module-comms':
         specifier: workspace:*
         version: link:../comms

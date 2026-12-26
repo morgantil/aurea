@@ -43,6 +43,29 @@ export function isExpired(lastActivity: string, retentionMonths: number, today: 
   return expiryDate(lastActivity, retentionMonths) <= today;
 }
 
+/**
+ * Fecha de corte para una purga masiva (AUD-07): todo lo creado antes de esto superó el plazo.
+ * Es el reverso de `expiryDate` — resta meses en vez de sumarlos — porque acá no hay un registro
+ * puntual con su propia "última actividad": la purga de la bitácora recorta por fecha de creación
+ * sobre millones de filas, no fila por fila como `eligibility`.
+ */
+export function retentionCutoff(today: string, retentionMonths: number): string {
+  if (!Number.isInteger(retentionMonths) || retentionMonths <= 0) {
+    throw new DomainError("VALIDATION_FAILED", "el plazo debe ser un número de meses positivo");
+  }
+  const [anio, mes, dia] = today.slice(0, 10).split("-").map(Number);
+  if (!anio || !mes || !dia) {
+    throw new DomainError("VALIDATION_FAILED", "fecha inválida", { today });
+  }
+  const destino = new Date(Date.UTC(anio, mes - 1 - retentionMonths, 1));
+  const ultimoDia = new Date(
+    Date.UTC(destino.getUTCFullYear(), destino.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  const recortado = Math.min(dia, ultimoDia);
+
+  return `${destino.getUTCFullYear()}-${String(destino.getUTCMonth() + 1).padStart(2, "0")}-${String(recortado).padStart(2, "0")}`;
+}
+
 export interface HoldRow {
   reason: string;
   placedAt: string;

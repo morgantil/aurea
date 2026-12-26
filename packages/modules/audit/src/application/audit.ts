@@ -135,6 +135,42 @@ export async function verifyLogIntegrity(context: AuditContext): Promise<{
   });
 }
 
+/**
+ * Purga filas de la bitácora anteriores a `cutoff` (AUD-07).
+ *
+ * Antes de borrar nada, deja una fila nueva en la propia cadena (AUD-06) con la constancia de qué
+ * se va a purgar: por eso el hueco que deja la purga no es silencioso, queda la prueba encadenada
+ * de que existió y por qué. Solo entonces marca la sesión con `app.audit_purge` para habilitar,
+ * nada más que para el DELETE que sigue en esta misma transacción, lo que el trigger de audit.log
+ * bloquea en cualquier otro caso. La purga alcanza siempre un prefijo contiguo desde el principio
+ * de la cadena (lo más viejo), nunca filas sueltas del medio: así la fila sobreviviente más
+ * vieja queda como el nuevo comienzo de la cadena y `verifyChain` no la confunde con una
+ * alteración.
+ */
+export async function purgeAuditLogBefore(
+  context: AuditContext,
+  cutoff: string,
+): Promise<{ purged: number; cutoff: string }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows: aPurgar } = await tx.query(
+      "SELECT count(*)::int AS n FROM audit.log WHERE created_at < $1::timestamptz",
+      [cutoff],
+    );
+    const count = aPurgar[0].n;
+    if (count === 0) return { purged: 0, cutoff };
+
+    await record(tx, context, {
+      action: "audit.retention.purge",
+      detail: { cutoff, count },
+    });
+
+    await tx.query("SET LOCAL app.audit_purge = 'on'");
+    await tx.query("DELETE FROM audit.log WHERE created_at < $1::timestamptz", [cutoff]);
+
+    return { purged: count, cutoff };
+  });
+}
+
 /** Registra un acceso fuera de una transacción mayor. */
 export async function recordAccess(context: AuditContext, entry: AuditEntry): Promise<void> {
   await withTenantTx(context, async (tx) => {

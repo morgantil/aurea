@@ -1696,6 +1696,35 @@ preexistente en `scheduling.test.ts` encontrada de paso (confirmada en `main`, s
 este cambio; documentada en `pendientes.md`). `pnpm lint` y `check:boundaries` fallan igual que
 antes (deuda preexistente ya documentada).
 
+## HU-139 — retención y purga de la bitácora (AUD-07)
+
+Se reutiliza el módulo `retention` (`HU-038`/`HU-047`): `retention.policy` ya admitía
+`entity = 'audit'` desde su diseño original, pero quedaba explícitamente fuera de alcance. Esta
+historia lo cierra sin tocar el endpoint de administración de políticas, que ya acepta `audit` tal
+cual. No se integra a `sweepRetention`/`expiryReport` (esas recorren registro por registro, con
+bloqueos legales y turnos futuros por ítem — no aplica a un corte masivo por fecha sobre toda la
+bitácora): se agrega `sweepAuditRetention`, aparte, que lee la política de `audit` (si no hay
+ninguna, no hace nada — no hay plazo de fábrica para la propia bitácora) y delega el borrado a
+`purgeAuditLogBefore`, nuevo en `@aurea/module-audit`.
+
+`audit.log` sigue siendo de solo inserción: el disparador ahora admite `DELETE` únicamente cuando
+la sesión trae `app.audit_purge = 'on'`, marca que solo pone `purgeAuditLogBefore` dentro de su
+propia transacción. Antes de borrar nada, esa función deja una fila nueva en la propia cadena
+(`AUD-06`) con la constancia de qué se va a purgar — por eso el hueco que deja la purga no es
+silencioso. La purga alcanza siempre un prefijo contiguo desde el principio de la cadena (lo más
+viejo), así que `verifyChain` no necesita ningún cambio: la fila sobreviviente más vieja queda
+como el nuevo comienzo de la cadena, igual que ya trataba a las filas anteriores a la migración de
+`AUD-06`. Se agregó la tarea programada `audit.retention_sweep` en el worker, mismo patrón que
+`retention.sweep`; no hay botón manual nuevo.
+
+Verificado: 2 pruebas nuevas en el dominio de retención (`retentionCutoff`, `retention.test.ts`),
+3 pruebas de integración nuevas en `apps/api/src/audit.test.ts` y 2 en
+`apps/api/src/retention.test.ts` (26/26 entre ambos archivos), `pnpm typecheck` (39/39),
+`check:rls` (135 tablas), `check:authz` sin cambios (no agrega rutas nuevas). `pnpm test`
+completo: 1291/1293 — los mismos dos rojos ya conocidos y documentados (`boundaries.test.ts` y la
+falla intermitente de `scheduling.test.ts`, confirmada otra vez sin relación con este cambio).
+`pnpm lint` y `check:boundaries` fallan igual que antes (deuda preexistente ya documentada).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

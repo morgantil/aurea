@@ -435,3 +435,82 @@ describe("documentos y mensajes también vencen (HU-047)", () => {
     expect(resultado.purgedMessages).not.toContain(mensajeVencidoId);
   });
 });
+
+describe("la propia bitácora también vence (AUD-07)", () => {
+  const tenantAudit = `4e7e0000-4444-4444-8444-${Date.now().toString().slice(-12)}`;
+  let headersAudit: Record<string, string>;
+
+  beforeAll(async () => {
+    headersAudit = (await crearSesionDePrueba(app, tenantAudit)).headers;
+  });
+
+  it("sin política para 'audit', la purga programada no hace nada", async () => {
+    const { sweepAuditRetention } = await import("@aurea/module-retention");
+    const resultado = await sweepAuditRetention({ tenantId: tenantAudit as never });
+    expect(resultado).toEqual({ applied: false, purged: 0 });
+  });
+
+  it("con política activa, purga lo anterior al corte calculado y deja constancia", async () => {
+    const politica = await app.inject({
+      method: "PUT",
+      url: "/v1/retention/policies",
+      headers: headersAudit,
+      payload: {
+        entity: "audit",
+        retentionMonths: 12,
+        action: "purge",
+        legalBasis: "prueba AUD-07",
+      },
+    });
+    expect(politica.statusCode, JSON.stringify(politica.json())).toBe(200);
+
+    await app.inject({
+      method: "POST",
+      url: "/v1/audit/events",
+      headers: headersAudit,
+      payload: { action: "vieja-sweep" },
+    });
+
+    const pg = (await import("pg")).default;
+    const cliente = new pg.Client({
+      host: process.env.POSTGRES_HOST ?? "127.0.0.1",
+      port: Number(process.env.POSTGRES_PORT ?? 5432),
+      database: process.env.POSTGRES_DB ?? "aurea",
+      user: process.env.POSTGRES_USER ?? "aurea_migrator",
+      password: process.env.POSTGRES_PASSWORD ?? "dev_migrator_cambiar",
+    });
+    await cliente.connect();
+    try {
+      await cliente.query("BEGIN");
+      await cliente.query("SET session_replication_role = replica");
+      await cliente.query(
+        "UPDATE audit.log SET created_at = '2020-01-01T00:00:00.000Z' WHERE tenant_id = $1 AND action = 'vieja-sweep'",
+        [tenantAudit],
+      );
+      await cliente.query("COMMIT");
+    } finally {
+      await cliente.end();
+    }
+
+    const { sweepAuditRetention } = await import("@aurea/module-retention");
+    const resultado = await sweepAuditRetention({ tenantId: tenantAudit as never }, "2026-06-01");
+    expect(resultado.applied).toBe(true);
+    expect(resultado.purged).toBe(1);
+
+    const { withTenantTx } = await import("@aurea/db");
+    const { rows } = await withTenantTx({ tenantId: tenantAudit as never }, (tx) =>
+      tx.query("SELECT action FROM audit.log ORDER BY id ASC"),
+    );
+    const acciones = rows.map((row: { action: string }) => row.action);
+    expect(acciones).not.toContain("vieja-sweep");
+    expect(acciones).toContain("audit.retention.purge");
+
+    const bitacora = await app.inject({
+      method: "GET",
+      url: "/v1/retention/log",
+      headers: headersAudit,
+    });
+    const entradas = bitacora.json().entries as { entity: string; action: string }[];
+    expect(entradas.some((e) => e.entity === "audit" && e.action === "purge")).toBe(true);
+  });
+});
