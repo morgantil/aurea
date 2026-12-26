@@ -4508,3 +4508,11 @@ permisos por grupo, no hay ningún panel consolidado multi-sucursal en toda la a
 regla explícita del proyecto de no agregar nada que SIAP no tenga. Se documentó en `ADR-025` y
 pasaron de `🔴` a `⚪` en `cobertura-requisitos.md`; se marcaron resueltos (no construidos, sino
 descartados) en `docs/backlog-siap/pendientes-priorizados.md`.
+
+## 2026-12-26 — `CPL` (copiloto de IA) excluido de la medición de paridad (`ADR-026`)
+
+A diferencia de `ORG-08/10`/`REP-12`, acá el motivo no es que SIAP tenga la pantalla y falte
+código: SIAP no tiene copiloto de IA en absoluto, así que medir `CPL-01/02/05/06` contra "qué le
+falta a SIAP clonar" es un error de categoría. Pasan a `⚪` pero quedan abiertos a construirse como
+producto nuevo — no descartados, solo fuera de este conteo. Si en algún momento se decide invertir
+ahí, es una decisión de roadmap aparte, con su propia historia y priorización.

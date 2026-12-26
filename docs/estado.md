@@ -1784,6 +1784,13 @@ Se revisó el SIAP real antes de escribir sus historias: ninguno de los tres exi
 — solo un catálogo fijo). Construirlos violaría la regla de no agregar nada que SIAP no tenga.
 Pasan de `🔴` a `⚪` en `cobertura-requisitos.md`. No implica código ni rama nueva.
 
+## `CPL` (copiloto de IA) — fuera de la medición de paridad (`ADR-026`)
+
+SIAP no tiene copiloto de IA en absoluto: `CPL-01/02/05/06` no son deuda de clonado, son roadmap
+de producto nuevo. Pasan de `🔴` a `⚪` en `cobertura-requisitos.md`, pero a diferencia de los
+otros `⚪` (`ADR-016/017/022/025`) siguen abiertos a construirse — solo que no cuentan contra el
+objetivo de paridad 1:1. Lo ya construido (`CPL-03/04/07`) sigue como está.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
