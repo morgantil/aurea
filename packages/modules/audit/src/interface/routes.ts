@@ -13,10 +13,13 @@ import {
   activityForUser,
   closeSupportSession,
   consumeQuota,
+  exportLogCsv,
   historyForEntity,
+  type LogFilters,
   openSupportSession,
   quotaStatus,
   recordAccess,
+  searchLog,
   setQuota,
   verifyLogIntegrity,
 } from "../application/audit.ts";
@@ -158,6 +161,64 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
       }
       const active = await activeSupportSession(context, query.userId, query.operatorId);
       reply.send({ active: active ?? null });
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** AUD-02: búsqueda combinada por entidad, actor, acción y fecha, con paginación en servidor. */
+  app.get("/v1/audit/log", async (request, reply) => {
+    try {
+      await requirePermission("audit.read")(request as AuthedRequest, reply);
+      const context = contextOf(request);
+      const query = request.query as LogFilters & { limit?: string; offset?: string };
+      const resultado = await searchLog(
+        context,
+        {
+          ...(query.entityType ? { entityType: query.entityType } : {}),
+          ...(query.entityId ? { entityId: query.entityId } : {}),
+          ...(query.actorUserId ? { actorUserId: query.actorUserId } : {}),
+          ...(query.action ? { action: query.action } : {}),
+          ...(query.from ? { from: query.from } : {}),
+          ...(query.to ? { to: query.to } : {}),
+        },
+        {
+          ...(query.limit ? { limit: Number(query.limit) } : {}),
+          ...(query.offset ? { offset: Number(query.offset) } : {}),
+        },
+      );
+      reply.send(resultado);
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /**
+   * AUD-08: exportación filtrada de la bitácora para auditorías externas, en CSV. Usa el mismo
+   * filtro que `/v1/audit/log` — coincide con la consulta en pantalla para el mismo filtro.
+   */
+  app.get("/v1/audit/export", async (request, reply) => {
+    try {
+      await requirePermission("audit.read")(request as AuthedRequest, reply);
+      const context = contextOf(request);
+      const query = request.query as LogFilters;
+      const filtros: LogFilters = {
+        ...(query.entityType ? { entityType: query.entityType } : {}),
+        ...(query.entityId ? { entityId: query.entityId } : {}),
+        ...(query.actorUserId ? { actorUserId: query.actorUserId } : {}),
+        ...(query.action ? { action: query.action } : {}),
+        ...(query.from ? { from: query.from } : {}),
+        ...(query.to ? { to: query.to } : {}),
+      };
+      const csv = await exportLogCsv(context, filtros);
+      await recordAccess(context, {
+        action: "audit.export",
+        detail: { filters: filtros as Record<string, unknown> },
+      });
+      reply
+        .header("content-type", "text/csv; charset=utf-8")
+        .header("content-disposition", 'attachment; filename="bitacora.csv"')
+        .send(csv);
     } catch (error) {
       fail(reply, error);
     }

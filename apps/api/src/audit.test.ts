@@ -153,6 +153,75 @@ describe("auditoría", () => {
   });
 });
 
+describe("búsqueda y exportación de la bitácora (AUD-02, AUD-08)", () => {
+  const tenantExport = `55555555-5555-4555-8555-${Date.now().toString().slice(-12)}`;
+  let headersExport: Record<string, string>;
+  const entityId = "99999999-9999-4999-8999-999999999990";
+
+  beforeAll(async () => {
+    headersExport = (await crearSesionDePrueba(app, tenantExport)).headers;
+    for (const action of ["evento-a", "evento-b", "evento-c"]) {
+      await app.inject({
+        method: "POST",
+        url: "/v1/audit/events",
+        headers: headersExport,
+        payload: { action, entityType: "patient", entityId },
+      });
+    }
+    await app.inject({
+      method: "POST",
+      url: "/v1/audit/events",
+      headers: headersExport,
+      payload: { action: "otra-entidad" },
+    });
+  });
+
+  it("filtra por entidad y pagina", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/audit/log?entityType=patient&entityId=${entityId}&limit=2`,
+      headers: headersExport,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    const body = response.json();
+    expect(body.rows).toHaveLength(2);
+    expect(body.total).toBe(3);
+    expect(body.rows.every((row: { entity_id: string }) => row.entity_id === entityId)).toBe(true);
+  });
+
+  it("la exportación trae exactamente lo mismo que la consulta en pantalla para el mismo filtro", async () => {
+    const pantalla = await app.inject({
+      method: "GET",
+      url: `/v1/audit/log?entityType=patient&entityId=${entityId}&limit=500`,
+      headers: headersExport,
+    });
+    const exportado = await app.inject({
+      method: "GET",
+      url: `/v1/audit/export?entityType=patient&entityId=${entityId}`,
+      headers: headersExport,
+    });
+    expect(exportado.statusCode).toBe(200);
+    expect(exportado.headers["content-type"]).toContain("text/csv");
+
+    const filas = pantalla.json().rows as { id: string; action: string }[];
+    const csv = exportado.body as string;
+    const lineasCsv = csv.trim().split("\r\n");
+    expect(lineasCsv).toHaveLength(filas.length + 1); // encabezado + filas
+    for (const fila of filas) {
+      expect(csv).toContain(fila.action);
+    }
+  });
+
+  it("la propia exportación queda registrada en la bitácora", async () => {
+    const bitacora = await app.inject({
+      method: "GET",
+      url: "/v1/audit/log?action=audit.export",
+      headers: headersExport,
+    });
+    expect(bitacora.json().total).toBeGreaterThan(0);
+  });
+});
+
 describe("retención de la bitácora (AUD-07)", () => {
   const tenantPurga = `66666666-6666-4666-8666-${Date.now().toString().slice(-12)}`;
   let headersPurga: Record<string, string>;

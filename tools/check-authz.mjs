@@ -64,6 +64,8 @@ const GETS_SENSIBLES = new Set([
   "audit:/v1/audit/entity/:type/:id",
   "audit:/v1/audit/user/:id",
   "audit:/v1/audit/integrity",
+  "audit:/v1/audit/log",
+  "audit:/v1/audit/export",
   "audit:/v1/support/sessions/active",
   "audit:/v1/quotas/:key",
   "retention:/v1/retention/policies",

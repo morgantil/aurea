@@ -10,16 +10,21 @@ export {
   closeSupportSession,
   consumeQuota,
   countDistinctActors,
+  exportLog,
+  exportLogCsv,
   historyForEntity,
+  type LogFilters,
   openSupportSession,
   purgeAuditLogBefore,
   type QuotaStatus,
   quotaStatus,
   record,
   recordAccess,
+  searchLog,
   setQuota,
   verifyLogIntegrity,
 } from "./src/application/audit.ts";
+export { toCsv } from "./src/domain/export.ts";
 export {
   type ChainedRow,
   computeLogHash,

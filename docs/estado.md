@@ -1725,6 +1725,30 @@ completo: 1291/1293 — los mismos dos rojos ya conocidos y documentados (`bound
 falla intermitente de `scheduling.test.ts`, confirmada otra vez sin relación con este cambio).
 `pnpm lint` y `check:boundaries` fallan igual que antes (deuda preexistente ya documentada).
 
+## HU-140 — exportación de auditoría (AUD-08)
+
+El criterio de aceptación exige que exportar coincida con la consulta en pantalla para el mismo
+filtro — así que ambas comparten código, no solo intención. No existía todavía una búsqueda
+combinada de la bitácora (`AUD-02`: por entidad, actor, acción y fecha, con paginación), así que
+se construyó como paso previo: `searchLog` (paginada, para pantalla) y `exportLog`/`exportLogCsv`
+(completa, hasta 10.000 filas, para exportar) arman su `WHERE` con la misma función
+(`buildLogWhere`) — coinciden por construcción. Nuevas rutas `GET /v1/audit/log` y
+`GET /v1/audit/export` (CSV), ambas con permiso `audit.read`; la propia exportación queda
+auditada. No incluye filtro por sucursal (`AUD-02` lo pide, pero `audit.log` no guarda esa
+columna hoy — agregarla tocaría cada llamador de `record()` en todos los módulos, fuera de
+alcance de esta historia, documentado en `pendientes.md`). Se repite `toCsv` del módulo
+`reports` en vez de importarla: `reports` ya depende de `audit`, así que el sentido inverso
+formaría un ciclo entre módulos.
+
+Verificado: 4 pruebas nuevas en el dominio (`export.test.ts`), 3 pruebas de integración nuevas en
+`apps/api/src/audit.test.ts` (15/15 en el archivo, incluida la que compara byte a byte la
+consulta en pantalla contra la exportación para el mismo filtro), `pnpm typecheck` (39/39),
+`check:rls` (135 tablas), `check:authz` (164/174 rutas mutantes, 74 lecturas sensibles con
+permiso, +2 por las rutas nuevas). `pnpm test` completo: 1298/1300 — los mismos dos rojos ya
+conocidos y documentados (`boundaries.test.ts` y la falla intermitente de `scheduling.test.ts`).
+`pnpm lint` y `check:boundaries` fallan igual que antes (deuda preexistente ya documentada). Con
+esta historia se cierra el módulo `AUD` completo (8/8).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

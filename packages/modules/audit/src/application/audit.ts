@@ -6,6 +6,7 @@
 
 import { type Tx, withTenantTx } from "@aurea/db";
 import { DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { toCsv } from "../domain/export.ts";
 import {
   type ChainedRow,
   computeLogHash,
@@ -188,6 +189,113 @@ export interface AuditRow {
   outcome: string;
   detail: unknown;
   created_at: string;
+}
+
+export interface LogFilters {
+  entityType?: string;
+  entityId?: string;
+  actorUserId?: string;
+  action?: string;
+  from?: string;
+  to?: string;
+}
+
+/** Arma el `WHERE` de `searchLog`/`exportLog` — un solo lugar para que las dos compartan filtro. */
+function buildLogWhere(filters: LogFilters): { clause: string; values: unknown[] } {
+  const condiciones: string[] = [];
+  const valores: unknown[] = [];
+  if (filters.entityType) {
+    valores.push(filters.entityType);
+    condiciones.push(`entity_type = $${valores.length}`);
+  }
+  if (filters.entityId) {
+    valores.push(filters.entityId);
+    condiciones.push(`entity_id = $${valores.length}`);
+  }
+  if (filters.actorUserId) {
+    valores.push(filters.actorUserId);
+    condiciones.push(`actor_user_id = $${valores.length}`);
+  }
+  if (filters.action) {
+    valores.push(filters.action);
+    condiciones.push(`action = $${valores.length}`);
+  }
+  if (filters.from) {
+    valores.push(filters.from);
+    condiciones.push(`created_at >= $${valores.length}::timestamptz`);
+  }
+  if (filters.to) {
+    valores.push(filters.to);
+    condiciones.push(`created_at <= $${valores.length}::timestamptz`);
+  }
+  return {
+    clause: condiciones.length > 0 ? `WHERE ${condiciones.join(" AND ")}` : "",
+    values: valores,
+  };
+}
+
+/**
+ * Búsqueda combinada de la bitácora (AUD-02): por entidad, actor, acción y fecha, con paginación
+ * en servidor. No filtra por sucursal: `audit.log` no guarda esa columna hoy — es un hueco de
+ * `AUD-02` que esta historia no reabre, ver `pendientes.md`.
+ */
+export async function searchLog(
+  context: AuditContext,
+  filters: LogFilters = {},
+  page: { limit?: number; offset?: number } = {},
+): Promise<{ rows: AuditRow[]; total: number }> {
+  return withTenantTx(context, async (tx) => {
+    const { clause, values } = buildLogWhere(filters);
+    const limit = Math.min(Math.max(page.limit ?? 100, 1), 500);
+    const offset = Math.max(page.offset ?? 0, 0);
+
+    const total = await tx.query(`SELECT count(*)::int AS n FROM audit.log ${clause}`, values);
+    const { rows } = await tx.query(
+      `SELECT id, actor_user_id, impersonated_by, action, entity_type, entity_id, outcome, detail, created_at
+         FROM audit.log ${clause}
+        ORDER BY created_at DESC
+        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      [...values, limit, offset],
+    );
+    return { rows, total: Number(total.rows[0].n) };
+  });
+}
+
+/**
+ * Exportación filtrada de la bitácora (AUD-08): arma el `WHERE` con la misma `buildLogWhere` que
+ * usa `searchLog` — coincide con la consulta en pantalla para el mismo filtro por construcción,
+ * no por casualidad. A diferencia de `searchLog`, no pagina: una auditoría externa necesita todo
+ * lo que cumple el filtro, no una página (con un tope duro para no agotar memoria de un tirón).
+ */
+export async function exportLog(
+  context: AuditContext,
+  filters: LogFilters = {},
+): Promise<AuditRow[]> {
+  return withTenantTx(context, async (tx) => {
+    const { clause, values } = buildLogWhere(filters);
+    const { rows } = await tx.query(
+      `SELECT id, actor_user_id, impersonated_by, action, entity_type, entity_id, outcome, detail, created_at
+         FROM audit.log ${clause}
+        ORDER BY created_at DESC
+        LIMIT 10000`,
+      values,
+    );
+    return rows;
+  });
+}
+
+/** `exportLog` en CSV, listo para descargar — el `detail` jsonb se aplana a texto. */
+export async function exportLogCsv(
+  context: AuditContext,
+  filters: LogFilters = {},
+): Promise<string> {
+  const rows = await exportLog(context, filters);
+  return toCsv(
+    rows.map((row) => ({
+      ...row,
+      detail: row.detail === null || row.detail === undefined ? "" : JSON.stringify(row.detail),
+    })),
+  );
 }
 
 /** Historial de una entidad: responde "qué pasó con esta ficha y quién lo hizo". */

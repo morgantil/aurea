@@ -4462,3 +4462,17 @@ Queda fuera de esta historia, documentado como pendiente:
 - **Sin botón manual para disparar la purga de la bitácora** — igual que `sweepRetention`, solo
   corre programada desde el worker (`audit.retention_sweep`); no hay endpoint HTTP para correrla
   a demanda.
+
+## HU-140 — Exportación de auditoría (AUD-08)
+
+Queda fuera de esta historia, documentado como pendiente:
+
+- **`AUD-02` sigue sin filtro por sucursal** — `GET /v1/audit/log` (construido en esta historia
+  para que la exportación tenga algo con qué "coincidir") filtra por entidad, actor, acción y
+  fecha, pero `audit.log` no guarda en qué sucursal ocurrió cada hecho. Agregarlo implica tocar
+  cada llamador de `record()` en todos los módulos del proyecto — un cambio bastante más grande
+  que esta historia, y que no bloquea la exportación filtrada que pide `AUD-08`.
+- **Tope de 10.000 filas por exportación** — decisión de este agente, no citada en el documento
+  funcional, para que una exportación no agote memoria de un tirón sobre una bitácora que puede
+  crecer indefinidamente. Si una auditoría externa necesita más, hoy se tiene que paginar por
+  fecha (`from`/`to`) y pedir varias exportaciones; si eso resulta insuficiente, revisar.
