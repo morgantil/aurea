@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
 import {
+  crearEntidadLegal,
+  crearSucursal,
+  desactivarSucursal,
+  type EntidadLegal,
+  entidadesLegales,
+  sucursales,
+} from "../api.ts";
+import {
   type AjusteResuelto,
   ajustes,
   CLAVES,
@@ -15,7 +23,15 @@ import type { Sesion } from "../sesion.ts";
  * Cada valor dice **de dónde viene**: si está definido en la sucursal, heredado del negocio o puesto
  * por la plataforma. Sin eso, un cambio «que no toma» es imposible de diagnosticar.
  */
-export function Ajustes({ sesion, branchId }: { sesion: Sesion; branchId: string }) {
+export function Ajustes({
+  sesion,
+  branchId,
+  onSucursalesCambiaron,
+}: {
+  sesion: Sesion;
+  branchId: string;
+  onSucursalesCambiaron?: () => void;
+}) {
   const [valores, setValores] = useState<Record<string, AjusteResuelto>>({});
   const [edicion, setEdicion] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -145,6 +161,294 @@ export function Ajustes({ sesion, branchId }: { sesion: Sesion; branchId: string
             );
           })
         : null}
+
+      <SucursalesDelNegocio sesion={sesion} onCambio={onSucursalesCambiaron} />
     </>
+  );
+}
+
+/**
+ * Sucursales del negocio (ORG-01/ORG-02, HU-124).
+ *
+ * No depende de `branchId`: a diferencia de los ajustes de arriba, esto es del negocio entero, no
+ * de una sucursal puntual. Todo negocio ya nace con una entidad legal y una sucursal (alta desde
+ * `/admin`), así que el caso común es agregar una sucursal más reusando esa entidad legal — el
+ * formulario de entidad legal nueva queda oculto salvo que se pida explícitamente.
+ */
+function SucursalesDelNegocio({ sesion, onCambio }: { sesion: Sesion; onCambio?: () => void }) {
+  const [lista, setLista] = useState<
+    { id: string; name: string; legal_name: string; active: boolean }[]
+  >([]);
+  const [entidades, setEntidades] = useState<EntidadLegal[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [refresco, setRefresco] = useState(0);
+  const [alta, setAlta] = useState(false);
+  const [altaEntidad, setAltaEntidad] = useState(false);
+
+  const [nombre, setNombre] = useState("");
+  const [legalEntityId, setLegalEntityId] = useState("");
+  const [zonaHoraria, setZonaHoraria] = useState("America/Argentina/Buenos_Aires");
+  const [direccion, setDireccion] = useState("");
+  const [puntoFiscal, setPuntoFiscal] = useState("");
+
+  const [razonSocial, setRazonSocial] = useState("");
+  const [identificadorFiscal, setIdentificadorFiscal] = useState("");
+  const [condicionImpositiva, setCondicionImpositiva] = useState("");
+
+  useEffect(() => {
+    void refresco;
+    let cancelado = false;
+    setCargando(true);
+    Promise.all([sucursales(sesion), entidadesLegales(sesion)])
+      .then(([ramas, legales]) => {
+        if (cancelado) return;
+        setLista(ramas.branches);
+        setEntidades(legales.legalEntities);
+        setLegalEntityId((actual) => actual || (legales.legalEntities[0]?.id ?? ""));
+      })
+      .catch((fallo: unknown) => {
+        if (!cancelado)
+          setError(fallo instanceof Error ? fallo.message : "No pudimos leer las sucursales.");
+      })
+      .finally(() => {
+        if (!cancelado) setCargando(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [sesion, refresco]);
+
+  async function crear(evento: React.FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    setError(null);
+    setAviso(null);
+    try {
+      await crearSucursal(sesion, {
+        name: nombre.trim(),
+        legalEntityId,
+        timeZone: zonaHoraria.trim(),
+        ...(direccion.trim() ? { address: direccion.trim() } : {}),
+        ...(puntoFiscal.trim() ? { fiscalPoint: puntoFiscal.trim() } : {}),
+      });
+      setAviso(`Sucursal "${nombre}" creada.`);
+      setNombre("");
+      setDireccion("");
+      setPuntoFiscal("");
+      setAlta(false);
+      setRefresco((valor) => valor + 1);
+      onCambio?.();
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos crear la sucursal.");
+    }
+  }
+
+  async function crearEntidad(evento: React.FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    setError(null);
+    setAviso(null);
+    try {
+      const resultado = await crearEntidadLegal(sesion, {
+        legalName: razonSocial.trim(),
+        taxId: identificadorFiscal.trim(),
+        taxCondition: condicionImpositiva.trim(),
+      });
+      setAviso(`Entidad legal "${razonSocial}" creada.`);
+      setRazonSocial("");
+      setIdentificadorFiscal("");
+      setCondicionImpositiva("");
+      setAltaEntidad(false);
+      setLegalEntityId(resultado.id);
+      setRefresco((valor) => valor + 1);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos crear la entidad legal.");
+    }
+  }
+
+  async function desactivar(id: string, name: string) {
+    setError(null);
+    setAviso(null);
+    try {
+      await desactivarSucursal(sesion, id);
+      setAviso(`Sucursal "${name}" desactivada.`);
+      setRefresco((valor) => valor + 1);
+      onCambio?.();
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos desactivar la sucursal.");
+    }
+  }
+
+  return (
+    <section className="tarjeta" aria-labelledby="sucursales-negocio">
+      <h2 id="sucursales-negocio" className="titulo-seccion">
+        Sucursales del negocio
+      </h2>
+
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {aviso ? (
+        <p className="exito" role="status">
+          {aviso}
+        </p>
+      ) : null}
+
+      {cargando ? <Cargando grande>Cargando sucursales…</Cargando> : null}
+
+      {!cargando ? (
+        <table>
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Entidad legal</th>
+              <th>Estado</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lista.map((rama) => (
+              <tr key={rama.id}>
+                <td>{rama.name}</td>
+                <td>{rama.legal_name}</td>
+                <td>{rama.active ? "Activa" : "Inactiva"}</td>
+                <td>
+                  {rama.active ? (
+                    <button
+                      type="button"
+                      className="secundario chico"
+                      onClick={() => void desactivar(rama.id, rama.name)}
+                    >
+                      Desactivar
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      <div className="accesos">
+        <button type="button" onClick={() => setAlta((valor) => !valor)} aria-expanded={alta}>
+          {alta ? "Cerrar alta" : "Nueva sucursal"}
+        </button>
+      </div>
+
+      {alta ? (
+        <form onSubmit={crear}>
+          <div className="campo">
+            <label htmlFor="suc-nombre">Nombre</label>
+            <input
+              id="suc-nombre"
+              value={nombre}
+              onChange={(evento) => setNombre(evento.target.value)}
+              placeholder="Sede Centro"
+              required
+            />
+          </div>
+          <div className="campo">
+            <label htmlFor="suc-entidad">Entidad legal</label>
+            {entidades.length > 0 ? (
+              <select
+                id="suc-entidad"
+                value={legalEntityId}
+                onChange={(evento) => setLegalEntityId(evento.target.value)}
+                required
+              >
+                {entidades.map((entidad) => (
+                  <option key={entidad.id} value={entidad.id}>
+                    {entidad.legal_name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="ayuda">
+                Todavía no hay ninguna entidad legal. Creá una abajo antes de poder dar de alta una
+                sucursal.
+              </p>
+            )}
+          </div>
+          <div className="campo">
+            <label htmlFor="suc-zona">Zona horaria (IANA)</label>
+            <input
+              id="suc-zona"
+              value={zonaHoraria}
+              onChange={(evento) => setZonaHoraria(evento.target.value)}
+              placeholder="America/Argentina/Buenos_Aires"
+              required
+            />
+          </div>
+          <div className="campo">
+            <label htmlFor="suc-direccion">Dirección (opcional)</label>
+            <input
+              id="suc-direccion"
+              value={direccion}
+              onChange={(evento) => setDireccion(evento.target.value)}
+            />
+          </div>
+          <div className="campo">
+            <label htmlFor="suc-punto-fiscal">Punto de venta fiscal (opcional)</label>
+            <input
+              id="suc-punto-fiscal"
+              value={puntoFiscal}
+              onChange={(evento) => setPuntoFiscal(evento.target.value)}
+              placeholder="0001"
+            />
+          </div>
+          <button type="submit" disabled={!legalEntityId}>
+            Crear sucursal
+          </button>
+        </form>
+      ) : null}
+
+      <div className="accesos">
+        <button
+          type="button"
+          className="secundario chico"
+          onClick={() => setAltaEntidad((valor) => !valor)}
+          aria-expanded={altaEntidad}
+        >
+          {altaEntidad ? "Cerrar" : "Agregar otra entidad legal"}
+        </button>
+      </div>
+
+      {altaEntidad ? (
+        <form onSubmit={crearEntidad}>
+          <div className="campo">
+            <label htmlFor="ent-razon">Razón social</label>
+            <input
+              id="ent-razon"
+              value={razonSocial}
+              onChange={(evento) => setRazonSocial(evento.target.value)}
+              required
+            />
+          </div>
+          <div className="campo">
+            <label htmlFor="ent-fiscal">Identificador fiscal</label>
+            <input
+              id="ent-fiscal"
+              value={identificadorFiscal}
+              onChange={(evento) => setIdentificadorFiscal(evento.target.value)}
+              placeholder="30-71234567-8"
+              required
+            />
+          </div>
+          <div className="campo">
+            <label htmlFor="ent-condicion">Condición impositiva</label>
+            <input
+              id="ent-condicion"
+              value={condicionImpositiva}
+              onChange={(evento) => setCondicionImpositiva(evento.target.value)}
+              placeholder="responsable_inscripto"
+              required
+            />
+          </div>
+          <button type="submit">Crear entidad legal</button>
+        </form>
+      ) : null}
+    </section>
   );
 }

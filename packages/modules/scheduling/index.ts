@@ -11,6 +11,7 @@ export {
   checkAvailability,
   createAppointment,
   getAppointmentSlot,
+  hasFutureAppointments,
   rescheduleAppointment,
   type SchedulingContext,
   waitlistMatches,

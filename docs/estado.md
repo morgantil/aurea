@@ -1235,6 +1235,32 @@ fuera de vista). Íconos propios en SVG, sin dependencias.
 Diseño: tokens en `apps/web/src/estilos.css` (capas `tokens`, `base`, `componentes`), modo oscuro por
 `prefers-color-scheme`, tabla que se convierte en tarjetas por consulta de contenedor.
 
+## HU-124 — alta y baja de sucursales desde la consola del negocio (ORG-01/ORG-02)
+
+Pablo Renzo pidió priorizar, tomando SIAP como referencia: procedimiento/tratamiento, productos
+con lote y vencimiento, sucursales, multi-país y multi-moneda. Una auditoría de brechas (SIAP vs
+AUREA, en segundo plano) encontró que `ORG-01`/`ORG-02` ya estaban especificados y con backend
+completo desde antes, sin ninguna pantalla. Esta historia cierra esa brecha de frontend y,
+revisando `deactivateBranch`, encontró además un criterio de `ORG-02` nunca cumplido: desactivar
+una sucursal no verificaba turnos futuros (el chequeo solo contaba `app.branch_hours`, con un
+comentario ya desactualizado).
+
+Se agregó `hasFutureAppointments` a la API pública de `@aurea/module-scheduling` (nueva
+dependencia de `org` sobre `scheduling`, sin ciclo) y `assertCanDeactivateBranch` en el dominio de
+`org`; `deactivateBranch` ahora rechaza con `412` si hay un turno `scheduled`/`confirmed`/`in_room`
+futuro en esa sucursal. En el frontend, `Ajustes.tsx` suma una sección "Sucursales del negocio"
+(lista con estado, alta de sucursal y, si hace falta, de una segunda entidad legal, baja con el
+guardia ya mencionado); `App.tsx` refresca el selector de sucursal activa después de cada cambio.
+
+Verificado: `packages/modules/org/src/domain/org.test.ts` (16, incluida la nueva),
+`apps/api/src/org.test.ts` (18, incluidas las 2 nuevas contra Postgres real: rechaza con turno
+futuro, acepta tras cancelarlo), `pnpm typecheck` (39/39), `pnpm test` (1210/1211 — el único rojo,
+`boundaries.test.ts`, es un ciclo preexistente dentro de `comms`, ajeno a este cambio),
+`check:rls`, `check:authz` y `check:historias` en verde. Frontend verificado con build local +
+Chromium headless + API mockeada (alta, rechazo con turno futuro, mensaje de error visible). `lint`
+y `check:boundaries` completos siguen con la misma deuda preexistente ya documentada en HU-123
+(formato de historias viejas, ciclo de `comms`), ninguna de origen en este cambio.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

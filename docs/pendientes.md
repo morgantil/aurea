@@ -4166,3 +4166,23 @@ scrollear hacia arriba para enterarse. Dos problemas reales en `FormaAlta` (`adm
 
 Verificado con un build local + mock de la API (POST a `/platform/tenants` devolviendo 422):
 el aviso aparece dentro de la tarjeta de alta, sin necesidad de scrollear.
+
+## HU-124 — alta y baja de sucursales desde la consola del negocio (ORG-01/ORG-02)
+
+A pedido de Pablo Renzo (tomar SIAP como referencia para procedimiento/tratamiento, productos con
+lote y vencimiento, sucursales, multi-país y multi-moneda), se auditaron brechas SIAP vs AUREA y
+se armó la primera historia de esa tanda: sucursales. El backend ya tenía todo (`createBranch`,
+`deactivateBranch`, `listBranches`, entidades legales) desde antes; lo que faltaba era la pantalla
+y un criterio de `ORG-02` que nunca se cumplió (desactivar con turnos futuros debía rechazarse y no
+lo hacía). Se agregó el guardia (`hasFutureAppointments` en `scheduling`, usado por `org` antes de
+desactivar) y la sección "Sucursales del negocio" en `Ajustes.tsx` (listado, alta de sucursal y de
+entidad legal si hace falta, baja). Quedan fuera de esta historia, documentados como pendientes:
+edición de una sucursal ya creada, agrupación de sucursales (`ORG-08`, Could) y vista consolidada
+multi-sucursal (`ORG-10`, Should).
+
+Siguientes de la misma tanda (orden sugerido por impacto, a confirmar con el usuario antes de cada
+una): catálogo de tratamientos/protocolos con precio por sucursal (hoy solo se puede cargar el
+primer tratamiento), lote y vencimiento de productos en el frontend (el backend ya lo tiene,
+INV-05), multi-moneda (`FIN-16`, ya especificado en el análisis funcional pero sin código) y
+multi-país (sin ninguna especificación todavía — necesita definir alcance con Pablo/el usuario
+antes de escribir su historia, regla 2 de `AGENTS.md`).

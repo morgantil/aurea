@@ -7,8 +7,10 @@
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
 import { assertCanAdd } from "@aurea/module-billing";
+import { hasFutureAppointments } from "@aurea/module-scheduling";
 import {
   assertBranchInput,
+  assertCanDeactivateBranch,
   assertCanDeleteBranch,
   assertHolidayInput,
   type BranchInput,
@@ -215,6 +217,12 @@ export async function deactivateBranch(
   branchId: string,
   options: { hard?: boolean } = {},
 ): Promise<{ id: string; active: boolean; deleted: boolean }> {
+  // fuera de la transacción de `org`: una sola puerta por módulo, mismo patrón que `portal.book`
+  // al llamar a `createAppointment` (nunca anidar la transacción de un módulo dentro de otro).
+  if (!options.hard) {
+    assertCanDeactivateBranch(await hasFutureAppointments(context, branchId));
+  }
+
   return withTenantTx(context, async (tx) => {
     if (options.hard) {
       const count = await countBranchData(tx, branchId);
@@ -239,7 +247,11 @@ export async function deactivateBranch(
   });
 }
 
-/** Cuenta datos asociados. Con el esquema actual no hay tablas de datos todavía. */
+/**
+ * Cuenta datos asociados, solo para el borrado físico (`hard`).
+ * No cuenta turnos (HU-124): el borrado duro ya está pensado para una sucursal sin uso real; el
+ * guardia de turnos futuros vive en `assertCanDeactivateBranch`, antes de llegar acá.
+ */
 async function countBranchData(tx: Tx, branchId: string): Promise<number> {
   const { rows } = await tx.query(
     `SELECT count(*)::int AS n FROM app.branch_hours WHERE branch_id = $1`,

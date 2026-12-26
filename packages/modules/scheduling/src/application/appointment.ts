@@ -934,6 +934,28 @@ export async function listUnassignedAppointments(context: SchedulingContext, bra
   });
 }
 
+/**
+ * ORG-02 (HU-124): `org` necesita saber si una sucursal tiene turnos futuros antes de
+ * desactivarla, sin leer `scheduling.appointment` directo (una sola puerta por módulo).
+ */
+export async function hasFutureAppointments(
+  context: SchedulingContext,
+  branchId: string,
+): Promise<boolean> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT 1
+         FROM scheduling.appointment
+        WHERE branch_id = $1
+          AND starts_at > now()
+          AND status IN ('scheduled', 'confirmed', 'in_room')
+        LIMIT 1`,
+      [branchId],
+    );
+    return rows.length > 0;
+  });
+}
+
 // --------------------------------------------- horario propio y excepciones (HU-032), RRH-08
 
 /** Excepción puntual al horario habitual de un profesional: otro horario, o el día cerrado. */

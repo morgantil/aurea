@@ -60,6 +60,7 @@ export function App() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [cargandoSucursales, setCargandoSucursales] = useState(true);
   const [branchId, setBranchId] = useState("");
+  const [refrescoSucursales, setRefrescoSucursales] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [soporte, setSoporte] = useState<SesionDeSoporte | null>(null);
 
@@ -109,6 +110,9 @@ export function App() {
 
   useEffect(() => {
     if (!sesion) return;
+    // `refrescoSucursales` es el disparador explícito tras crear/desactivar una (HU-124): sin
+    // esto, el selector del Panel quedaba desactualizado hasta recargar la página entera.
+    void refrescoSucursales;
     let cancelado = false;
     sucursales(sesion)
       .then((datos) => {
@@ -116,7 +120,8 @@ export function App() {
         const activas = datos.branches.filter((rama) => rama.active);
         setBranches(activas);
         const primera = activas[0];
-        if (primera) setBranchId((actual) => actual || primera.id);
+        if (primera)
+          setBranchId((actual) => (activas.some((r) => r.id === actual) ? actual : primera.id));
       })
       .catch((fallo: unknown) => {
         if (!cancelado) {
@@ -129,7 +134,7 @@ export function App() {
     return () => {
       cancelado = true;
     };
-  }, [sesion]);
+  }, [sesion, refrescoSucursales]);
 
   function onIngreso(nueva: Sesion) {
     guardarSesion(nueva);
@@ -184,7 +189,13 @@ export function App() {
       {vista === "plan" ? <Suscripcion sesion={sesion} /> : null}
       {vista === "auditoria" ? <Auditoria sesion={sesion} /> : null}
       {vista === "copiloto" ? <Copiloto sesion={sesion} /> : null}
-      {vista === "ajustes" ? <Ajustes sesion={sesion} branchId={branchId} /> : null}
+      {vista === "ajustes" ? (
+        <Ajustes
+          sesion={sesion}
+          branchId={branchId}
+          onSucursalesCambiaron={() => setRefrescoSucursales((valor) => valor + 1)}
+        />
+      ) : null}
       {vista === "caja" ? <Caja sesion={sesion} branchId={branchId} /> : null}
     </Marco>
   );

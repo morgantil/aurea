@@ -185,6 +185,97 @@ describe("organización", () => {
   });
 });
 
+describe("no se desactiva una sucursal con turnos futuros (ORG-02, HU-124)", () => {
+  let sedeConTurno = "";
+  let appointmentId = "";
+
+  beforeAll(async () => {
+    const sede = await app.inject({
+      method: "POST",
+      url: "/v1/org/branches",
+      headers: auth,
+      payload: {
+        name: "Sede con turno",
+        legalEntityId,
+        timeZone: "America/Argentina/Buenos_Aires",
+      },
+    });
+    sedeConTurno = sede.json().id;
+
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers: auth,
+      payload: { fullName: "Paciente HU-124", document: `H${Date.now().toString().slice(-8)}` },
+    });
+    const patientId = paciente.json().patientId;
+
+    const servicio = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers: auth,
+      payload: {
+        code: `hu124-${Date.now()}`,
+        name: "Consulta HU-124",
+        durationMinutes: 30,
+        price: "100.00",
+      },
+    });
+    const serviceId = servicio.json().serviceId;
+
+    const { withTenantTx } = await import("@aurea/db");
+    const professionalId = "a9e9da00-7777-4777-8777-a9e9da00a9e9";
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      await tx.query(
+        `INSERT INTO scheduling.professional (tenant_id, id, branch_id, full_name)
+         VALUES ($1, $2, $3, 'Profesional HU-124')`,
+        [tenantId, professionalId, sedeConTurno],
+      );
+    });
+
+    const manana = new Date(Date.now() + 86_400_000).toISOString();
+    const turno = await app.inject({
+      method: "POST",
+      url: "/v1/scheduling/appointments",
+      headers: auth,
+      payload: {
+        branchId: sedeConTurno,
+        patientId,
+        serviceId,
+        professionalId,
+        startsAt: manana,
+        durationMinutes: 30,
+      },
+    });
+    appointmentId = turno.json().appointmentId;
+  });
+
+  it("rechaza desactivar con un turno futuro agendado", async () => {
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/v1/org/branches/${sedeConTurno}`,
+      headers: auth,
+    });
+    expect(response.statusCode).toBe(412);
+  });
+
+  it("al cancelar el turno, la sucursal se puede desactivar", async () => {
+    await app.inject({
+      method: "POST",
+      url: `/v1/scheduling/appointments/${appointmentId}/status`,
+      headers: auth,
+      payload: { status: "cancelled" },
+    });
+    const response = await app.inject({
+      method: "DELETE",
+      url: `/v1/org/branches/${sedeConTurno}`,
+      headers: auth,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ active: false, deleted: false });
+  });
+});
+
 describe("numeraciones (ORG-09, HU-086)", () => {
   // Sin ruta HTTP propia todavía: `nextSequenceValue` es de uso interno entre módulos (el primer
   // consumidor real es `finance`, ver `collections.test.ts`), así que se prueba importándolo

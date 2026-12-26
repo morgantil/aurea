@@ -2,6 +2,7 @@ import { DomainError } from "@aurea/kernel";
 import { describe, expect, it } from "vitest";
 import {
   assertBranchInput,
+  assertCanDeactivateBranch,
   assertCanDeleteBranch,
   assertHolidayInput,
   canIssueInvoice,
@@ -31,6 +32,12 @@ describe("sucursales", () => {
   it("no permite borrar una sucursal con datos", () => {
     expect(() => assertCanDeleteBranch(0)).not.toThrow();
     expect(() => assertCanDeleteBranch(3)).toThrow(DomainError);
+  });
+
+  it("no permite desactivar una sucursal con turnos futuros (ORG-02)", () => {
+    expect(() => assertCanDeactivateBranch(false)).not.toThrow();
+    expect(() => assertCanDeactivateBranch(true)).toThrow(DomainError);
+    expect(() => assertCanDeactivateBranch(true)).toThrow(/turnos futuros/);
   });
 });
 

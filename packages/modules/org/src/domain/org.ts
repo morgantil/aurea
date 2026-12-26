@@ -51,6 +51,19 @@ export function assertCanDeleteBranch(dataCount: number): void {
   }
 }
 
+/**
+ * Tampoco se desactiva (ORG-02) una sucursal con turnos futuros sin resolver: dejaría pacientes
+ * con un turno agendado en una sucursal que ya no pueden usar.
+ */
+export function assertCanDeactivateBranch(hasFutureAppointments: boolean): void {
+  if (hasFutureAppointments) {
+    throw new DomainError(
+      "PRECONDITION_FAILED",
+      "la sucursal tiene turnos futuros: reagendalos o cancelalos antes de desactivarla",
+    );
+  }
+}
+
 // ---------------------------------------------------------------- feriados
 
 export interface HolidayInput {

@@ -662,6 +662,9 @@ importers:
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam
+      '@aurea/module-scheduling':
+        specifier: workspace:*
+        version: link:../scheduling
 
   packages/modules/payments:
     dependencies:

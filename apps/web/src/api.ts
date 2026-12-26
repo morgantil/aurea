@@ -167,6 +167,52 @@ export function sucursales(sesion: Sesion) {
   );
 }
 
+export interface EntidadLegal {
+  id: string;
+  legal_name: string;
+  tax_id: string;
+  tax_condition: string;
+  active: boolean;
+}
+
+export function entidadesLegales(sesion: Sesion) {
+  return pedir<{ legalEntities: EntidadLegal[] }>(sesion, "/v1/org/legal-entities");
+}
+
+export function crearEntidadLegal(
+  sesion: Sesion,
+  input: { legalName: string; taxId: string; taxCondition: string },
+) {
+  return pedir<{ id: string }>(sesion, "/v1/org/legal-entities", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function crearSucursal(
+  sesion: Sesion,
+  input: {
+    name: string;
+    legalEntityId: string;
+    timeZone: string;
+    fiscalPoint?: string;
+    address?: string;
+  },
+) {
+  return pedir<{ id: string }>(sesion, "/v1/org/branches", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function desactivarSucursal(sesion: Sesion, branchId: string) {
+  return pedir<{ id: string; active: boolean; deleted: boolean }>(
+    sesion,
+    `/v1/org/branches/${branchId}`,
+    { method: "DELETE" },
+  );
+}
+
 // ---------------------------------------------------------------- pacientes
 
 export interface Branch {
