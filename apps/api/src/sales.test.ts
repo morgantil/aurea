@@ -384,6 +384,99 @@ describe("ventas", () => {
   });
 });
 
+describe("duplicar y enviar presupuesto por correo (VTA-12/VTA-13)", () => {
+  let pacienteConCorreo = "";
+  let presupuestoId = "";
+
+  beforeAll(async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Duplicado Prueba",
+        document: `D${Date.now().toString().slice(-8)}`,
+        email: "duplicado-prueba@example.com",
+      },
+    });
+    pacienteConCorreo = paciente.json().patientId;
+
+    const quote = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId: pacienteConCorreo },
+    });
+    presupuestoId = quote.json().quoteId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${presupuestoId}/lines`,
+      headers,
+      payload: { description: "Limpieza facial", quantity: 1, unitPrice: "450.00" },
+    });
+  });
+
+  it("duplicar crea un borrador nuevo con las mismas líneas (VTA-12)", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${presupuestoId}/duplicate`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(201);
+    const nuevoId = response.json().quoteId;
+    expect(nuevoId).not.toBe(presupuestoId);
+
+    const copia = await app.inject({
+      method: "GET",
+      url: `/v1/sales/quotes/${nuevoId}`,
+      headers,
+    });
+    expect(copia.json().status).toBe("draft");
+    expect(copia.json().patient_id).toBe(pacienteConCorreo);
+    expect(copia.json().totalMinor).toBe("45000");
+    expect(copia.json().lines).toHaveLength(1);
+  });
+
+  it("enviar por correo encola un mensaje transaccional con el detalle (VTA-13)", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${presupuestoId}/send-email`,
+      headers,
+    });
+    expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
+    expect(response.json().status).not.toBe("suppressed");
+
+    const { withTenantTx } = await import("@aurea/db");
+    const mensaje = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query(
+        "SELECT channel, kind, subject, to_address FROM comms.message WHERE id = $1",
+        [response.json().messageId],
+      );
+      return rows[0];
+    });
+    expect(mensaje.channel).toBe("email");
+    expect(mensaje.kind).toBe("transactional");
+    expect(mensaje.to_address).toBe("duplicado-prueba@example.com");
+  });
+
+  it("no se puede duplicar ni enviar por correo un presupuesto que no existe", async () => {
+    const idInexistente = "5a1e5000-0000-4000-8000-000000000000";
+    const duplicar = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${idInexistente}/duplicate`,
+      headers,
+    });
+    expect(duplicar.statusCode).toBe(404);
+
+    const enviar = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${idInexistente}/send-email`,
+      headers,
+    });
+    expect(enviar.statusCode).toBe(404);
+  });
+});
+
 describe("tope de descuento por rol y separación pedir/decidir (VTA-04)", () => {
   async function crearUsuarioConRol(
     email: string,

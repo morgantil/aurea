@@ -18,11 +18,13 @@ import {
   cancelSale,
   convertQuote,
   createQuote,
+  duplicateQuote,
   getDiscountCap,
   getDiscountCapForRole,
   getQuote,
   type SalesContext,
   salesForPatient,
+  sendQuoteByEmail,
   setDiscountCap,
   setDiscountCapForRole,
 } from "../application/quote.ts";
@@ -199,6 +201,32 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
     try {
       const { id } = request.params as { id: string };
       reply.send(await getQuote(contexto(request), id));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** VTA-12, relevado en vivo contra SIAP: "Duplicar" crea un borrador nuevo, mismas líneas. */
+  app.post("/v1/sales/quotes/:id/duplicate", async (request, reply) => {
+    try {
+      await requirePermission("sales.quote.create")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
+      const { id } = request.params as { id: string };
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.code(201).send(await duplicateQuote(contexto(request), id, restrictToOwner));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** VTA-13, relevado en vivo contra SIAP: "E-Mail" envía el presupuesto al cliente. */
+  app.post("/v1/sales/quotes/:id/send-email", async (request, reply) => {
+    try {
+      await requirePermission("sales.quote.create")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
+      const { id } = request.params as { id: string };
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply.send(await sendQuoteByEmail(contexto(request), id, restrictToOwner));
     } catch (error) {
       fallo(reply, error);
     }

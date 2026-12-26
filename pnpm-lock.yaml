@@ -817,6 +817,9 @@ importers:
       '@aurea/module-audit':
         specifier: workspace:*
         version: link:../audit
+      '@aurea/module-comms':
+        specifier: workspace:*
+        version: link:../comms
       '@aurea/module-crm':
         specifier: workspace:*
         version: link:../crm

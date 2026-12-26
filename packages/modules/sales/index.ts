@@ -9,11 +9,13 @@ export {
   cancelSale,
   convertQuote,
   createQuote,
+  duplicateQuote,
   getDiscountCap,
   getDiscountCapForRole,
   getQuote,
   type SalesContext,
   salesForPatient,
+  sendQuoteByEmail,
   setDiscountCap,
   setDiscountCapForRole,
 } from "./src/application/quote.ts";

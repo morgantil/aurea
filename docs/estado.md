@@ -1644,6 +1644,27 @@ en verde, `pnpm --filter web build` sin errores. `pnpm lint` falla igual que ant
 historia (26 errores preexistentes en ~20 historias viejas, documentado en `pendientes.md` desde
 2026-12-06) y `check:boundaries` falla igual que antes (2 ciclos preexistentes de `comms`) — ninguno de los dos lo causó este cambio.
 
+## HU-137 — duplicar presupuesto y enviarlo por correo (VTA-12, VTA-13)
+
+Relevamiento en vivo de SIAP (listado de presupuestos por cliente y detalle de un presupuesto ya
+convertido) mostró que "Duplicar" y "E-Mail" están disponibles en los dos lugares, incluso para
+un presupuesto ya convertido en venta — no se restringen a borradores.
+
+Lo construido: `duplicateQuote` crea un presupuesto nuevo en `draft` con el mismo cliente,
+sucursal, asesor, origen y líneas que el original, sin copiar `validUntil` ni ningún estado de
+autorización pendiente — funciona sin importar el estado del original. `sendQuoteByEmail`
+encola un mensaje transaccional (`enqueueMessage` de `comms`, reutilizado tal cual: resuelve
+consentimiento, destino y supresión por sí solo) con el detalle de líneas y el total formateado
+con la moneda del presupuesto. Ambas rutas nuevas (`POST .../duplicate`, `POST
+.../send-email`) reutilizan el permiso `sales.quote.create`, ya usado para agregar una línea.
+
+Verificado: 4 pruebas nuevas en `apps/api/src/sales.test.ts` (duplicar copia líneas y total,
+enviar por correo encola el mensaje correcto, ambos 404 sobre un presupuesto inexistente),
+`pnpm typecheck` (39/39), `pnpm test` (1275/1276, el mismo rojo preexistente de
+`boundaries.test.ts`), `check:rls` (135 tablas), `check:authz` (164/174 rutas mutantes, +2 por
+las rutas nuevas), `check:historias` en verde. `pnpm lint` y `check:boundaries` fallan igual que
+antes de esta historia (deuda preexistente ya documentada, ninguna la causó este cambio).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

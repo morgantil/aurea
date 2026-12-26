@@ -4419,3 +4419,11 @@ quedan documentados acá en vez de en una historia, para no perder lo relevado:
 - **`VTA-15` (ajuste posterior de venta)** — no se encontró ninguna opción de este tipo en la
   pantalla de detalle de una venta ya convertida (solo "Duplicar", "Facturar", "E-Mail",
   "Imprimir", "Volver").
+
+## HU-137 — Duplicar presupuesto y enviarlo por correo (VTA-12, VTA-13)
+
+Queda fuera de esta historia, documentado como pendiente:
+
+- **Adjuntar un PDF real al correo** — hoy el cuerpo es un resumen en texto plano; no se confirmó
+  si SIAP adjunta un PDF real al hacer clic en "E-Mail" o solo muestra una vista HTML. Se deja
+  para cuando se releve con certeza.

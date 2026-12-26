@@ -3,8 +3,17 @@
  */
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
-import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  type CurrencyCode,
+  createEvent,
+  DomainError,
+  format,
+  type TenantId,
+  type UserId,
+  uuidv7,
+} from "@aurea/kernel";
 import { record } from "@aurea/module-audit";
+import { enqueueMessage } from "@aurea/module-comms";
 import { assertPatientInCartera } from "@aurea/module-crm";
 import {
   assertCanAuthorize,
@@ -332,6 +341,116 @@ export async function getQuote(context: SalesContext, quoteId: string) {
       totalMinor: quoteTotal(lines).toString(),
     };
   });
+}
+
+/**
+ * Duplica un presupuesto (VTA-12, relevado en vivo contra SIAP: el botón "Duplicar" está
+ * disponible tanto en el listado por cliente como en el detalle, incluso si ya fue convertido).
+ *
+ * La copia es siempre un borrador nuevo: mismo cliente, sucursal, asesor, origen y líneas, pero
+ * sin `validUntil` (un presupuesto vencido no debería duplicarse con la misma fecha vencida) ni
+ * ningún estado de autorización pendiente.
+ */
+export async function duplicateQuote(
+  context: SalesContext,
+  quoteId: string,
+  restrictToOwner?: string,
+): Promise<{ quoteId: string }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT branch_id, patient_id, notes, advisor_id, origin FROM sales.quote WHERE id = $1",
+      [quoteId],
+    );
+    const original = rows[0];
+    if (!original) throw new DomainError("NOT_FOUND", "el presupuesto no existe", { quoteId });
+    await assertPatientInCartera(context, original.patient_id, restrictToOwner);
+
+    const { rows: lineas } = await tx.query(
+      "SELECT kind, service_id, description, quantity, unit_minor, total_minor, reason FROM sales.quote_line WHERE quote_id = $1 ORDER BY sort_order, created_at",
+      [quoteId],
+    );
+
+    const nuevoId = uuidv7();
+    await tx.query(
+      `INSERT INTO sales.quote
+         (tenant_id, id, branch_id, patient_id, notes, advisor_id, origin, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        context.tenantId,
+        nuevoId,
+        original.branch_id,
+        original.patient_id,
+        original.notes,
+        original.advisor_id,
+        original.origin,
+        context.userId ?? null,
+      ],
+    );
+    for (const linea of lineas) {
+      await tx.query(
+        `INSERT INTO sales.quote_line
+           (tenant_id, id, quote_id, kind, service_id, description, quantity, unit_minor, total_minor, reason, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [
+          context.tenantId,
+          uuidv7(),
+          nuevoId,
+          linea.kind,
+          linea.service_id,
+          linea.description,
+          linea.quantity,
+          linea.unit_minor,
+          linea.total_minor,
+          linea.reason,
+          context.userId ?? null,
+        ],
+      );
+    }
+
+    return { quoteId: nuevoId };
+  });
+}
+
+/**
+ * Envía el presupuesto por correo al cliente (VTA-13, relevado en vivo contra SIAP: el botón
+ * "E-Mail" existe tanto en el listado por cliente como en el detalle).
+ *
+ * Es un mensaje transaccional (igual que un recordatorio de turno): el cliente pidió el
+ * presupuesto, así que no requiere el consentimiento de marketing — `enqueueMessage` ya resuelve
+ * esa regla (`COM-01`/`CLI-06`) y el destino (correo del cliente) por sí solo.
+ */
+export async function sendQuoteByEmail(
+  context: SalesContext,
+  quoteId: string,
+  restrictToOwner?: string,
+): Promise<{ messageId: string; status: string; reason?: string | undefined }> {
+  const presupuesto = await getQuote(context, quoteId);
+  await assertPatientInCartera(context, presupuesto.patient_id as string, restrictToOwner);
+
+  const moneda = presupuesto.currency as CurrencyCode;
+  const lineasTexto = (
+    presupuesto.lines as { description: string; quantity: number; totalMinor: string }[]
+  )
+    .map(
+      (linea) =>
+        `- ${linea.description} x${linea.quantity}: ${format({ amount: BigInt(linea.totalMinor), currency: moneda })}`,
+    )
+    .join("\n");
+  const total = format({ amount: BigInt(presupuesto.totalMinor), currency: moneda });
+
+  const body = `Te enviamos el detalle de tu presupuesto:\n\n${lineasTexto}\n\nTotal: ${total}`;
+
+  return enqueueMessage(
+    context,
+    {
+      patientId: presupuesto.patient_id as string,
+      channel: "email",
+      kind: "transactional",
+      subject: "Tu presupuesto",
+      body,
+    },
+    restrictToOwner,
+  );
 }
 
 /**
