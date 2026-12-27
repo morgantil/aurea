@@ -835,6 +835,9 @@ importers:
       '@aurea/module-crm':
         specifier: workspace:*
         version: link:../crm
+      '@aurea/module-finance':
+        specifier: workspace:*
+        version: link:../finance
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam

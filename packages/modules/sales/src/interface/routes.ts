@@ -23,7 +23,9 @@ import {
   getDiscountCapForRole,
   getQuote,
   listQuotes,
+  listSaleReturns,
   listSales,
+  returnSale,
   type SalesContext,
   salesForPatient,
   sendQuoteByEmail,
@@ -254,6 +256,41 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
       const body = request.body as { reason?: string };
       const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.send(await cancelSale(contexto(request), id, body?.reason ?? "", restrictToOwner));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** VTA-11: devolución total o parcial, sin tocar la venta original. */
+  app.post("/v1/sales/sales/:id/returns", async (request, reply) => {
+    try {
+      await requirePermission("sales.sale.return")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
+      const { id } = request.params as { id: string };
+      const body = request.body as { amountMinor?: string; reason?: string };
+      if (!body?.amountMinor || !body?.reason) {
+        throw new DomainError("VALIDATION_FAILED", "amountMinor y reason son obligatorios");
+      }
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      reply
+        .code(201)
+        .send(
+          await returnSale(
+            contexto(request),
+            id,
+            { amountMinor: BigInt(body.amountMinor), reason: body.reason },
+            restrictToOwner,
+          ),
+        );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  app.get("/v1/sales/sales/:id/returns", async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string };
+      reply.send({ returns: await listSaleReturns(contexto(request), id) });
     } catch (error) {
       fallo(reply, error);
     }

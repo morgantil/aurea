@@ -717,6 +717,156 @@ describe("alcance de cartera en ventas (HU-093)", () => {
   });
 });
 
+describe("devoluciones de venta (VTA-11)", () => {
+  let patientDevolucion = "";
+  let saleId = "";
+
+  beforeAll(async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Cliente con devolución" },
+    });
+    patientDevolucion = paciente.json().patientId;
+
+    const quote = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId: patientDevolucion },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/lines`,
+      headers,
+      payload: { description: "Servicio devuelto", quantity: 1, unitPrice: "200.00" },
+    });
+    const conversion = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/convert`,
+      headers,
+    });
+    saleId = conversion.json().saleId;
+  });
+
+  it("exige motivo e importe mayor que cero", async () => {
+    const sinMotivo = await app.inject({
+      method: "POST",
+      url: `/v1/sales/sales/${saleId}/returns`,
+      headers,
+      payload: { amountMinor: "1000" },
+    });
+    expect(sinMotivo.statusCode).toBe(400);
+
+    const importeCero = await app.inject({
+      method: "POST",
+      url: `/v1/sales/sales/${saleId}/returns`,
+      headers,
+      payload: { amountMinor: "0", reason: "motivo" },
+    });
+    expect(importeCero.statusCode).toBe(400);
+  });
+
+  it("una devolución parcial genera el movimiento compensatorio sin tocar la venta original", async () => {
+    const cuentaAntes = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${patientDevolucion}/account`,
+      headers,
+    });
+
+    const devolucion = await app.inject({
+      method: "POST",
+      url: `/v1/sales/sales/${saleId}/returns`,
+      headers,
+      payload: { amountMinor: "8000", reason: "producto en mal estado" },
+    });
+    expect(devolucion.statusCode, JSON.stringify(devolucion.json())).toBe(201);
+    expect(devolucion.json().totalReturnedMinor).toBe("8000");
+
+    const cuentaDespues = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${patientDevolucion}/account`,
+      headers,
+    });
+    expect(BigInt(cuentaDespues.json().balanceMinor)).toBe(
+      BigInt(cuentaAntes.json().balanceMinor) - 8000n,
+    );
+
+    // la venta original no se modifica
+    const ventaOriginal = await app.inject({
+      method: "GET",
+      url: `/v1/sales/patients/${patientDevolucion}/sales`,
+      headers,
+    });
+    expect(
+      ventaOriginal.json().sales.find((s: { id: string }) => s.id === saleId).total_minor,
+    ).toBe("20000");
+
+    const devoluciones = await app.inject({
+      method: "GET",
+      url: `/v1/sales/sales/${saleId}/returns`,
+      headers,
+    });
+    expect(devoluciones.json().returns).toHaveLength(1);
+    expect(devoluciones.json().returns[0].reason).toBe("producto en mal estado");
+  });
+
+  it("no se puede devolver más de lo que queda disponible, acumulando parciales", async () => {
+    const excede = await app.inject({
+      method: "POST",
+      url: `/v1/sales/sales/${saleId}/returns`,
+      headers,
+      payload: { amountMinor: "12001", reason: "intento de exceso" },
+    });
+    expect(excede.statusCode).toBe(409);
+
+    const resto = await app.inject({
+      method: "POST",
+      url: `/v1/sales/sales/${saleId}/returns`,
+      headers,
+      payload: { amountMinor: "12000", reason: "el resto de la venta" },
+    });
+    expect(resto.statusCode, JSON.stringify(resto.json())).toBe(201);
+    expect(resto.json().totalReturnedMinor).toBe("20000");
+  });
+
+  it("no se puede devolver una venta ya anulada", async () => {
+    const quote = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId: patientDevolucion },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/lines`,
+      headers,
+      payload: { description: "Servicio anulado", quantity: 1, unitPrice: "50.00" },
+    });
+    const conversion = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quote.json().quoteId}/convert`,
+      headers,
+    });
+    const otraVenta = conversion.json().saleId;
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/sales/${otraVenta}/cancel`,
+      headers,
+      payload: { reason: "anulada para la prueba" },
+    });
+
+    const intento = await app.inject({
+      method: "POST",
+      url: `/v1/sales/sales/${otraVenta}/returns`,
+      headers,
+      payload: { amountMinor: "100", reason: "no debería poder" },
+    });
+    expect(intento.statusCode).toBe(409);
+  });
+});
+
 describe("listados generales de presupuestos y ventas (VTA-14)", () => {
   const BRANCH_VTA14 = "bbbbbbbb-0000-4000-8000-00000000000b";
   let patientVta14 = "";

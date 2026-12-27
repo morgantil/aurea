@@ -13,6 +13,8 @@ export {
   getDiscountCap,
   getDiscountCapForRole,
   getQuote,
+  listSaleReturns,
+  returnSale,
   type SalesContext,
   salesForPatient,
   sendQuoteByEmail,

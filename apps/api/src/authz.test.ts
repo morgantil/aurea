@@ -67,6 +67,7 @@ const RUTAS: { method: "post" | "put" | "patch" | "delete"; url: string; permiso
   { method: "post", url: `/v1/sales/quotes/${ID}/send-email`, permiso: "sales.quote.create" },
   { method: "post", url: `/v1/sales/quotes/${ID}/convert`, permiso: "sales.quote.convert" },
   { method: "post", url: `/v1/sales/sales/${ID}/cancel`, permiso: "sales.sale.cancel" },
+  { method: "post", url: `/v1/sales/sales/${ID}/returns`, permiso: "sales.sale.return" },
 
   { method: "post", url: "/v1/finance/charges", permiso: "finance.charge.write" },
   { method: "post", url: "/v1/finance/payments", permiso: "finance.payment.write" },

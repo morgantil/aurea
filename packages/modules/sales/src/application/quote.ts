@@ -16,6 +16,12 @@ import { record } from "@aurea/module-audit";
 import { enqueueMessage } from "@aurea/module-comms";
 import { assertPatientInCartera } from "@aurea/module-crm";
 import {
+  ensureAccount,
+  patientAccountCode,
+  postJournal,
+  REVENUE_CODE,
+} from "@aurea/module-finance";
+import {
   assertCanAuthorize,
   assertCanConvert,
   assertDiscountWithinSubtotal,
@@ -602,6 +608,124 @@ export async function cancelSale(
     );
 
     return { saleId, status: "cancelled" as const };
+  });
+}
+
+/**
+ * Devolución total o parcial de una venta (VTA-11): la venta original (`sales.sale`/`sale_line`)
+ * nunca se toca — queda un registro aparte (`sales.sale_return`) y un asiento compensatorio en la
+ * cuenta corriente del cliente (crédito, reverso exacto del débito de `chargeForSale`). Varias
+ * devoluciones parciales pueden acumularse sobre la misma venta; ninguna puede hacer que lo
+ * devuelto supere el total de la venta.
+ */
+export async function returnSale(
+  context: SalesContext,
+  saleId: string,
+  input: { amountMinor: bigint; reason: string },
+  restrictToOwner?: string,
+): Promise<{ returnId: string; totalReturnedMinor: string }> {
+  if (!input.reason?.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "una devolución necesita un motivo");
+  }
+  if (input.amountMinor <= 0n) {
+    throw new DomainError("VALIDATION_FAILED", "el importe a devolver debe ser mayor que cero");
+  }
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT patient_id, total_minor, currency, status FROM sales.sale WHERE id = $1 FOR UPDATE",
+      [saleId],
+    );
+    const venta = rows[0];
+    if (!venta) throw new DomainError("NOT_FOUND", "la venta no existe", { saleId });
+    await assertPatientInCartera(context, venta.patient_id, restrictToOwner);
+    if (venta.status === "cancelled") {
+      throw new DomainError("CONFLICT", "la venta ya está anulada", { saleId });
+    }
+
+    const { rows: previasRows } = await tx.query(
+      "SELECT COALESCE(sum(total_minor), 0) AS total FROM sales.sale_return WHERE sale_id = $1",
+      [saleId],
+    );
+    const yaDevuelto = BigInt(previasRows[0].total);
+    const disponible = BigInt(venta.total_minor) - yaDevuelto;
+    if (input.amountMinor > disponible) {
+      throw new DomainError(
+        "CONFLICT",
+        "el importe a devolver supera lo que queda disponible de la venta",
+        { saleId, disponibleMinor: disponible.toString() },
+      );
+    }
+
+    const returnId = uuidv7();
+    await tx.query(
+      `INSERT INTO sales.sale_return (tenant_id, id, sale_id, total_minor, reason, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [context.tenantId, returnId, saleId, input.amountMinor, input.reason, context.userId ?? null],
+    );
+
+    const paciente = await ensureAccount(tx, context.tenantId, {
+      kind: "patient",
+      code: patientAccountCode(venta.patient_id as string, venta.currency as string),
+      patientId: venta.patient_id as string,
+      currency: venta.currency as string,
+    });
+    const ingresos = await ensureAccount(tx, context.tenantId, {
+      kind: "revenue",
+      code: REVENUE_CODE,
+      currency: venta.currency as string,
+    });
+    await postJournal(tx, context.tenantId, {
+      kind: "sale_return",
+      sourceType: "sale_return",
+      sourceId: returnId,
+      currency: venta.currency as string,
+      memo: `Devolución: ${input.reason}`,
+      idempotencyKey: `sale_return:${returnId}`,
+      lines: [
+        { accountId: ingresos, debitMinor: input.amountMinor, creditMinor: 0n },
+        { accountId: paciente, debitMinor: 0n, creditMinor: input.amountMinor },
+      ],
+    });
+
+    await publishEvent(
+      tx,
+      createEvent({
+        type: "sales.sale.returned",
+        tenantId: context.tenantId,
+        payload: {
+          saleId,
+          returnId,
+          amountMinor: input.amountMinor.toString(),
+          reason: input.reason,
+        },
+      }),
+    );
+    await record(tx, context, {
+      action: "sales.sale.returned",
+      entityType: "sales.sale",
+      entityId: saleId,
+      detail: {
+        after: { returnId, amountMinor: input.amountMinor.toString(), reason: input.reason },
+      },
+    });
+
+    return { returnId, totalReturnedMinor: (yaDevuelto + input.amountMinor).toString() };
+  });
+}
+
+/** Devoluciones registradas de una venta. */
+export async function listSaleReturns(context: SalesContext, saleId: string) {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT id, total_minor, reason, created_at FROM sales.sale_return
+        WHERE sale_id = $1 ORDER BY created_at DESC`,
+      [saleId],
+    );
+    return rows.map((row: Record<string, unknown>) => ({
+      ...row,
+      total_minor: String(row.total_minor),
+    }));
   });
 }
 

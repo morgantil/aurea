@@ -4609,3 +4609,15 @@ la función, no configuración de negocio, ver la historia) y `plans.expire` (pa
 ya existía desde antes (`assertNotExpired`) y no cambió. Con esto quedan 3 requisitos `🟡`
 parciales en todo `docs/cobertura-requisitos.md`: `RT-10` (paginación por cursor, acotada a
 clientes) y `VTA-11` (devolución de línea de venta, hoy solo hay reversa de pago).
+
+## 2026-12-27 — `VTA-11` construido: devoluciones de venta (`HU-147`)
+
+`POST /v1/sales/sales/:id/returns` registra una devolución total o parcial con motivo obligatorio,
+sin tocar la venta original: queda en `sales.sale_return` (tabla nueva) y el efecto en dinero es un
+asiento compensatorio en `finance` (acredita al paciente, debita ingresos), en la misma transacción
+que abre `sales`. Las devoluciones parciales se acumulan contra el total de la venta; superar lo
+disponible o devolver una venta ya anulada se rechaza con `409`. Permiso nuevo
+`sales.sale.return` (alcance `cartera`), solo de catálogo, igual criterio que
+`sales.sale.cancel` — no asignado a ningún rol por defecto. Con esto queda un solo requisito `🟡`
+parcial en todo `docs/cobertura-requisitos.md`: `RT-10` (paginación por cursor, acotada a
+clientes), nada más.

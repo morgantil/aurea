@@ -181,6 +181,11 @@ export const PERMISSIONS: Record<
   "sales.quote.create": { description: "Crear presupuestos", scope: "cartera" },
   "sales.quote.convert": { description: "Convertir presupuesto en venta", scope: "cartera" },
   "sales.sale.cancel": { description: "Anular una venta", scope: "cartera", sensitive: true },
+  "sales.sale.return": {
+    description: "Registrar una devolución total o parcial de una venta",
+    scope: "cartera",
+    sensitive: true,
+  },
   "sales.discount.override": {
     description: "Aplicar descuentos por encima del tope, y autorizar presupuestos pendientes",
     scope: "tenant",

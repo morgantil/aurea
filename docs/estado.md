@@ -1868,6 +1868,17 @@ existía (`assertNotExpired`), lo que faltaba era el registro explícito. `plans
 manda un aviso transaccional único por plan, solo si todavía tiene unidades sin consumir. Con esto
 quedan 3 requisitos `🟡` parciales en todo el relevamiento (`RT-10` y `VTA-11`, nada más).
 
+## HU-147 — devoluciones de venta (VTA-11)
+
+`POST /v1/sales/sales/:id/returns` registra una devolución total o parcial de una venta ya
+cerrada: motivo obligatorio, inserta en `sales.sale_return` (tabla nueva, la venta original no se
+toca) y postea un asiento compensatorio en `finance` dentro de la misma transacción (acredita al
+paciente, debita ingresos — el reverso exacto de `chargeForSale`). Las devoluciones parciales se
+acumulan contra un tope (`total_minor` de la venta menos lo ya devuelto); superarlo o intentar
+devolver una venta ya anulada se rechaza con `409`. Permiso nuevo `sales.sale.return` (alcance
+`cartera`, catálogo únicamente, mismo criterio que `sales.sale.cancel`). Con esto queda un solo
+requisito `🟡` parcial en todo el relevamiento: `RT-10` solamente.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
