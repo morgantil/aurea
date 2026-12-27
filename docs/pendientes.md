@@ -4586,3 +4586,16 @@ sigue el camino de siempre, sin romper la batería de pruebas existente. Con est
 parcial con `HU-143`, `PLT-02`/`PLT-03` con esta historia). Deliberadamente fuera de alcance:
 sacar `x-tenant-id` del contrato y resolver el negocio _solo_ por host — cambio mucho más grande,
 no es lo que este gap necesitaba.
+
+## 2026-12-27 — `VTA-14` construido: listado general de presupuestos y ventas (`HU-145`)
+
+`GET /v1/sales/quotes` y `GET /v1/sales/sales` agregan el listado general que faltaba (filtros por
+estado, fecha, sucursal, asesor, cliente; total exacto sobre todo lo filtrado, no solo la página
+visible). Gatean con `requirePermission("sales.quote.create")` porque no existe todavía un permiso
+de solo lectura en el catálogo de `sales` — si se agrega uno en el futuro, migrar estas dos rutas.
+El resto de los `GET` del módulo (`GET /v1/sales/quotes/:id`,
+`GET /v1/sales/patients/:id/sales`) sigue sin `requirePermission` ni restricción de cartera,
+comportamiento preexistente no tocado por esta historia. Con esto quedan 4 requisitos `🟡`
+parciales en todo `docs/cobertura-requisitos.md`: `RT-10` (paginación por cursor, acotada a
+clientes), `PLN-07` (vencimiento de planes sin automatismo) y `VTA-11` (devolución de línea de
+venta, hoy solo hay reversa de pago).

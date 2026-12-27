@@ -22,6 +22,8 @@ import {
   getDiscountCap,
   getDiscountCapForRole,
   getQuote,
+  listQuotes,
+  listSales,
   type SalesContext,
   salesForPatient,
   sendQuoteByEmail,
@@ -252,6 +254,76 @@ export async function salesRoutes(app: FastifyInstance): Promise<void> {
       const body = request.body as { reason?: string };
       const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
       reply.send(await cancelSale(contexto(request), id, body?.reason ?? "", restrictToOwner));
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** VTA-14: listado general de presupuestos, con filtros y el total de lo filtrado. */
+  app.get("/v1/sales/quotes", async (request, reply) => {
+    try {
+      await requirePermission("sales.quote.create")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      const query = request.query as {
+        status?: string;
+        from?: string;
+        to?: string;
+        branchId?: string;
+        advisorId?: string;
+        patientId?: string;
+        limit?: string;
+      };
+      reply.send(
+        await listQuotes(
+          contexto(request),
+          {
+            ...(query.status ? { status: query.status } : {}),
+            ...(query.from ? { from: query.from } : {}),
+            ...(query.to ? { to: query.to } : {}),
+            ...(query.branchId ? { branchId: query.branchId } : {}),
+            ...(query.advisorId ? { advisorId: query.advisorId } : {}),
+            ...(query.patientId ? { patientId: query.patientId } : {}),
+            ...(query.limit ? { limit: Number(query.limit) } : {}),
+          },
+          restrictToOwner,
+        ),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** VTA-14: listado general de ventas, con filtros y el total de lo filtrado. */
+  app.get("/v1/sales/sales", async (request, reply) => {
+    try {
+      await requirePermission("sales.quote.create")(request as AuthedRequest, reply);
+      const authed = request as AuthedRequest;
+      const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
+      const query = request.query as {
+        status?: string;
+        from?: string;
+        to?: string;
+        branchId?: string;
+        advisorId?: string;
+        patientId?: string;
+        limit?: string;
+      };
+      reply.send(
+        await listSales(
+          contexto(request),
+          {
+            ...(query.status ? { status: query.status } : {}),
+            ...(query.from ? { from: query.from } : {}),
+            ...(query.to ? { to: query.to } : {}),
+            ...(query.branchId ? { branchId: query.branchId } : {}),
+            ...(query.advisorId ? { advisorId: query.advisorId } : {}),
+            ...(query.patientId ? { patientId: query.patientId } : {}),
+            ...(query.limit ? { limit: Number(query.limit) } : {}),
+          },
+          restrictToOwner,
+        ),
+      );
     } catch (error) {
       fallo(reply, error);
     }

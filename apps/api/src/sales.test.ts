@@ -716,3 +716,129 @@ describe("alcance de cartera en ventas (HU-093)", () => {
     expect(ahoraPropio.statusCode, JSON.stringify(ahoraPropio.json())).toBe(201);
   });
 });
+
+describe("listados generales de presupuestos y ventas (VTA-14)", () => {
+  const BRANCH_VTA14 = "bbbbbbbb-0000-4000-8000-00000000000b";
+  let patientVta14 = "";
+
+  beforeAll(async () => {
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "VTA-14 Cliente", document: `VTA14-${Date.now().toString().slice(-8)}` },
+    });
+    patientVta14 = paciente.json().patientId;
+  });
+
+  it("filtra por sucursal y el total coincide con la suma de los documentos filtrados", async () => {
+    const quoteA = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH_VTA14, patientId: patientVta14 },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quoteA.json().quoteId}/lines`,
+      headers,
+      payload: { description: "Servicio A", quantity: 1, unitPrice: "100.00" },
+    });
+
+    const quoteB = await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH_VTA14, patientId: patientVta14 },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quoteB.json().quoteId}/lines`,
+      headers,
+      payload: { description: "Servicio B", quantity: 1, unitPrice: "50.00" },
+    });
+
+    // un presupuesto de otra sucursal no debería entrar en el filtro
+    await app.inject({
+      method: "POST",
+      url: "/v1/sales/quotes",
+      headers,
+      payload: { branchId: BRANCH, patientId: patientVta14 },
+    });
+
+    const listado = await app.inject({
+      method: "GET",
+      url: `/v1/sales/quotes?branchId=${BRANCH_VTA14}&status=draft`,
+      headers,
+    });
+    expect(listado.statusCode, JSON.stringify(listado.json())).toBe(200);
+    const cuerpo = listado.json();
+    expect(cuerpo.count).toBe(2);
+    expect(cuerpo.totalMinor).toBe("15000");
+    expect(
+      cuerpo.items.every((item: { branch_id: string }) => item.branch_id === BRANCH_VTA14),
+    ).toBe(true);
+
+    const conversion = await app.inject({
+      method: "POST",
+      url: `/v1/sales/quotes/${quoteA.json().quoteId}/convert`,
+      headers,
+    });
+    expect(conversion.statusCode, JSON.stringify(conversion.json())).toBe(201);
+
+    const ventas = await app.inject({
+      method: "GET",
+      url: `/v1/sales/sales?branchId=${BRANCH_VTA14}&status=open`,
+      headers,
+    });
+    expect(ventas.statusCode, JSON.stringify(ventas.json())).toBe(200);
+    expect(ventas.json().count).toBe(1);
+    expect(ventas.json().totalMinor).toBe("10000");
+  });
+
+  it("con alcance de cartera, el listado general solo trae documentos de clientes propios", async () => {
+    const rep = await crearUsuarioSinPermisos(app, tenantId, sesionAdmin);
+    const rol = await app.inject({
+      method: "POST",
+      url: "/v1/iam/roles",
+      headers,
+      payload: {
+        key: `vendedor-vta14-${Date.now()}`,
+        name: "Vendedor VTA-14",
+        permissions: [{ permission: "sales.quote.create", scope: "cartera" }],
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/assignments",
+      headers,
+      payload: { userId: rep.userId, roleId: rol.json().roleId },
+    });
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/crm/patients/${patientVta14}/owner`,
+      headers,
+      payload: { ownerUserId: rep.userId },
+    });
+
+    const propio = await app.inject({
+      method: "GET",
+      url: "/v1/sales/quotes",
+      headers: rep.headers,
+    });
+    expect(propio.statusCode, JSON.stringify(propio.json())).toBe(200);
+    expect(propio.json().count).toBeGreaterThan(0);
+    expect(
+      propio.json().items.every((item: { patient_id: string }) => item.patient_id === patientVta14),
+    ).toBe(true);
+
+    const deOtro = await app.inject({
+      method: "GET",
+      url: "/v1/sales/quotes",
+      headers,
+    });
+    // el admin ve todo, incluido lo de otros clientes sin dueño asignado
+    expect(deOtro.json().count).toBeGreaterThanOrEqual(propio.json().count);
+  });
+});

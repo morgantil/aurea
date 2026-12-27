@@ -617,6 +617,151 @@ export async function salesForPatient(context: SalesContext, patientId: string) 
   });
 }
 
+export interface DocumentListFilter {
+  status?: string;
+  from?: string;
+  to?: string;
+  branchId?: string;
+  advisorId?: string;
+  patientId?: string;
+  limit?: number;
+}
+
+/**
+ * Arma el `WHERE` común a presupuestos y ventas (VTA-14): cada filtro es opcional y, con alcance
+ * de cartera, se suma el cruce contra `crm.patient.owner_user_id` — un listado general no puede
+ * mostrar documentos de clientes que no son del usuario.
+ */
+function buildDocumentWhere(
+  filter: DocumentListFilter,
+  dateColumn: string,
+  restrictToOwner?: string,
+  tabla = "",
+): { where: string; params: unknown[] } {
+  const condiciones: string[] = [];
+  const params: unknown[] = [];
+  let n = 0;
+  const agregar = (sql: string, valor: unknown) => {
+    n += 1;
+    condiciones.push(sql.replace("$N", `$${n}`));
+    params.push(valor);
+  };
+
+  if (filter.status) agregar(`${tabla}status = $N`, filter.status);
+  if (filter.from) agregar(`${dateColumn} >= $N`, filter.from);
+  if (filter.to) agregar(`${dateColumn} < ($N::date + 1)`, filter.to);
+  if (filter.branchId) agregar(`${tabla}branch_id = $N`, filter.branchId);
+  if (filter.advisorId) agregar(`${tabla}advisor_id = $N`, filter.advisorId);
+  if (filter.patientId) agregar(`${tabla}patient_id = $N`, filter.patientId);
+  if (restrictToOwner) {
+    agregar(
+      `${tabla}patient_id IN (SELECT id FROM crm.patient WHERE owner_user_id = $N)`,
+      restrictToOwner,
+    );
+  }
+
+  return {
+    where: condiciones.length > 0 ? `WHERE ${condiciones.join(" AND ")}` : "",
+    params,
+  };
+}
+
+/**
+ * Listado general de presupuestos con filtros por estado, fecha, sucursal, asesor y cliente
+ * (VTA-14). El total (`totalMinor`) suma **todos** los documentos que cumplen el filtro, no solo
+ * los de la página devuelta — así el total mostrado siempre coincide con lo filtrado, se vea o
+ * no la página completa.
+ */
+export async function listQuotes(
+  context: SalesContext,
+  filter: DocumentListFilter,
+  restrictToOwner?: string,
+) {
+  return withTenantTx(context, async (tx) => {
+    const { where, params } = buildDocumentWhere(
+      filter,
+      "quote.created_at",
+      restrictToOwner,
+      "quote.",
+    );
+    const limite = Math.min(Math.max(filter.limit ?? 50, 1), 200);
+
+    // `sales.quote` no guarda un total propio (`quoteTotal`, derivado de sus líneas, igual que
+    // en `getQuote`) — se suma por subconsulta correlacionada contra `quote_line`.
+    const { rows: items } = await tx.query(
+      `SELECT quote.id, quote.branch_id, quote.patient_id, quote.status, quote.currency,
+              quote.advisor_id, quote.origin, quote.valid_until::text AS valid_until,
+              quote.created_at,
+              COALESCE(
+                (SELECT sum(ql.total_minor) FROM sales.quote_line ql WHERE ql.quote_id = quote.id),
+                0
+              ) AS total_minor
+         FROM sales.quote quote
+         ${where}
+         ORDER BY quote.created_at DESC
+         LIMIT ${limite}`,
+      params,
+    );
+    const { rows: totales } = await tx.query(
+      `SELECT count(DISTINCT quote.id)::int AS count, COALESCE(sum(linea.total_minor), 0) AS total
+         FROM sales.quote quote
+         LEFT JOIN sales.quote_line linea ON linea.quote_id = quote.id
+         ${where}`,
+      params,
+    );
+
+    return {
+      items: items.map((row: Record<string, unknown>) => ({
+        ...row,
+        total_minor: String(row.total_minor),
+      })),
+      count: totales[0].count as number,
+      totalMinor: String(totales[0].total),
+    };
+  });
+}
+
+/**
+ * Listado general de ventas con los mismos filtros que `listQuotes` (VTA-14), sobre
+ * `converted_at` en vez de `created_at`: es la fecha que de verdad identifica cuándo se
+ * concretó la venta.
+ */
+export async function listSales(
+  context: SalesContext,
+  filter: DocumentListFilter,
+  restrictToOwner?: string,
+) {
+  return withTenantTx(context, async (tx) => {
+    const { where, params } = buildDocumentWhere(filter, "converted_at", restrictToOwner);
+    const limite = Math.min(Math.max(filter.limit ?? 50, 1), 200);
+
+    const { rows: items } = await tx.query(
+      `SELECT id, branch_id, patient_id, status, currency, total_minor, advisor_id, origin,
+              quote_id, converted_at
+         FROM sales.sale
+         ${where}
+         ORDER BY converted_at DESC
+         LIMIT ${limite}`,
+      params,
+    );
+    const { rows: totales } = await tx.query(
+      `SELECT count(*)::int AS count, COALESCE(sum(total_minor), 0) AS total
+         FROM sales.sale
+         ${where}`,
+      params,
+    );
+
+    return {
+      items: items.map((row: Record<string, unknown>) => ({
+        ...row,
+        total_minor: String(row.total_minor),
+      })),
+      count: totales[0].count as number,
+      totalMinor: String(totales[0].total),
+    };
+  });
+}
+
 /** Verifica que la suma de las líneas de una venta sea exactamente el total. */
 export async function assertSaleBalanced(tx: Tx, saleId: string): Promise<void> {
   const { rows } = await tx.query(

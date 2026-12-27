@@ -1851,6 +1851,15 @@ se cierra el último gap técnico pendiente de la lista detectada tras `HU-141` 
 `🔴` ni `🟡` por motivo técnico sin resolver (`RT-10` sigue `🟡`, pero deliberadamente acotado, no
 pendiente de decisión).
 
+## HU-145 — listado general de presupuestos y ventas con filtros (VTA-14)
+
+`GET /v1/sales/quotes` y `GET /v1/sales/sales`: filtran por estado, fecha, sucursal, asesor y
+cliente, y el total devuelto (`totalMinor`) es la suma de **todos** los documentos filtrados, no
+solo los de la página. Con alcance de cartera, cada vendedor solo ve lo propio (cruce contra
+`crm.patient.owner_user_id`, igual criterio que el resto del módulo). Era deuda ya documentada en
+`docs/cobertura-requisitos.md` desde la auditoría del 2026-12-26, no un gap nuevo. Con esto quedan
+4 requisitos `🟡` parciales en todo el relevamiento (`RT-10`, `PLN-07`, `VTA-11` y nada más).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
