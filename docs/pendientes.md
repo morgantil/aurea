@@ -4563,3 +4563,14 @@ uno. Tampoco queda historial de intentos ya resueltos (se borra al emitir con é
 momento hace falta auditar cuántas veces rechazó el proveedor antes de un éxito, hoy esa
 información no se conserva más allá del último rechazo. Con esto ya no queda ningún `🔴` en
 `docs/cobertura-requisitos.md`.
+
+## 2026-12-26 — `RT-10` parcialmente construido: cursor en el listado de clientes (`HU-143`)
+
+`GET /v1/crm/patients` ahora pagina por cursor (`(full_name, id)` keyset), no por `offset` — es
+el listado que el propio requisito usa como ejemplo ("con 50.000 clientes cargados"). El resto de
+los listados por `LIMIT`/`OFFSET` del sistema (bitácora de auditoría, listado de negocios de
+plataforma, segmentos de `engagement`, varios reportes) **no se tocaron**: convertir "todos los
+listados", como pide la letra completa de `RT-10`, a la vez hubiera sido una sola historia
+gigante sin verificación intermedia. Quedan como la continuación pendiente de `RT-10`, con
+`encodeCursor`/`decodeCursor` (`@aurea/kernel`) ya disponibles para que no haya que reinventar el
+formato de cursor cada vez.

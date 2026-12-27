@@ -93,18 +93,20 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
         q?: string;
         status?: string;
         limit?: string;
+        cursor?: string;
         format?: string;
       };
       const authed = request as AuthedRequest;
       const restrictToOwner = authed.iamEffectiveScope === "cartera" ? authed.iamUserId : undefined;
-      const pacientes = await searchPatients(contexto(request), {
+      const { patients: pacientes, nextCursor } = await searchPatients(contexto(request), {
         ...(query.q ? { query: query.q } : {}),
         ...(query.status ? { status: query.status as PatientStatus } : {}),
         ...(query.limit ? { limit: Number(query.limit) } : {}),
+        ...(query.cursor ? { cursor: query.cursor } : {}),
         ...(restrictToOwner ? { restrictToOwner } : {}),
       });
 
-      // exportación filtrada (CLI-12, HU-088): mismo filtro, mismo listado, otro formato.
+      // exportación filtrada (CLI-12, HU-088): mismo filtro, mismo listado (primera página), otro formato.
       if (query.format === "csv") {
         const ctx = contexto(request);
         await recordAccess(ctx, {
@@ -120,7 +122,7 @@ export async function crmRoutes(app: FastifyInstance): Promise<void> {
         return;
       }
 
-      reply.send({ patients: pacientes });
+      reply.send({ patients: pacientes, nextCursor });
     } catch (error) {
       fallo(reply, error);
     }

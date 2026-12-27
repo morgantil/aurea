@@ -114,6 +114,48 @@ describe("clientes", () => {
     }
   });
 
+  it("RT-10: pagina por cursor sin repetir ni saltear filas entre páginas", async () => {
+    const prefijo = `CursorRT10-${Date.now()}`;
+    for (let i = 0; i < 5; i += 1) {
+      const alta = await app.inject({
+        method: "POST",
+        url: "/v1/crm/patients",
+        headers,
+        payload: { fullName: `${prefijo} ${i}`, document: `${prefijo}-${i}` },
+      });
+      expect(alta.statusCode, JSON.stringify(alta.json())).toBe(201);
+    }
+
+    const vistos: string[] = [];
+    let cursor: string | null = null;
+    let paginas = 0;
+    do {
+      const url: string = cursor
+        ? `/v1/crm/patients?q=${encodeURIComponent(prefijo)}&limit=2&cursor=${encodeURIComponent(cursor)}`
+        : `/v1/crm/patients?q=${encodeURIComponent(prefijo)}&limit=2`;
+      const pagina = await app.inject({ method: "GET", url, headers });
+      expect(pagina.statusCode, JSON.stringify(pagina.json())).toBe(200);
+      const cuerpo = pagina.json() as { patients: { id: string }[]; nextCursor: string | null };
+      expect(cuerpo.patients.length).toBeLessThanOrEqual(2);
+      vistos.push(...cuerpo.patients.map((p) => p.id));
+      cursor = cuerpo.nextCursor;
+      paginas += 1;
+      expect(paginas).toBeLessThan(10); // corta si algo entra en loop infinito
+    } while (cursor);
+
+    expect(vistos.length).toBe(5);
+    expect(new Set(vistos).size).toBe(5); // sin repetidos entre páginas
+    expect(paginas).toBeGreaterThanOrEqual(3); // 5 filas de a 2 por página: 3 páginas
+
+    // un cursor ajeno (no generado por este endpoint) se rechaza, no se interpreta a ciegas
+    const cursorInvalido = await app.inject({
+      method: "GET",
+      url: "/v1/crm/patients?cursor=no-es-un-cursor-valido",
+      headers,
+    });
+    expect(cursorInvalido.statusCode, JSON.stringify(cursorInvalido.json())).toBe(400);
+  });
+
   it("devuelve la ficha con etiquetas y consentimientos", async () => {
     const response = await app.inject({
       method: "GET",

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { addDays, businessDate, FixedClock, millisecondsBetween, systemClock } from "./clock.ts";
 import { loadConfig } from "./config.ts";
 import { currentContext, requireContext, runWithContext } from "./context.ts";
+import { decodeCursor, encodeCursor } from "./cursor.ts";
 import { createEvent, InProcessBus } from "./events.ts";
 import {
   decide,
@@ -136,6 +137,20 @@ describe("configuración", () => {
       expect(issues.map((i) => i.variable)).toContain("DATABASE_URL");
       expect(issues.map((i) => i.variable)).toContain("SESSION_SECRET");
     }
+  });
+});
+
+describe("cursor de paginación (RT-10)", () => {
+  it("decodifica exactamente lo que encodeCursor generó", () => {
+    const cursor = encodeCursor({ n: "Gómez, Ana", i: "abc-123" });
+    expect(decodeCursor<{ n: string; i: string }>(cursor)).toEqual({
+      n: "Gómez, Ana",
+      i: "abc-123",
+    });
+  });
+
+  it("un cursor que no es propio se rechaza, no se interpreta a ciegas", () => {
+    expect(() => decodeCursor("no-es-base64url-json")).toThrow(/cursor inválido/);
   });
 });
 

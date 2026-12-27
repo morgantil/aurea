@@ -1828,6 +1828,16 @@ distinguir "el proveedor rechazó" de "falta certificado" (`PRECONDITION_FAILED`
 Con esto se cierra el último `🔴` de la cobertura: ya no queda ninguno (`docs/cobertura-
 requisitos.md`).
 
+## HU-143 — paginación por cursor del listado de clientes (RT-10, parcial)
+
+`GET /v1/crm/patients` paginaba con `LIMIT` pero sin forma de pedir una segunda página (ni
+`offset` ni cursor). Ahora acepta `?cursor=` y devuelve `nextCursor`, con keyset sobre
+`(full_name, id)` — inmune a inserciones entre páginas, a diferencia de un `offset` numérico.
+Primitivas nuevas `encodeCursor`/`decodeCursor` en `@aurea/kernel`, reutilizables. Alcance
+deliberadamente acotado al listado que el propio requisito usa como ejemplo ("con 50.000
+clientes"): el resto de los listados `LIMIT`/`OFFSET` del sistema sigue así, documentado en
+`pendientes.md` como continuación de `RT-10`.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

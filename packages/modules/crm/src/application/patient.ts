@@ -6,7 +6,15 @@
  */
 
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
-import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  createEvent,
+  decodeCursor,
+  DomainError,
+  encodeCursor,
+  type TenantId,
+  type UserId,
+  uuidv7,
+} from "@aurea/kernel";
 import { record } from "@aurea/module-audit";
 import { assertCanAdd } from "@aurea/module-billing";
 import {
@@ -133,12 +141,28 @@ export interface SearchInput {
   limit?: number;
   /** Alcance "cartera" (CLI-08, HU-087): solo clientes cuyo responsable es este usuario. */
   restrictToOwner?: string;
+  /** Página siguiente (RT-10): el cursor que devolvió la página anterior, nunca un `offset`. */
+  cursor?: string;
 }
 
-/** Búsqueda por nombre, documento o teléfono. Se resuelve en el servidor, nunca en el navegador. */
-export async function searchPatients(context: CrmContext, input: SearchInput = {}) {
+interface PatientCursor {
+  [key: string]: string;
+  n: string; // full_name de la última fila de la página anterior
+  i: string; // id, desempate de `n` repetido
+}
+
+/**
+ * Búsqueda por nombre, documento o teléfono (RT-10). Paginada por cursor, no por `offset`: con
+ * 50.000 clientes, pedir la página 500 por `offset` igual recorre las primeras 499 páginas antes
+ * de descartarlas — el cursor retoma directo desde `(full_name, id)` con el índice de `ORDER BY`.
+ */
+export async function searchPatients(
+  context: CrmContext,
+  input: SearchInput = {},
+): Promise<{ patients: unknown[]; nextCursor: string | null }> {
   const limite = Math.min(Math.max(input.limit ?? 20, 1), 100);
   const texto = input.query?.trim() ?? "";
+  const desde = input.cursor ? decodeCursor<PatientCursor>(input.cursor) : null;
 
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
@@ -148,11 +172,24 @@ export async function searchPatients(context: CrmContext, input: SearchInput = {
           AND ($1::text = '' OR full_name ILIKE '%' || $1 || '%' OR document LIKE '%' || $1 || '%' OR phone LIKE '%' || $1 || '%')
           AND ($2::text IS NULL OR status = $2)
           AND ($4::uuid IS NULL OR owner_user_id = $4)
-        ORDER BY full_name
+          AND ($5::text IS NULL OR (full_name, id) > ($5, $6::uuid))
+        ORDER BY full_name, id
         LIMIT $3`,
-      [texto, input.status ?? null, limite, input.restrictToOwner ?? null],
+      [
+        texto,
+        input.status ?? null,
+        limite,
+        input.restrictToOwner ?? null,
+        desde?.n ?? null,
+        desde?.i ?? null,
+      ],
     );
-    return rows;
+
+    const ultima = rows.at(-1) as { full_name: string; id: string } | undefined;
+    const nextCursor =
+      rows.length === limite && ultima ? encodeCursor({ n: ultima.full_name, i: ultima.id }) : null;
+
+    return { patients: rows, nextCursor };
   });
 }
 
