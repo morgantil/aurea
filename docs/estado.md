@@ -1798,6 +1798,13 @@ por negocio, solo horarios fijos no configurables por evento. Pasa de `🔴` a `
 silencio de marketing que ya existe en el código (`inQuietHours`, 21-9 UTC) queda hardcodeado como
 deuda técnica aparte, no resuelta por esta decisión.
 
+## `CLI-14`, `PLN-08`, `PLN-10` — diferidos por decisión (`ADR-028`)
+
+Verificado en el SIAP real: ningún vínculo familiar entre clientes, ninguna transferencia ni
+congelamiento de unidades de un plan existe en ninguna pantalla. Pasan de `🔴` a `⚪`. `PLN-07`
+(vencimiento) queda en `🟡`, no diferido: SIAP sí tiene los estados "Vencido"/"Suspendido por
+vencimiento" como antecedente parcial, aunque manuales.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

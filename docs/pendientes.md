@@ -4527,3 +4527,12 @@ en `packages/modules/comms/src/domain/message.ts` ya tiene un horario de silenci
 pero hardcodeado (21-9 UTC) en vez de leído de `app.setting` — viola la regla de no hardcodear
 configuración de negocio. Queda como deuda técnica a corregir en otra oportunidad, sin agregar la
 ventana por canal que SIAP tampoco tiene.
+
+## 2026-12-26 — `CLI-14`, `PLN-08`, `PLN-10` diferidos por no existir en SIAP (`ADR-028`)
+
+Se revisó "Grupos de pacientes" y la ficha de datos de un cliente (sin vínculo familiar con
+facturación/contacto compartido) y el combo "Cambiar estado" de un tratamiento con sesiones (sin
+transferir ni congelar entre sus 10 estados posibles). Los tres pasan a `⚪`. `PLN-07`
+(vencimiento) no se difiere: SIAP tiene los estados "Vencido"/"Suspendido por vencimiento" como
+antecedente parcial manual, así que queda en `🟡` para evaluarse como mejora de lo ya existente,
+no como feature inexistente.
