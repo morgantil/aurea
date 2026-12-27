@@ -1299,3 +1299,61 @@ describe("prorrateo al cambiar de plan desde la consola (HU-005.3)", () => {
     }).catch(() => undefined);
   });
 });
+
+describe("resolución del negocio por host (PLT-03, HU-144)", () => {
+  it("un host con ruta registrada rechaza un x-tenant-id de otro negocio", async () => {
+    const { withPlatformTx: tx } = await import("@aurea/db");
+    const sufijo = Date.now().toString(36);
+    const hostPropio = `plt03-${sufijo}.aurea.test`;
+
+    const { tenantIdPropio, tenantIdAjeno } = await tx(async (q) => {
+      const propio = await q.query(
+        `INSERT INTO platform.tenant (id, name, status) VALUES (gen_random_uuid(), 'PLT-03 propio', 'active') RETURNING id`,
+      );
+      const ajeno = await q.query(
+        `INSERT INTO platform.tenant (id, name, status) VALUES (gen_random_uuid(), 'PLT-03 ajeno', 'active') RETURNING id`,
+      );
+      await q.query(
+        `INSERT INTO platform.tenant_route (id, tenant_id, host, kind) VALUES (gen_random_uuid(), $1, $2, 'subdomain')`,
+        [propio.rows[0].id, hostPropio],
+      );
+      return {
+        tenantIdPropio: propio.rows[0].id as string,
+        tenantIdAjeno: ajeno.rows[0].id as string,
+      };
+    });
+
+    const sesionPropia = await crearSesionDePrueba(app, tenantIdPropio);
+    const sesionAjena = await crearSesionDePrueba(app, tenantIdAjeno);
+
+    // mismo host y mismo negocio: pasa
+    const correcto = await app.inject({
+      method: "GET",
+      url: "/v1/auth/me",
+      headers: { ...sesionPropia.headers, host: hostPropio },
+    });
+    expect(correcto.statusCode, JSON.stringify(correcto.json())).toBe(200);
+
+    // el host dice "propio", pero el header dice ser otro negocio: se rechaza
+    const mentiroso = await app.inject({
+      method: "GET",
+      url: "/v1/auth/me",
+      headers: { ...sesionAjena.headers, host: hostPropio },
+    });
+    expect(mentiroso.statusCode, JSON.stringify(mentiroso.json())).toBe(403);
+
+    // un host sin ninguna ruta registrada no tiene contra qué cruzar: sigue confiando en el header
+    const sinRuta = await app.inject({
+      method: "GET",
+      url: "/v1/auth/me",
+      headers: { ...sesionAjena.headers, host: `sin-ruta-${sufijo}.aurea.test` },
+    });
+    expect(sinRuta.statusCode, JSON.stringify(sinRuta.json())).toBe(200);
+
+    await tx(async (q) => {
+      await q.query("DELETE FROM platform.tenant_route WHERE tenant_id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdPropio]);
+      await q.query("DELETE FROM platform.tenant WHERE id = $1", [tenantIdAjeno]);
+    }).catch(() => undefined);
+  });
+});

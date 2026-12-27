@@ -35,7 +35,7 @@ import { inventoryRoutes } from "@aurea/module-inventory";
 import { orgRoutes, resolveSettings } from "@aurea/module-org";
 import { paymentsRoutes } from "@aurea/module-payments";
 import { planRoutes, catalogRoutes as plansCatalogRoutes } from "@aurea/module-plans";
-import { platformRoutes } from "@aurea/module-platform";
+import { platformRoutes, resolveTenantByHost } from "@aurea/module-platform";
 import { portalRoutes } from "@aurea/module-portal";
 import { recordsRoutes } from "@aurea/module-records";
 import { reportsRoutes } from "@aurea/module-reports";
@@ -129,6 +129,31 @@ export function buildServer() {
         status: 401,
       });
       return;
+    }
+
+    /**
+     * PLT-03 (resolución por host): si el host de la petición tiene una ruta registrada, el
+     * negocio que indica esa ruta tiene que coincidir con el `x-tenant-id` declarado — ya no
+     * alcanza con mandar el header de cualquier negocio para entrar a otro. Un host sin ruta
+     * (API llamada directo, por IP, o un negocio de prueba sin subdominio asignado) no permite
+     * cruzar nada: se sigue confiando en el header, igual que antes.
+     */
+    const host = request.headers.host;
+    if (host) {
+      try {
+        const tenantPorHost = await resolveTenantByHost(host);
+        if (tenantPorHost.tenantId !== tenantId) {
+          reply.code(403).type("application/problem+json").send({
+            title: "Negocio incorrecto",
+            detail: "el negocio indicado no corresponde al host de la petición",
+            status: 403,
+          });
+          return;
+        }
+      } catch {
+        // host sin ruta registrada (NOT_FOUND) u otro error de resolución: no hay nada contra qué
+        // cruzar, se sigue el camino de siempre.
+      }
     }
 
     const usuario = await sessionUser({ tenantId: tenantId as TenantId }, token);

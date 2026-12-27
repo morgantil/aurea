@@ -17,13 +17,13 @@ vieja):
 
 | Estado                                        | Cantidad | %      |
 | --------------------------------------------- | -------- | ------ |
-| ✅ Construido completo                        | 231      | 89,9 % |
-| 🟡 Parcial (construido, pero con un hueco)    | 6        | 2,3 %  |
+| ✅ Construido completo                        | 232      | 90,3 % |
+| 🟡 Parcial (construido, pero con un hueco)    | 5        | 1,9 %  |
 | 🔴 No existe                                  | 0        | 0 %    |
 | ⚪ Diferido / fuera de la medición de paridad | 20       | 7,8 %  |
 | **Total**                                     | **257**  | 100 %  |
 
-**El número para "qué falta de verdad"**: ya no quedan `🔴`, solo **6 requisitos (2,3 %)**
+**El número para "qué falta de verdad"**: ya no quedan `🔴`, solo **5 requisitos (1,9 %)**
 parciales todavía necesitan código. (`CLI-06` pasó de parcial a construido con `HU-136`,
 `VTA-12`/`VTA-13` de no existir a
 construidos con `HU-137`, `AUD-06` con `HU-138`, `AUD-07` con `HU-139`, `AUD-08` con `HU-140` y
@@ -44,7 +44,11 @@ lógica condicional y alertas por respuesta en fichas médicas, conciliación de
 transferencias entre cajas, ajuste posterior de una venta ya convertida — `ADR-029`. Con esto
 queda cerrado el relevamiento completo de los gaps detectados tras `HU-141`. `COB-10` (cola de
 reintentos fiscales, el único `🔴` que no necesitaba relevamiento en SIAP por ser técnico) se
-construyó con `HU-142` el mismo día — ya no queda ningún `🔴`.)
+construyó con `HU-142` el mismo día — ya no queda ningún `🔴`. `RT-10` sigue 🟡, ahora parcial en
+vez de totalmente pendiente, con `HU-143` (paginación por cursor del listado de clientes) y
+`PLT-02`/`PLT-03` pasaron de 🟡 a ✅ con `HU-144` (el guardián de sesión ahora cruza `x-tenant-id`
+contra el host real de la petición cuando hay una ruta registrada) — ambos eran gaps técnicos, no
+requirieron relevamiento de SIAP.)
 
 Los 20 "⚪" no son un solo tipo de cosa: 16 son alcance cerrado por decisión ya tomada y no se
 construyen hasta que cambie esa decisión (`ADR-016`, `ADR-017`, `ADR-022`, `ADR-025`, `ADR-027`,
@@ -73,7 +77,7 @@ ruta o la función exista y haga lo que el requisito pide.
 | Módulo                            | Reqs    | ✅      | 🟡    | 🔴    | ⚪     | Qué falta (si no está 100 %)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------------------------- | ------- | ------- | ----- | ----- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | RT — reglas transversales         | 14      | 13      | 1     | 0     | 0      | `RT-10`: con `HU-143` (2026-12-26), el listado de clientes (`GET /v1/crm/patients`, el ejemplo del propio requisito) ya pagina por cursor. El resto de los listados del sistema siguen por `LIMIT`/`OFFSET` — la letra completa ("todos los listados") no está cumplida, deliberadamente fuera de esta historia (`pendientes.md`).                                                                                                                                                                                                                                                                                         |
-| PLT — plataforma SaaS             | 12      | 10      | 2     | 0     | 0      | `PLT-02`/`PLT-03`: existe `resolveTenantByHost` en el módulo, pero la API real resuelve el negocio por la cabecera `x-tenant-id`, no por el host/subdominio de la petición — la función no está conectada al pipeline de requests.                                                                                                                                                                                                                                                                                                                                                                                         |
+| PLT — plataforma SaaS             | 12      | 12      | 0     | 0     | 0      | `PLT-02`/`PLT-03` construidos con `HU-144` (2026-12-26): el guardián de sesión cruza `x-tenant-id` contra `resolveTenantByHost` cuando el host tiene ruta registrada.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | IAM — identidad y permisos        | 14      | 14      | 0     | 0     | 0      | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | AGE — agenda                      | 20      | 20      | 0     | 0     | 0      | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | AUD — auditoría                   | 8       | 8       | 0     | 0     | 0      | `AUD-06` construido con `HU-138`, `AUD-07` con `HU-139`, `AUD-08` (exportación) con `HU-140` — módulo cerrado al 2026-12-26.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -95,7 +99,7 @@ ruta o la función exista y haga lo que el requisito pide.
 | RET — retención y fidelización    | 9       | 9       | 0     | 0     | 0      | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | RRH — recursos humanos            | 8       | 8       | 0     | 0     | 0      | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | VTA — ventas                      | 15      | 12      | 2     | 0     | 1      | `VTA-12`/`VTA-13` construidos con `HU-137` (2026-12-26). `VTA-15` (ajuste posterior de venta): verificado en el SIAP real, una venta convertida queda de solo lectura, sin forma de agregar o quitar líneas — diferido por decisión (`ADR-029`). `VTA-11` (devoluciones de venta): hay reversa de pago (`FIN`), no una devolución de línea de venta específica. `VTA-14` (listados con filtros): existe por paciente; un listado general de presupuestos/ventas con filtros por estado/fecha/sucursal/asesor en el propio módulo de ventas no se encontró (el reporte de ventas sí cubre parte de esto desde otro ángulo). |
-| **Total**                         | **257** | **231** | **6** | **0** | **20** |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Total**                         | **257** | **232** | **5** | **0** | **20** |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ### Lo que esta auditoría corrigió respecto al backlog ya conocido
 
@@ -111,10 +115,11 @@ ruta o la función exista y haga lo que el requisito pide.
   Ninguno estaba en `pendientes.md` ni en el backlog de SIAP — no se habían relevado todavía.
 - **Encontró dos parciales nuevos**: `CLI-06` (falta el estado "disconforme") y `VTA-11`/`VTA-14`
   (devolución de línea de venta y listado general de ventas/presupuestos, respectivamente).
-- **Encontró que `RT-10` y `PLT-02`/`PLT-03` no cumplen la letra del requisito**, aunque el
-  sistema funciona: paginación por `LIMIT`/`OFFSET` en vez de cursor, y resolución de tenant por
-  cabecera en vez de por host real. Ninguna rompe nada hoy, pero son la causa de que esos tres
-  requisitos no se puedan marcar 100 % cumplidos.
+- **Encontró que `RT-10` y `PLT-02`/`PLT-03` no cumplían la letra del requisito**, aunque el
+  sistema funcionaba: paginación por `LIMIT`/`OFFSET` en vez de cursor, y resolución de tenant por
+  cabecera en vez de por host real. Ninguna rompía nada, pero eran la causa de que esos tres
+  requisitos no se pudieran marcar 100 % cumplidos. `PLT-02`/`PLT-03` se cerraron con `HU-144`;
+  `RT-10` sigue parcial (solo el listado de clientes pagina por cursor, ver `HU-143`).
 
 Ninguno de estos seis hallazgos nuevos se agregó a `docs/pendientes.md` ni al backlog de SIAP:
 por instrucción explícita, esta auditoría es solo relevamiento y documentación, no decide

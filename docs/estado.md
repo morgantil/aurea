@@ -1838,6 +1838,19 @@ deliberadamente acotado al listado que el propio requisito usa como ejemplo ("co
 clientes"): el resto de los listados `LIMIT`/`OFFSET` del sistema sigue así, documentado en
 `pendientes.md` como continuación de `RT-10`.
 
+## HU-144 — resolución del negocio por host en el pipeline de requests (PLT-02/PLT-03)
+
+`resolveTenantByHost` existía (caché de 30s, invalidada por evento en `changeTenantStatus` y
+`closure.ts`) pero solo estaba conectada a `GET /v1/tenant/resolve`, no al guardián de sesión real
+que corre en cada request autenticado. Ahora, cuando el host de la petición tiene una ruta
+registrada en `platform.tenant_route`, el guardián cruza esa ruta contra el `x-tenant-id`
+declarado y rechaza con `403` si no coinciden — ya no alcanza con mandar el header de otro negocio
+para operar bajo su identidad. Un host sin ruta registrada (tenants sintéticos de prueba, llamadas
+directas por IP) sigue confiando en el header, igual que antes: no rompe nada existente. Con esto
+se cierra el último gap técnico pendiente de la lista detectada tras `HU-141` — ya no queda ningún
+`🔴` ni `🟡` por motivo técnico sin resolver (`RT-10` sigue `🟡`, pero deliberadamente acotado, no
+pendiente de decisión).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

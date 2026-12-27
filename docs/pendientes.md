@@ -4574,3 +4574,15 @@ listados", como pide la letra completa de `RT-10`, a la vez hubiera sido una sol
 gigante sin verificación intermedia. Quedan como la continuación pendiente de `RT-10`, con
 `encodeCursor`/`decodeCursor` (`@aurea/kernel`) ya disponibles para que no haya que reinventar el
 formato de cursor cada vez.
+
+## 2026-12-26 — `PLT-02`/`PLT-03` construidos: cruce de tenant por host en el guardián (`HU-144`)
+
+El guardián de sesión (`apps/api/src/server.ts`) ahora llama a `resolveTenantByHost` con el host
+de la petición cuando hay uno, y rechaza con `403` si ese host tiene una ruta registrada que
+apunta a un negocio distinto del `x-tenant-id` declarado. Un host sin ruta (tenants sintéticos de
+prueba sin fila en `platform.tenant`, llamadas directas por IP) no tiene nada contra qué cruzar:
+sigue el camino de siempre, sin romper la batería de pruebas existente. Con esto se cierra el
+último ítem de la lista de gaps técnicos detectados tras `HU-141` (`COB-10` con `HU-142`, `RT-10`
+parcial con `HU-143`, `PLT-02`/`PLT-03` con esta historia). Deliberadamente fuera de alcance:
+sacar `x-tenant-id` del contrato y resolver el negocio _solo_ por host — cambio mucho más grande,
+no es lo que este gap necesitaba.
