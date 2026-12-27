@@ -8,6 +8,7 @@ import type { TenantId } from "@aurea/kernel";
 import { dispatchDue, runAutomations } from "@aurea/module-comms";
 import { dispatchDueWebhooks, enqueueWebhookDeliveries } from "@aurea/module-integrations";
 import { expirePendingDeposits } from "@aurea/module-payments";
+import { expirePlans, sendExpiryNotices } from "@aurea/module-plans";
 import { finalizeClosures, listActiveTenantIds } from "@aurea/module-platform";
 import { sweepAuditRetention, sweepRetention } from "@aurea/module-retention";
 import { changeAppointmentStatus } from "@aurea/module-scheduling";
@@ -224,6 +225,55 @@ schedule({
             }),
           );
         }
+      }
+    }
+  },
+});
+
+/**
+ * Vencimiento de planes prepagos (PLN-07, HU-146): pasa a `'expired'` los planes activos cuya
+ * fecha ya pasó — el bloqueo de consumo por fecha ya existía antes; esto es el registro explícito
+ * (evento + bitácora) que faltaba.
+ */
+schedule({
+  name: "plans.expire",
+  run: async () => {
+    const tenantIds = await listActiveTenantIds();
+    for (const tenantId of tenantIds) {
+      const vencidos = await expirePlans({ tenantId: tenantId as TenantId });
+      if (vencidos.length > 0) {
+        console.log(
+          JSON.stringify({
+            nivel: "info",
+            evento: "plans.expire",
+            tenantId,
+            vencidos: vencidos.length,
+          }),
+        );
+      }
+    }
+  },
+});
+
+/**
+ * Aviso previo al vencimiento de un plan (PLN-07): corre antes que `plans.expire` en el mismo
+ * intervalo general — un plan que ya venció no necesita aviso, necesita el paso de arriba.
+ */
+schedule({
+  name: "plans.send_expiry_notices",
+  run: async () => {
+    const tenantIds = await listActiveTenantIds();
+    for (const tenantId of tenantIds) {
+      const enviados = await sendExpiryNotices({ tenantId: tenantId as TenantId });
+      if (enviados.length > 0) {
+        console.log(
+          JSON.stringify({
+            nivel: "info",
+            evento: "plans.send_expiry_notices",
+            tenantId,
+            enviados: enviados.length,
+          }),
+        );
       }
     }
   },

@@ -4599,3 +4599,13 @@ comportamiento preexistente no tocado por esta historia. Con esto quedan 4 requi
 parciales en todo `docs/cobertura-requisitos.md`: `RT-10` (paginación por cursor, acotada a
 clientes), `PLN-07` (vencimiento de planes sin automatismo) y `VTA-11` (devolución de línea de
 venta, hoy solo hay reversa de pago).
+
+## 2026-12-27 — `PLN-07` construido: vencimiento automático de planes con aviso previo (`HU-146`)
+
+Dos trabajos programados nuevos en `apps/worker`: `plans.send_expiry_notices` (aviso
+transaccional único por plan, solo con saldo disponible, 7 días antes por defecto — parámetro de
+la función, no configuración de negocio, ver la historia) y `plans.expire` (pasa `status` a
+`'expired'` en los planes vencidos, con evento y bitácora). El bloqueo de consumo por fecha vencida
+ya existía desde antes (`assertNotExpired`) y no cambió. Con esto quedan 3 requisitos `🟡`
+parciales en todo `docs/cobertura-requisitos.md`: `RT-10` (paginación por cursor, acotada a
+clientes) y `VTA-11` (devolución de línea de venta, hoy solo hay reversa de pago).

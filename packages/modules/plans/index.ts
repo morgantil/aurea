@@ -1,8 +1,9 @@
 /**
  * Módulo de planes prepagos de sesiones del cliente (PLN).
- * Cubre los 7 requisitos Must (`PLN-01` a `06`, `09`, `HU-098`): catálogo, alta, detalle,
- * movimientos, consumo vinculado a turno/profesional y la excepción de consumo sin saldo.
- * `PLN-07`/`08`/`10` (vencimiento, transferencia, congelamiento) quedan fuera de alcance.
+ * Cubre los 8 requisitos Must/Should (`PLN-01` a `07`, `09`, `HU-098`/`HU-146`): catálogo, alta,
+ * detalle, movimientos, consumo vinculado a turno/profesional, la excepción de consumo sin saldo
+ * y el vencimiento automático con aviso previo. `PLN-08`/`10` (transferencia, congelamiento)
+ * quedan fuera de alcance (`ADR-028`).
  */
 
 export {
@@ -16,6 +17,7 @@ export {
   type ConsumeSessionInput,
   type ConsumeSessionResult,
   consumeSession,
+  expirePlans,
   type IssuePlanInput,
   issuePlan,
   listPlansForPatient,
@@ -26,6 +28,7 @@ export {
   planDetail,
   planMovements,
   reverseConsumption,
+  sendExpiryNotices,
 } from "./src/application/plan.ts";
 export {
   assertBranchAllowed,

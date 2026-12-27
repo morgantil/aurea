@@ -8,6 +8,8 @@
 
 import { publishEvent, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { record } from "@aurea/module-audit";
+import { enqueueMessage } from "@aurea/module-comms";
 import { assertPatientInCartera } from "@aurea/module-crm";
 import { chargePenalty } from "@aurea/module-finance";
 import {
@@ -450,4 +452,90 @@ export async function reverseConsumption(
 
     return { reversalId, availableUnits };
   });
+}
+
+const EXPIRY_NOTICE_DAYS_BEFORE = 7;
+
+/**
+ * Vence por fecha los planes activos cuyo plazo ya pasó (PLN-07): el bloqueo de consumo
+ * (`assertNotExpired`, por fecha) ya existía desde antes; lo que faltaba era el registro
+ * explícito — `status` pasa a `'expired'` (reservado para esto desde `0002-plan-emitido.sql`),
+ * con evento y bitácora — en vez de que la fecha vencida quede como el único rastro.
+ */
+export async function expirePlans(
+  context: PlansContext,
+): Promise<{ planId: string; patientId: string }[]> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `UPDATE plans.plan
+          SET status = 'expired', updated_at = now(), version = version + 1
+        WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at < now()
+        RETURNING id, patient_id`,
+    );
+    for (const fila of rows) {
+      await publishEvent(
+        tx,
+        createEvent({
+          type: "plans.plan.expired",
+          tenantId: context.tenantId,
+          payload: { planId: fila.id, patientId: fila.patient_id },
+        }),
+      );
+      await record(tx, context, {
+        action: "plans.plan.expired",
+        entityType: "plans.plan",
+        entityId: fila.id,
+        detail: { after: { status: "expired" } },
+      });
+    }
+    return rows.map((fila: Record<string, unknown>) => ({
+      planId: fila.id as string,
+      patientId: fila.patient_id as string,
+    }));
+  });
+}
+
+/**
+ * Aviso previo al vencimiento (PLN-07): un mensaje transaccional, una sola vez por plan
+ * (`expiry_notice_sent_at`), solo si todavía quedan unidades sin consumir — un plan ya agotado
+ * no necesita aviso de que además va a vencer.
+ */
+export async function sendExpiryNotices(
+  context: PlansContext,
+  daysBefore: number = EXPIRY_NOTICE_DAYS_BEFORE,
+): Promise<{ planId: string; patientId: string; messageId: string }[]> {
+  const candidatos = await withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT p.id, p.patient_id, p.expires_at,
+              COALESCE((SELECT sum(m.units) FROM plans.plan_movement m WHERE m.plan_id = p.id), 0)
+                AS available
+         FROM plans.plan p
+        WHERE p.status = 'active'
+          AND p.expires_at IS NOT NULL
+          AND p.expiry_notice_sent_at IS NULL
+          AND p.expires_at <= now() + ($1 || ' days')::interval
+          AND COALESCE((SELECT sum(m.units) FROM plans.plan_movement m WHERE m.plan_id = p.id), 0) > 0`,
+      [daysBefore],
+    );
+    return rows as { id: string; patient_id: string; expires_at: string; available: number }[];
+  });
+
+  const resultado: { planId: string; patientId: string; messageId: string }[] = [];
+  for (const plan of candidatos) {
+    const vencimiento = new Date(plan.expires_at).toLocaleDateString("es-AR");
+    const { messageId } = await enqueueMessage(context, {
+      patientId: plan.patient_id,
+      channel: "email",
+      kind: "transactional",
+      subject: "Tu plan está por vencer",
+      body: `Tu plan vence el ${vencimiento} y todavía te quedan ${plan.available} sesión(es) sin usar.`,
+    });
+    await withTenantTx(context, async (tx) => {
+      await tx.query("UPDATE plans.plan SET expiry_notice_sent_at = now() WHERE id = $1", [
+        plan.id,
+      ]);
+    });
+    resultado.push({ planId: plan.id, patientId: plan.patient_id, messageId });
+  }
+  return resultado;
 }

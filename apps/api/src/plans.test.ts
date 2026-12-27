@@ -677,3 +677,103 @@ describe("alcance de cartera en planes (HU-098)", () => {
     expect(res.json().definitions.length).toBeGreaterThan(0);
   });
 });
+
+describe("vencimiento automático (PLN-07, HU-146)", () => {
+  let patientConEmail = "";
+
+  beforeAll(async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: {
+        fullName: "Paciente con aviso",
+        email: `aviso-${Date.now().toString(36)}@test.aurea`,
+      },
+    });
+    patientConEmail = res.json().patientId;
+  });
+
+  it("un plan cuya fecha ya pasó queda 'expired' con evento y bitácora", async () => {
+    const { expirePlans } = await import("@aurea/module-plans");
+    const { withTenantTx } = await import("@aurea/db");
+
+    const definicion = await crearDefinicion({ name: "Paquete a vencer", totalUnits: 3 });
+    const emision = await emitirPlan(patient, definicion.json().id);
+    const planId = emision.json().id;
+
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query("UPDATE plans.plan SET expires_at = now() - interval '1 day' WHERE id = $1", [
+        planId,
+      ]),
+    );
+
+    const vencidos = await expirePlans({ tenantId: tenantId as never });
+    expect(vencidos.map((v) => v.planId)).toContain(planId);
+
+    const detalle = await app.inject({ method: "GET", url: `/v1/plans/${planId}`, headers });
+    expect(detalle.json().status).toBe("expired");
+
+    const historial = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/plans.plan/${planId}`,
+      headers,
+    });
+    expect(
+      historial
+        .json()
+        .history.some((fila: { action: string }) => fila.action === "plans.plan.expired"),
+    ).toBe(true);
+
+    // correr de nuevo no lo vuelve a tocar: ya no está 'active'
+    const segunda = await expirePlans({ tenantId: tenantId as never });
+    expect(segunda.map((v) => v.planId)).not.toContain(planId);
+  });
+
+  it("avisa una sola vez antes de vencer, solo si quedan unidades sin consumir", async () => {
+    const { sendExpiryNotices } = await import("@aurea/module-plans");
+    const { withTenantTx } = await import("@aurea/db");
+
+    const definicion = await crearDefinicion({ name: "Paquete con aviso", totalUnits: 2 });
+    const emision = await emitirPlan(patientConEmail, definicion.json().id);
+    const planId = emision.json().id;
+
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query("UPDATE plans.plan SET expires_at = now() + interval '2 days' WHERE id = $1", [
+        planId,
+      ]),
+    );
+
+    const primeraVez = await sendExpiryNotices({ tenantId: tenantId as never }, 7);
+    expect(primeraVez.map((n) => n.planId)).toContain(planId);
+
+    // ya se avisó: correr de nuevo no lo manda otra vez
+    const segundaVez = await sendExpiryNotices({ tenantId: tenantId as never }, 7);
+    expect(segundaVez.map((n) => n.planId)).not.toContain(planId);
+  });
+
+  it("sin unidades disponibles, no avisa aunque esté por vencer", async () => {
+    const { sendExpiryNotices } = await import("@aurea/module-plans");
+    const { withTenantTx } = await import("@aurea/db");
+
+    const definicion = await crearDefinicion({ name: "Paquete agotado", totalUnits: 1 });
+    const emision = await emitirPlan(patientConEmail, definicion.json().id);
+    const planId = emision.json().id;
+    const turno = await crearTurnoAtendido(patientConEmail, BRANCH, PROFESSIONAL);
+    await app.inject({
+      method: "POST",
+      url: `/v1/plans/${planId}/consume`,
+      headers,
+      payload: { appointmentId: turno },
+    });
+
+    await withTenantTx({ tenantId: tenantId as never }, (tx) =>
+      tx.query("UPDATE plans.plan SET expires_at = now() + interval '2 days' WHERE id = $1", [
+        planId,
+      ]),
+    );
+
+    const avisos = await sendExpiryNotices({ tenantId: tenantId as never }, 7);
+    expect(avisos.map((n) => n.planId)).not.toContain(planId);
+  });
+});

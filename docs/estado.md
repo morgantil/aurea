@@ -1860,6 +1860,14 @@ solo los de la página. Con alcance de cartera, cada vendedor solo ve lo propio 
 `docs/cobertura-requisitos.md` desde la auditoría del 2026-12-26, no un gap nuevo. Con esto quedan
 4 requisitos `🟡` parciales en todo el relevamiento (`RT-10`, `PLN-07`, `VTA-11` y nada más).
 
+## HU-146 — vencimiento automático de planes con aviso previo (PLN-07)
+
+`plans.expire` (trabajo programado) pasa `status` a `'expired'` en los planes activos ya vencidos
+por fecha, con evento `plans.plan.expired` y bitácora — el bloqueo de consumo por fecha ya
+existía (`assertNotExpired`), lo que faltaba era el registro explícito. `plans.send_expiry_notices`
+manda un aviso transaccional único por plan, solo si todavía tiene unidades sin consumir. Con esto
+quedan 3 requisitos `🟡` parciales en todo el relevamiento (`RT-10` y `VTA-11`, nada más).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

@@ -21,6 +21,7 @@
     "@aurea/module-integrations": "workspace:*",
     "@aurea/module-inventory": "workspace:*",
     "@aurea/module-payments": "workspace:*",
+    "@aurea/module-plans": "workspace:*",
     "@aurea/module-platform": "workspace:*",
     "@aurea/module-scheduling": "workspace:*",
     "@aurea/module-retention": "workspace:*",
