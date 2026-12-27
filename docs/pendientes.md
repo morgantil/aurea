@@ -4536,3 +4536,19 @@ transferir ni congelar entre sus 10 estados posibles). Los tres pasan a `⚪`. `
 (vencimiento) no se difiere: SIAP tiene los estados "Vencido"/"Suspendido por vencimiento" como
 antecedente parcial manual, así que queda en `🟡` para evaluarse como mejora de lo ya existente,
 no como feature inexistente.
+
+## 2026-12-26 — `REG-04`, `REG-11`, `FIN-19`, `FIN-20`, `VTA-15` diferidos por no existir en SIAP (`ADR-029`)
+
+Se completó el relevamiento en vivo de los últimos gaps funcionales pendientes tras `HU-141`. Se
+revisó el constructor de fichas médicas (Administración → Operación → "Ficha medica"): 27 campos
+independientes, sin lógica condicional entre campos ni alertas configurables por respuesta
+(`REG-04`, `REG-11`). Se revisó Administración → Caja y la pantalla operativa de Caja
+(`/do.php?controller=cashier`): es un registro de movimientos por método de pago, "Transferencia"
+es solo un método de pago más, no existe conciliación contra banco/proveedor ni transferencia
+entre cajas con doble registro y confirmación de recepción (`FIN-19`, `FIN-20`). Se revisó un
+presupuesto convertido en venta (`#5874`, estado CONVERTIDO): la pantalla queda de solo lectura
+(Ver/E-Mail/Imprimir/Facturar/Mercado Pago/Duplicar), sin edición de líneas (`VTA-15`). Los cinco
+pasan de `🔴` a `⚪`. Con esto se cierra el relevamiento completo de los gaps detectados tras
+`HU-141`: no queda ningún punto funcional sin verificar contra SIAP real. El único `🔴` restante
+(`COB-10`) es un gap técnico (falta la cola de reintentos fiscales en el código), no uno
+funcional, así que no requiere relevamiento en SIAP.

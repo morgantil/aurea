@@ -1805,6 +1805,17 @@ congelamiento de unidades de un plan existe en ninguna pantalla. Pasan de `🔴`
 (vencimiento) queda en `🟡`, no diferido: SIAP sí tiene los estados "Vencido"/"Suspendido por
 vencimiento" como antecedente parcial, aunque manuales.
 
+## `REG-04`, `REG-11`, `FIN-19`, `FIN-20`, `VTA-15` — diferidos por decisión (`ADR-029`)
+
+Verificado en el SIAP real: el constructor de fichas médicas es un listado plano de campos
+independientes (sin lógica condicional ni alertas por respuesta); la pantalla de Caja registra
+movimientos por método de pago sin conciliación contra banco/proveedor ni transferencia entre
+cajas con doble registro; y un presupuesto convertido en venta queda de solo lectura, sin forma de
+agregar o quitar líneas. Ninguno tiene equivalente real en SIAP. Pasan de `🔴` a `⚪`. Con esto
+queda cerrado el relevamiento completo de los gaps funcionales detectados tras `HU-141`: el único
+`🔴` que queda es `COB-10`, que es técnico (falta la cola de reintentos en el código), no
+funcional.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
