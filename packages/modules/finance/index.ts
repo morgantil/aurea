@@ -11,6 +11,7 @@ export {
 } from "./src/application/collections.ts";
 export {
   FakeFiscalProvider,
+  fiscalInvoiceStatus,
   type FiscalInvoiceContext,
   type FiscalPort,
   getFiscalInvoiceForSale,

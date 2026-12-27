@@ -1813,8 +1813,20 @@ movimientos por método de pago sin conciliación contra banco/proveedor ni tran
 cajas con doble registro; y un presupuesto convertido en venta queda de solo lectura, sin forma de
 agregar o quitar líneas. Ninguno tiene equivalente real en SIAP. Pasan de `🔴` a `⚪`. Con esto
 queda cerrado el relevamiento completo de los gaps funcionales detectados tras `HU-141`: el único
-`🔴` que queda es `COB-10`, que es técnico (falta la cola de reintentos en el código), no
-funcional.
+`🔴` que quedaba era `COB-10`, técnico (no necesitaba relevamiento en SIAP) — resuelto con
+`HU-142` el mismo día.
+
+## HU-142 — cola de reintentos fiscales (COB-10)
+
+`issueFiscalInvoice` (`COB-08/09`, `HU-120`) era una llamada sincrónica: si el proveedor fiscal
+rechazaba, el error se perdía sin dejar rastro. Ahora un rechazo queda en
+`finance.fiscal_invoice_attempt` (intentos, último error), visible por
+`GET /v1/finance/sales/:id/fiscal-invoice/status` (`issued`/`rejected`/`none`, nunca 404).
+Reintentar es volver a llamar la misma ruta de emisión: el número solo lo asigna el proveedor al
+tener éxito, así que no hay forma de duplicarlo. Código nuevo `PROVIDER_REJECTED` (502) para
+distinguir "el proveedor rechazó" de "falta certificado" (`PRECONDITION_FAILED`, ya existente).
+Con esto se cierra el último `🔴` de la cobertura: ya no queda ninguno (`docs/cobertura-
+requisitos.md`).
 
 ## Próximos pasos
 

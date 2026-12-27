@@ -4552,3 +4552,14 @@ pasan de `🔴` a `⚪`. Con esto se cierra el relevamiento completo de los gaps
 `HU-141`: no queda ningún punto funcional sin verificar contra SIAP real. El único `🔴` restante
 (`COB-10`) es un gap técnico (falta la cola de reintentos fiscales en el código), no uno
 funcional, así que no requiere relevamiento en SIAP.
+
+## 2026-12-26 — `COB-10` construido: cola de reintentos fiscales (`HU-142`)
+
+`finance.fiscal_invoice_attempt` guarda el intento rechazado (venta, intentos, último error) hasta
+que se reintenta con éxito, momento en el que se borra. No hay reintento automático programado
+(cron/worker): el requisito pide poder reintentar, no que el sistema lo haga solo — un reintento
+automático queda fuera de alcance de `HU-142`, anotado acá por si en el futuro se decide agregar
+uno. Tampoco queda historial de intentos ya resueltos (se borra al emitir con éxito) — si en algún
+momento hace falta auditar cuántas veces rechazó el proveedor antes de un éxito, hoy esa
+información no se conserva más allá del último rechazo. Con esto ya no queda ningún `🔴` en
+`docs/cobertura-requisitos.md`.

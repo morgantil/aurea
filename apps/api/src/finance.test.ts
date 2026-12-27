@@ -1,6 +1,7 @@
 /**
  * Pruebas de aceptación de finanzas: cargo, cobro, saldo, caja y el invariante del libro.
  */
+import { FakeFiscalProvider, type FiscalPort, setFiscalPort } from "@aurea/module-finance";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "./server.ts";
 import { crearSesionDePrueba } from "./test-helpers.ts";
@@ -592,6 +593,80 @@ describe("comprobante fiscal contra el adaptador simulado (COB-08/COB-09, HU-120
     expect(
       porCliente.json().fiscalInvoices.some((f: { sale_id: string }) => f.sale_id === saleId),
     ).toBe(true);
+  });
+
+  it("una venta sin ningún intento fiscal tiene estado 'none'", async () => {
+    const branchId = await crearSucursalPropia();
+    const saleId = await crearVenta(branchId, "50.00");
+
+    const estado = await app.inject({
+      method: "GET",
+      url: `/v1/finance/sales/${saleId}/fiscal-invoice/status`,
+      headers,
+    });
+    expect(estado.statusCode, JSON.stringify(estado.json())).toBe(200);
+    expect(estado.json()).toEqual({ status: "none" });
+  });
+
+  it("COB-10: un rechazo del proveedor queda visible y reintentar sin duplicar el número", async () => {
+    const vigencia = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+    const branchId = await crearSucursalPropia(vigencia);
+    const saleId = await crearVenta(branchId, "200.00");
+
+    class RechazaUnaVez extends FakeFiscalProvider implements FiscalPort {
+      private rechazada = false;
+      override async issueInvoice(input: Parameters<FiscalPort["issueInvoice"]>[0]) {
+        if (!this.rechazada) {
+          this.rechazada = true;
+          throw new Error("proveedor fiscal caído");
+        }
+        return super.issueInvoice(input);
+      }
+    }
+    setFiscalPort(new RechazaUnaVez());
+
+    try {
+      const rechazo = await app.inject({
+        method: "POST",
+        url: `/v1/finance/sales/${saleId}/fiscal-invoice`,
+        headers,
+      });
+      expect(rechazo.statusCode, JSON.stringify(rechazo.json())).toBe(502);
+      expect(rechazo.json().code).toBe("PROVIDER_REJECTED");
+
+      const pendiente = await app.inject({
+        method: "GET",
+        url: `/v1/finance/sales/${saleId}/fiscal-invoice/status`,
+        headers,
+      });
+      expect(pendiente.statusCode, JSON.stringify(pendiente.json())).toBe(200);
+      expect(pendiente.json()).toMatchObject({ status: "rejected", attempts: 1 });
+
+      const reintento = await app.inject({
+        method: "POST",
+        url: `/v1/finance/sales/${saleId}/fiscal-invoice`,
+        headers,
+      });
+      expect(reintento.statusCode, JSON.stringify(reintento.json())).toBe(201);
+
+      const emitido = await app.inject({
+        method: "GET",
+        url: `/v1/finance/sales/${saleId}/fiscal-invoice/status`,
+        headers,
+      });
+      expect(emitido.statusCode, JSON.stringify(emitido.json())).toBe(200);
+      expect(emitido.json()).toMatchObject({ status: "issued", number: reintento.json().number });
+
+      // no quedó ningún intento rechazado pendiente, y no hay dos comprobantes para la misma venta
+      const porVenta = await app.inject({
+        method: "GET",
+        url: `/v1/finance/sales/${saleId}/fiscal-invoice`,
+        headers,
+      });
+      expect(porVenta.json().provider_number).toBe(reintento.json().number);
+    } finally {
+      setFiscalPort(new FakeFiscalProvider());
+    }
   });
 });
 

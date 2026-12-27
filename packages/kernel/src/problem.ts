@@ -23,6 +23,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   NOT_FOUND: 404,
   CONFLICT: 409,
   PRECONDITION_FAILED: 412,
+  PROVIDER_REJECTED: 502,
   MONEY_CURRENCY_MISMATCH: 422,
   MONEY_INVALID_AMOUNT: 422,
   PRORATE_INVALID_INPUT: 422,
@@ -40,6 +41,7 @@ const TITLES: Record<string, string> = {
   NOT_FOUND: "No encontrado",
   CONFLICT: "Conflicto",
   PRECONDITION_FAILED: "Condición previa no cumplida",
+  PROVIDER_REJECTED: "Proveedor externo rechazó la operación",
   INTERNAL: "Error interno",
 };
 

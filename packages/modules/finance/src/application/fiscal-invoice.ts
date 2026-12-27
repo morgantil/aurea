@@ -89,13 +89,51 @@ export async function issueFiscalInvoice(context: FiscalInvoiceContext, saleId: 
 
   const taxId = await patientTaxId(context, venta.patient_id);
   const totalMinor = BigInt(venta.total_minor);
-  const emitido = await fiscalPort.issueInvoice({
-    totalMinor,
-    currency: venta.currency,
-    customerTaxId: taxId ?? "",
-    concept: `Venta ${saleId}`,
-    reference: saleId,
-  });
+
+  let emitido: { number: string; cae: string };
+  try {
+    emitido = await fiscalPort.issueInvoice({
+      totalMinor,
+      currency: venta.currency,
+      customerTaxId: taxId ?? "",
+      concept: `Venta ${saleId}`,
+      reference: saleId,
+    });
+  } catch (error) {
+    const lastError = error instanceof Error ? error.message : String(error);
+    await withTenantTx(context, async (tx) => {
+      await tx.query(
+        `INSERT INTO finance.fiscal_invoice_attempt
+           (tenant_id, id, sale_id, branch_id, legal_entity_id, attempts, last_error, created_by)
+         VALUES ($1,$2,$3,$4,$5,1,$6,$7)
+         ON CONFLICT (tenant_id, sale_id) DO UPDATE SET
+           attempts = finance.fiscal_invoice_attempt.attempts + 1,
+           last_error = EXCLUDED.last_error,
+           updated_at = now()`,
+        [
+          context.tenantId,
+          uuidv7(),
+          saleId,
+          venta.branch_id,
+          config.legalEntityId,
+          lastError,
+          context.userId ?? null,
+        ],
+      );
+      await publishEvent(
+        tx,
+        createEvent({
+          type: "finance.fiscal_invoice.rejected",
+          tenantId: context.tenantId,
+          payload: { saleId, lastError },
+        }),
+      );
+    });
+    throw new DomainError("PROVIDER_REJECTED", "el proveedor fiscal rechazó la emisión", {
+      saleId,
+      lastError,
+    });
+  }
 
   return withTenantTx(context, async (tx) => {
     const id = uuidv7();
@@ -116,6 +154,11 @@ export async function issueFiscalInvoice(context: FiscalInvoiceContext, saleId: 
       ],
     );
 
+    await tx.query(
+      "DELETE FROM finance.fiscal_invoice_attempt WHERE tenant_id = $1 AND sale_id = $2",
+      [context.tenantId, saleId],
+    );
+
     await publishEvent(
       tx,
       createEvent({
@@ -132,6 +175,39 @@ export async function issueFiscalInvoice(context: FiscalInvoiceContext, saleId: 
       cae: emitido.cae,
       totalMinor: totalMinor.toString(),
     };
+  });
+}
+
+/**
+ * Estado visible del comprobante fiscal de una venta (COB-10): `issued` si ya se emitió,
+ * `rejected` si hay un intento pendiente de reintentar, `none` si nunca se intentó.
+ */
+export async function fiscalInvoiceStatus(context: FiscalInvoiceContext, saleId: string) {
+  return withTenantTx(context, async (tx) => {
+    const emitido = await tx.query(
+      `SELECT id AS fiscal_invoice_id, provider_number AS number, cae,
+              total_minor::text AS total_minor, issued_at
+         FROM finance.fiscal_invoice WHERE sale_id = $1`,
+      [saleId],
+    );
+    if (emitido.rows[0]) {
+      return { status: "issued" as const, ...emitido.rows[0] };
+    }
+
+    const rechazado = await tx.query(
+      "SELECT attempts, last_error, updated_at FROM finance.fiscal_invoice_attempt WHERE sale_id = $1",
+      [saleId],
+    );
+    if (rechazado.rows[0]) {
+      return {
+        status: "rejected" as const,
+        attempts: rechazado.rows[0].attempts as number,
+        lastError: rechazado.rows[0].last_error as string,
+        updatedAt: rechazado.rows[0].updated_at,
+      };
+    }
+
+    return { status: "none" as const };
   });
 }
 

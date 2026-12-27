@@ -147,6 +147,7 @@ describe("problem+json", () => {
     expect(problem.requestId).toBe("req-9");
     expect(statusForCode("CONFLICT")).toBe(409);
     expect(statusForCode("DESCONOCIDO")).toBe(500);
+    expect(statusForCode("PROVIDER_REJECTED")).toBe(502);
   });
 
   it("no revela el detalle interno en producción", () => {

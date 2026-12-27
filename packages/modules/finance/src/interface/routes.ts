@@ -15,6 +15,7 @@ import { recordAccess } from "@aurea/module-audit";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  fiscalInvoiceStatus,
   getFiscalInvoiceForSale,
   issueFiscalInvoice,
   listFiscalInvoicesForPatient,
@@ -158,6 +159,17 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
         });
       }
       reply.send(resultado);
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /** Estado visible del comprobante fiscal (COB-10, HU-142): nunca 404, a diferencia de arriba. */
+  app.get("/v1/finance/sales/:id/fiscal-invoice/status", async (request, reply) => {
+    try {
+      await requirePermission("finance.fiscal_invoice.read")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      reply.send(await fiscalInvoiceStatus(contexto(request), id));
     } catch (error) {
       fallo(reply, error);
     }
