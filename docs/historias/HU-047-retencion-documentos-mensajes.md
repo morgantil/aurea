@@ -1,9 +1,9 @@
-| Campo        | Valor      |
-| ------------ | ---------- |
-| **Módulo**   | RETENTION  |
+| Campo         | Valor                                                  |
+| ------------- | ------------------------------------------------------ |
+| **Módulo**    | RETENTION                                              |
 | **Prioridad** | Deuda técnica (sin requisito numerado — ver Supuestos) |
-| **Estado**   | lista      |
-| **Cubre**    | —          |
+| **Estado**    | lista                                                  |
+| **Cubre**     | —                                                      |
 
 ## Propósito
 

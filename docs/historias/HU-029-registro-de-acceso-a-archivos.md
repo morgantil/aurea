@@ -47,4 +47,4 @@ Escenario: la descarga queda registrada
 ## Fuera de alcance
 
 - Documentar retroactivamente DOC-01 a DOC-06 y DOC-08 (deuda anotada en `pendientes.md`).
-- Versionado de archivo (DOC-05, *Could*).
+- Versionado de archivo (DOC-05, _Could_).

@@ -1,9 +1,9 @@
-| Campo        | Valor   |
-| ------------ | ------- |
-| **Módulo**   | AGE (interfaz) + AGE-04 (recursos, backend) |
+| Campo         | Valor                                         |
+| ------------- | --------------------------------------------- |
+| **Módulo**    | AGE (interfaz) + AGE-04 (recursos, backend)   |
 | **Prioridad** | Should (`AGE-12`, `AGE-13`) / Must (`AGE-04`) |
-| **Estado**   | lista   |
-| **Cubre**    | `AGE-04`, `AGE-12`, `AGE-13` |
+| **Estado**    | lista                                         |
+| **Cubre**     | `AGE-04`, `AGE-12`, `AGE-13`                  |
 
 ## Propósito
 
@@ -12,7 +12,7 @@ Reserva atómica de varios recursos (`AGE-04`), series de turnos (`AGE-12`) y li
 pantalla: `apps/web` solo agendaba un turno simple. Esta historia agrega esas tres pantallas.
 
 De las tres, `AGE-04` tenía además un hueco de backend: la tabla `scheduling.resource` (salas,
-camillas, equipos) existía y ya se podía *referenciar* al agendar (`resourceId`/`resourceIds`),
+camillas, equipos) existía y ya se podía _referenciar_ al agendar (`resourceId`/`resourceIds`),
 pero no había ninguna ruta para **darlos de alta ni listarlos** — nadie podía cargar un recurso
 sin escribir SQL a mano, el mismo hueco que ya se había encontrado y cerrado para profesionales
 (`HU-025`). Esta historia lo cierra igual.
@@ -29,6 +29,7 @@ GET /v1/scheduling/resources?branchId=...
 ```
 
 El resto ya existía, sin cambios de forma:
+
 - `POST /v1/scheduling/appointments` con `resourceIds: string[]` (`AGE-04`)
 - `POST /v1/scheduling/appointments/series`, `GET .../series/:id`, `POST .../series/:id/cancel` (`AGE-12`)
 - `POST /v1/scheduling/waitlist`, `GET /v1/scheduling/waitlist`, `GET /v1/scheduling/waitlist/matches`, `POST /v1/scheduling/waitlist/:id/cancel` (`AGE-13`)

@@ -1,9 +1,9 @@
-| Campo        | Valor   |
-| ------------ | ------- |
-| **Módulo**   | payments (nuevo) + POR + FIN |
-| **Prioridad** | Should (`POR-04`) |
-| **Estado**   | lista   |
-| **Cubre**    | `POR-04` (alcance: saldo, no seña) |
+| Campo         | Valor                              |
+| ------------- | ---------------------------------- |
+| **Módulo**    | payments (nuevo) + POR + FIN       |
+| **Prioridad** | Should (`POR-04`)                  |
+| **Estado**    | lista                              |
+| **Cubre**     | `POR-04` (alcance: saldo, no seña) |
 
 ## Propósito
 

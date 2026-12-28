@@ -63,7 +63,7 @@ Escenario: no se da de baja al último administrador
   resuelve siempre como si fuera de todo el negocio — otro hallazgo de hoy, pero resolverlo
   implica diseñar esa propiedad desde cero, no es parte de dar de baja a alguien). Lo que sí tiene
   un dato real para actuar — los turnos futuros de un profesional — se resuelve acá.
-- **Solo se desasignan turnos *futuros* y en estado abierto** (`scheduled`, `confirmed`,
+- **Solo se desasignan turnos _futuros_ y en estado abierto** (`scheduled`, `confirmed`,
   `in_room`): uno ya `attended`, `no_show`, `cancelled` o `rescheduled` es historia, no se toca.
 - **`professional_id` pasa a admitir nulo** en `scheduling.appointment`: antes de esta historia
   era obligatorio porque no existía ningún camino para que un turno se quedara sin profesional.
@@ -76,11 +76,11 @@ Escenario: no se da de baja al último administrador
 
 ## Casos límite
 
-| Caso                                              | Qué debería pasar                                  |
-| --------------------------------------------------| ---------------------------------------------------- |
-| Dar de baja a quien no es profesional              | no hay turnos que desasignar, el resto funciona igual |
-| Dar de baja dos veces                              | no falla, no vuelve a desasignar lo ya desasignado  |
-| Turno ya atendido de un profesional dado de baja   | no se toca                                          |
+| Caso                                             | Qué debería pasar                                     |
+| ------------------------------------------------ | ----------------------------------------------------- |
+| Dar de baja a quien no es profesional            | no hay turnos que desasignar, el resto funciona igual |
+| Dar de baja dos veces                            | no falla, no vuelve a desasignar lo ya desasignado    |
+| Turno ya atendido de un profesional dado de baja | no se toca                                            |
 
 ## Cómo verificar
 

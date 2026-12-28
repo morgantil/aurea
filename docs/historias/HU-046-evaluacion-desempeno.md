@@ -1,9 +1,9 @@
-| Campo        | Valor   |
-| ------------ | ------- |
-| **Módulo**   | HR      |
+| Campo         | Valor  |
+| ------------- | ------ |
+| **Módulo**    | HR     |
 | **Prioridad** | Could  |
-| **Estado**   | lista   |
-| **Cubre**    | RRH-07  |
+| **Estado**    | lista  |
+| **Cubre**     | RRH-07 |
 
 ## Propósito
 

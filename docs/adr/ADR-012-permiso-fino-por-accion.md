@@ -6,8 +6,8 @@
 ## Contexto
 
 `ADR-011` cerró la suplantación sin credenciales: toda ruta de negocio exige una sesión real. Pero
-dejó explícito lo que faltaba: *"cualquier usuario autenticado de un negocio puede llamar cualquier
-ruta de ese negocio"*. `requirePermission` ya existía en `iam` (probado en `iam.test.ts`), pero
+dejó explícito lo que faltaba: _"cualquier usuario autenticado de un negocio puede llamar cualquier
+ruta de ese negocio"_. `requirePermission` ya existía en `iam` (probado en `iam.test.ts`), pero
 ningún otro módulo lo usaba — exactamente la misma figura que ADR-011: la cerradura estaba
 construida, nunca puesta en la puerta.
 
@@ -36,13 +36,13 @@ siguieron pasando sin tocarlas: no hubo que rediseñar ningún test previo.
 
 ## Verificación
 
-1. **`tools/check-authz.mjs`** dejó de ser el *stub* que señalaba `ADR-011`: ahora recorre
+1. **`tools/check-authz.mjs`** dejó de ser el _stub_ que señalaba `ADR-011`: ahora recorre
    `routes.ts` de cada módulo y falla si una ruta mutante no declara `requirePermission(...)`, o si
    declara un permiso que no existe en el catálogo. Encontró un gap real de inmediato:
    `POST /v1/copilot/ask`, un módulo que no estaba en el barrido original.
 2. **`apps/api/src/authz.test.ts`** (nuevo): un usuario autenticado sin ningún rol asignado prueba
    las 69 rutas protegidas una por una y espera `403` en todas. No alcanza con que `check-authz`
-   diga que el código *declara* el permiso — esto prueba que el rechazo *ocurre* en tiempo de
+   diga que el código _declara_ el permiso — esto prueba que el rechazo _ocurre_ en tiempo de
    ejecución, contra Postgres real.
 3. Las 470 pruebas previas más las 69 nuevas: **539 de 542 en verde** (las 3 restantes son de
    `check:boundaries`, por la versión de Node, ajenas a este cambio).

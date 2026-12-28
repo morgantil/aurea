@@ -21,19 +21,19 @@ ningún otro módulo lo usaba. La deuda estaba parcialmente anotada en `pendient
 lo reemplaza por identidad real"), pero el reemplazo nunca se hizo: el paso 0.7 cerró con la
 infraestructura construida, no conectada.
 
-`RLS` (ADR-001) no mitiga esto: aísla negocios entre sí *asumiendo* que el `tenant_id` del contexto
+`RLS` (ADR-001) no mitiga esto: aísla negocios entre sí _asumiendo_ que el `tenant_id` del contexto
 es confiable. Si el atacante elige el `tenant_id`, RLS lo deja entrar igual, como ese tenant.
 
 `tools/check-authz.mjs`, que `docs/seguridad.md` describe como el control que detecta un endpoint
-sin autorización, es un *stub* que siempre pasa. `pnpm verify` lo corre y no avisa nada.
+sin autorización, es un _stub_ que siempre pasa. `pnpm verify` lo corre y no avisa nada.
 
 ## Alternativas evaluadas
 
-| Alternativa                                                        | Por qué se descartó (por ahora)                                                                 |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `requirePermission("módulo.acción")` en cada una de las 163 rutas | correcto a largo plazo, pero exige diseñar el permiso de cada endpoint; faltan ~150 claves en el catálogo. Es el trabajo "difícil" que sigue a este |
-| Resolver el `tenant_id` por `Host` (subdominio) en vez de cabecera | más correcto para producción, pero rompe el esquema de pruebas actual (tenants sintéticos sin fila en `platform.tenant`) y el flujo local por `x-tenant-id`. Se pospone |
-| **Guardián genérico: sesión válida requerida, sin permiso fino todavía** | cierra el agujero crítico (suplantación sin credenciales) reusando código ya escrito y probado, sin tocar los 163 endpoints uno por uno |
+| Alternativa                                                              | Por qué se descartó (por ahora)                                                                                                                                         |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `requirePermission("módulo.acción")` en cada una de las 163 rutas        | correcto a largo plazo, pero exige diseñar el permiso de cada endpoint; faltan ~150 claves en el catálogo. Es el trabajo "difícil" que sigue a este                     |
+| Resolver el `tenant_id` por `Host` (subdominio) en vez de cabecera       | más correcto para producción, pero rompe el esquema de pruebas actual (tenants sintéticos sin fila en `platform.tenant`) y el flujo local por `x-tenant-id`. Se pospone |
+| **Guardián genérico: sesión válida requerida, sin permiso fino todavía** | cierra el agujero crítico (suplantación sin credenciales) reusando código ya escrito y probado, sin tocar los 163 endpoints uno por uno                                 |
 
 ## Decisión
 
@@ -77,7 +77,7 @@ cualquier usuario autenticado de un negocio puede llamar a cualquier ruta de ese
 verifique si su rol lo habilita — salvo en `iam`, que ya tenía `requirePermission` antes de este
 ADR. Cerrar eso es la siguiente tarea, más grande: diseñar el permiso de cada acción sensible
 (especialmente anulaciones, bajas y pagos) y declararlo con `requirePermission`, hasta que
-`check-authz` deje de ser un *stub* y empiece a fallar si algo queda sin declarar.
+`check-authz` deje de ser un _stub_ y empiece a fallar si algo queda sin declarar.
 
 **Obligaciones**: ninguna ruta nueva se registra en `apps/api/src/server.ts` sin decidir
 explícitamente si entra al guardián genérico o a una de las excepciones de arriba — y si entra a

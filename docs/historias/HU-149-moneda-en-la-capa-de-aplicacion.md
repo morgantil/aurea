@@ -1,10 +1,10 @@
 # HU-149 · Moneda del negocio en la capa de aplicación, no un literal
 
-| Campo         | Valor     |
-| ------------- | --------- |
+| Campo         | Valor                                   |
+| ------------- | --------------------------------------- |
 | **Módulo**    | finance / payments / platform / billing |
-| **Prioridad** | Must      |
-| **Estado**    | terminada |
+| **Prioridad** | Must                                    |
+| **Estado**    | terminada                               |
 
 ## Propósito
 

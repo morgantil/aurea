@@ -1,9 +1,9 @@
-| Campo        | Valor   |
-| ------------ | ------- |
-| **Módulo**   | scheduling + comms (worker) |
-| **Prioridad** | Could (`AGE-14`) |
-| **Estado**   | lista   |
-| **Cubre**    | `AGE-14` |
+| Campo         | Valor                       |
+| ------------- | --------------------------- |
+| **Módulo**    | scheduling + comms (worker) |
+| **Prioridad** | Could (`AGE-14`)            |
+| **Estado**    | lista                       |
+| **Cubre**     | `AGE-14`                    |
 
 ## Propósito
 

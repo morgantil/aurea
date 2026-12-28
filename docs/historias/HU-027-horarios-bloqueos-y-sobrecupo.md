@@ -93,12 +93,12 @@ Escenario: sin horario configurado, no se frena nada
 
 ## Casos límite
 
-| Caso                                          | Qué debería pasar                                 |
-| ---------------------------------------------- | -------------------------------------------------- |
-| Turno que empieza antes y termina dentro del bloqueo | se rechaza: hay superposición parcial        |
-| Dos horarios para la misma sucursal y día      | el segundo reemplaza al primero (upsert)           |
-| Sobrecupo con permiso pero sin motivo           | se rechaza: el motivo es obligatorio               |
-| Bloqueo de sucursal entera (sin profesional ni recurso) | afecta a todos los turnos de esa sucursal   |
+| Caso                                                    | Qué debería pasar                         |
+| ------------------------------------------------------- | ----------------------------------------- |
+| Turno que empieza antes y termina dentro del bloqueo    | se rechaza: hay superposición parcial     |
+| Dos horarios para la misma sucursal y día               | el segundo reemplaza al primero (upsert)  |
+| Sobrecupo con permiso pero sin motivo                   | se rechaza: el motivo es obligatorio      |
+| Bloqueo de sucursal entera (sin profesional ni recurso) | afecta a todos los turnos de esa sucursal |
 
 ## Cómo verificar
 

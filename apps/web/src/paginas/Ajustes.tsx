@@ -211,7 +211,10 @@ function PaisYMonedaDelNegocio({ sesion }: { sesion: Sesion }) {
     const valor = String(valores[clave.key]?.value ?? clave.opciones[0]?.value ?? "");
     try {
       await guardarAjusteDelNegocio(sesion, clave.key, valor);
-      setValores((actual) => ({ ...actual, [clave.key]: { key: clave.key, value: valor, source: "tenant" } }));
+      setValores((actual) => ({
+        ...actual,
+        [clave.key]: { key: clave.key, value: valor, source: "tenant" },
+      }));
       setAviso(`${clave.label} guardado.`);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : `No pudimos guardar ${clave.label}.`);

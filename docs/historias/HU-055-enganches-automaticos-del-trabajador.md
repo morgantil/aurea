@@ -1,9 +1,9 @@
-| Campo        | Valor   |
-| ------------ | ------- |
-| **Módulo**   | worker (`apps/worker`), con cambios en `comms`, `inventory` y `portal` |
-| **Prioridad** | Should (deuda técnica transversal, documentada en `pendientes.md`) |
-| **Estado**   | lista   |
-| **Cubre**    | tres deudas ya anotadas: consumo de inventario al atender, despacho de mensajes sin intervención manual, y cancelación de recordatorios al cancelar un turno |
+| Campo         | Valor                                                                                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Módulo**    | worker (`apps/worker`), con cambios en `comms`, `inventory` y `portal`                                                                                       |
+| **Prioridad** | Should (deuda técnica transversal, documentada en `pendientes.md`)                                                                                           |
+| **Estado**    | lista                                                                                                                                                        |
+| **Cubre**     | tres deudas ya anotadas: consumo de inventario al atender, despacho de mensajes sin intervención manual, y cancelación de recordatorios al cancelar un turno |
 
 ## Propósito
 

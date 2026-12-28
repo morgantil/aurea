@@ -56,7 +56,7 @@ Escenario: el cierre de un negocio no afecta a otro
 - **Son acciones del operador** (superadmin), igual que el resto de `/v1/platform/tenants/:id/*`
   en este módulo — no hay todavía una vía de autoservicio para que el propio negocio se cierre o
   se exporte a sí mismo; seguir la convención existente evita abrir un camino de permisos nuevo
-  por una sola historia *Should*.
+  por una sola historia _Should_.
 - **La exportación descubre las tablas dinámicamente**, con la misma introspección de catálogo
   que ya usa `tools/ci/check-rls.mjs` (esquemas de negocio, tablas con `tenant_id`) — así una
   tabla nueva entra sola, sin tener que acordarse de agregarla a una lista a mano.

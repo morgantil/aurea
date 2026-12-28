@@ -67,11 +67,11 @@ Escenario: excepción de día no laborable
 
 ## Casos límite
 
-| Caso                                               | Qué debería pasar                        |
-| ---------------------------------------------------- | ----------------------------------------- |
-| Profesional con plantilla propia y feriado de sucursal el mismo día | gana el feriado: nadie atiende ese día |
-| Dos plantillas para el mismo profesional y día de semana | la segunda reemplaza a la primera (upsert) |
-| Excepción para una fecha sin plantilla previa      | se aplica igual, no depende de tener plantilla |
+| Caso                                                                | Qué debería pasar                              |
+| ------------------------------------------------------------------- | ---------------------------------------------- |
+| Profesional con plantilla propia y feriado de sucursal el mismo día | gana el feriado: nadie atiende ese día         |
+| Dos plantillas para el mismo profesional y día de semana            | la segunda reemplaza a la primera (upsert)     |
+| Excepción para una fecha sin plantilla previa                       | se aplica igual, no depende de tener plantilla |
 
 ## Cómo verificar
 

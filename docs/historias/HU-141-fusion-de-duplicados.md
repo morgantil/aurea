@@ -38,7 +38,7 @@ literal: cada fila que existía antes de la fusión sigue existiendo después, e
 otro.
 
 **`crm.patient_merge.moved` guarda, por fusión, la lista exacta de `tabla + id` que se tocó** —
-no una cuenta ni un filtro reconstruible después. Es lo que hace posible deshacer *esa* fusión
+no una cuenta ni un filtro reconstruible después. Es lo que hace posible deshacer _esa_ fusión
 puntual (`undoMergePatients`) sin adivinar qué filas eran del secundario antes: la alternativa
 ("devolver todo lo que hoy apunta al principal y antes apuntaba al secundario") fallaría si el
 principal recibió datos nuevos genuinos después de la fusión.

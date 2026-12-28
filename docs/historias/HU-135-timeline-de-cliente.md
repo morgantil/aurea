@@ -1,9 +1,9 @@
 # HU-135 · Línea de tiempo unificada del cliente (CLI-09)
 
-| Campo         | Valor    |
-| ------------- | -------- |
-| **Módulo**    | CLI      |
-| **Prioridad** | Should   |
+| Campo         | Valor     |
+| ------------- | --------- |
+| **Módulo**    | CLI       |
+| **Prioridad** | Should    |
 | **Estado**    | terminada |
 
 ## Propósito

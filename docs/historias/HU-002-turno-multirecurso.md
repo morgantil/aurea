@@ -133,7 +133,7 @@ reducido. Semana con un turno ya reservado en el equipo principal.
 - [x] CA-01, CA-03, CA-04, CA-05 y CA-06 automatizados (`apps/api/src/scheduling.test.ts`,
       describe "reserva con varios recursos")
 - [~] CA-02: el conflicto nombra el recurso ocupado; la sugerencia de dos horarios alternativos
-      queda pendiente (ver nota arriba y `pendientes.md`)
+  queda pendiente (ver nota arriba y `pendientes.md`)
 - [x] Restricción de exclusión en la base, verificada por una prueba que la escribe directo y sin
       pasar por la aplicación
 - [ ] Eventos `AppointmentScheduled` y `AppointmentCancelled` documentados — ya existían como

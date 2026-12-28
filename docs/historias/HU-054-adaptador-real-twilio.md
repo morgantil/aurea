@@ -1,9 +1,9 @@
-| Campo        | Valor   |
-| ------------ | ------- |
-| **Módulo**   | comms (ya existía desde `HU-014`) |
-| **Prioridad** | Should (`COM`, adaptador real) |
-| **Estado**   | lista   |
-| **Cubre**    | adaptador real de WhatsApp y SMS (correo queda fuera, ver supuestos) |
+| Campo         | Valor                                                                |
+| ------------- | -------------------------------------------------------------------- |
+| **Módulo**    | comms (ya existía desde `HU-014`)                                    |
+| **Prioridad** | Should (`COM`, adaptador real)                                       |
+| **Estado**    | lista                                                                |
+| **Cubre**     | adaptador real de WhatsApp y SMS (correo queda fuera, ver supuestos) |
 
 ## Propósito
 

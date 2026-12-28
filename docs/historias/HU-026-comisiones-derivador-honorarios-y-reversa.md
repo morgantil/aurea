@@ -15,9 +15,9 @@ todo eso por persona, período y concepto.
 
 ## Actores
 
-| Actor | Qué puede hacer                                                      |
-| ----- | ---------------------------------------------------------------------|
-| Dueño | asignar derivador a un turno, fijar categoría y tarifa, revertir     |
+| Actor       | Qué puede hacer                                                  |
+| ----------- | ---------------------------------------------------------------- |
+| Dueño       | asignar derivador a un turno, fijar categoría y tarifa, revertir |
 | Profesional | ver su devengado incluida la comisión por derivar y su honorario |
 
 ## El hueco (CMS-02, CMS-04, CMS-06, CMS-07 contra el código real)
@@ -122,13 +122,13 @@ Escenario: reporte de comisiones
 
 ## Casos límite
 
-| Caso                                              | Qué debería pasar                                   |
-| -------------------------------------------------- | ---------------------------------------------------- |
-| Derivador es el mismo que atendió                  | no se genera comisión de derivador, sería duplicar  |
-| Derivador sin regla de derivación vigente          | no se genera comisión, igual que hoy sin regla       |
-| Categoría sin tarifa vigente                       | no se genera honorario, no es un error               |
-| Revertir una comisión que no existe                | `404`                                                |
-| Reporte sin resultados en el período               | `rows: []`, `totalMinor: "0"`, `count: 0`            |
+| Caso                                      | Qué debería pasar                                  |
+| ----------------------------------------- | -------------------------------------------------- |
+| Derivador es el mismo que atendió         | no se genera comisión de derivador, sería duplicar |
+| Derivador sin regla de derivación vigente | no se genera comisión, igual que hoy sin regla     |
+| Categoría sin tarifa vigente              | no se genera honorario, no es un error             |
+| Revertir una comisión que no existe       | `404`                                              |
+| Reporte sin resultados en el período      | `rows: []`, `totalMinor: "0"`, `count: 0`          |
 
 ## Cómo verificar
 

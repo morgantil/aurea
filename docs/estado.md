@@ -2009,6 +2009,24 @@ pipeline nuevo salga roja por una razón que no tiene nada que ver con `HU-152`-
 corrigió acá (sería otra historia, con sus propios archivos). No es parte de los 257 requisitos de
 paridad SIAP. Detalle completo en `docs/historias/HU-155-seguridad-pipeline-de-ci.md`.
 
+## Lint en verde: los 29 errores preexistentes de `pnpm lint` (chore, sin historia)
+
+Encontrado durante la auditoría de seguridad (`HU-155`, ver arriba): `pnpm lint` tenía 29 errores
+preexistentes, ninguno nuevo de esta ronda — formato de tablas Markdown en historias viejas
+(`HU-002`, `HU-026`, `HU-027`, `HU-029`, `HU-030`, entre otras) más un orden de imports distinto
+al que pide `biome` en `patient.ts` y `finance/index.ts`. Se corrigieron con
+`biome check --write .` (28 de 29, automático) más un ajuste manual en
+`apps/web/src/paginas/Inventario.tsx`: un `useEffect` que depende de `refresco` solo como
+disparador de recarga (no lo lee en el cuerpo) necesitaba el mismo guard `void refresco;` que ya
+se usa en otros dos efectos de `apps/web/src/paginas/Ajustes.tsx` para la misma situación. Ningún
+cambio altera comportamiento — son formato de Markdown, orden de imports y un comentario/guard
+explicativo. No es una historia (no agrega ni cambia funcionalidad de negocio), por eso no tiene
+entrada en `docs/historias/`; es la corrección que `HU-155`/`pendientes.md` ya habían marcado como
+prioridad alta para que el pipeline de CI nuevo no salga rojo por un motivo ajeno a seguridad.
+`pnpm verify` completo quedó en verde (solo persiste el fallo conocido y preexistente del ciclo
+`comms` en `boundaries.test.ts`, y dos fallos intermitentes de tests ya presentes en `main` antes
+de este cambio — confirmado corriendo la misma suite en `main` limpio).
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

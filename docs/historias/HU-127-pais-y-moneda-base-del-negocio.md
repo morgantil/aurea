@@ -1,10 +1,10 @@
 # HU-127 · País y moneda base del negocio (FIN-16, preparación de arquitectura)
 
-| Campo         | Valor |
-| ------------- | ----- |
+| Campo         | Valor     |
+| ------------- | --------- |
 | **Módulo**    | ORG / FIN |
-| **Prioridad** | Must  |
-| **Estado**    | lista |
+| **Prioridad** | Must      |
+| **Estado**    | lista     |
 
 ## Propósito
 

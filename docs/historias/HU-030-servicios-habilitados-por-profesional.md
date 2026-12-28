@@ -66,10 +66,10 @@ Escenario: servicio no habilitado, con permiso expreso
 
 ## Casos límite
 
-| Caso                                           | Qué debería pasar                        |
-| ----------------------------------------------- | ----------------------------------------- |
-| Habilitar el mismo servicio dos veces            | no falla, queda habilitado una vez        |
-| Quitar el único servicio habilitado              | el profesional vuelve a quedar sin restricción |
+| Caso                                  | Qué debería pasar                              |
+| ------------------------------------- | ---------------------------------------------- |
+| Habilitar el mismo servicio dos veces | no falla, queda habilitado una vez             |
+| Quitar el único servicio habilitado   | el profesional vuelve a quedar sin restricción |
 
 ## Cómo verificar
 

@@ -1,9 +1,9 @@
 # HU-134 · Reportes de clientes: cohortes, riesgo y ranking por facturación (REP-10)
 
-| Campo         | Valor    |
-| ------------- | -------- |
-| **Módulo**    | REP      |
-| **Prioridad** | Should   |
+| Campo         | Valor     |
+| ------------- | --------- |
+| **Módulo**    | REP       |
+| **Prioridad** | Should    |
 | **Estado**    | terminada |
 
 ## Propósito

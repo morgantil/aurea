@@ -53,7 +53,7 @@ Escenario: el bloqueo no cancela ni reasigna los turnos en conflicto
 
 ## Supuestos (regla 2 de `AGENTS.md`)
 
-- **El bloqueo se crea igual, aunque haya conflictos**: la historia pide *identificarlos*, no
+- **El bloqueo se crea igual, aunque haya conflictos**: la historia pide _identificarlos_, no
   impedir la ausencia porque haya turnos encima — quien carga la licencia ya sabe que existe el
   conflicto, lo que necesita es la lista para reasignar, no un bloqueo de la operación.
 - **No se toca ningún turno**: ni se cancela, ni se reasigna, ni cambia de estado. Es información

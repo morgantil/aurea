@@ -8,8 +8,8 @@
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
 import {
   createEvent,
-  decodeCursor,
   DomainError,
+  decodeCursor,
   encodeCursor,
   type TenantId,
   type UserId,

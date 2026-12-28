@@ -1,15 +1,15 @@
-| Campo        | Valor   |
-| ------------ | ------- |
-| **Módulo**   | comms (ya existía desde `HU-014`) |
-| **Prioridad** | Should (`COM-07`, completa un requisito ya parcialmente cumplido) |
-| **Estado**   | lista   |
-| **Cubre**    | `COM-07` (estado real de entrega) — la bandeja de conversaciones (`COM-08`) queda para una historia aparte, ver "Fuera de alcance" |
+| Campo         | Valor                                                                                                                              |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **Módulo**    | comms (ya existía desde `HU-014`)                                                                                                  |
+| **Prioridad** | Should (`COM-07`, completa un requisito ya parcialmente cumplido)                                                                  |
+| **Estado**    | lista                                                                                                                              |
+| **Cubre**     | `COM-07` (estado real de entrega) — la bandeja de conversaciones (`COM-08`) queda para una historia aparte, ver "Fuera de alcance" |
 
 ## Propósito
 
 `COM-07` pide que un envío pueda llegar a "entregado" o "rebotado", con reintento acotado. El
 reintento acotado ya existía (`shouldRetry`/`nextAttemptAt`, y desde `HU-055` corre solo). Lo que
-faltaba es que un mensaje pudiera *llegar* a "entregado" o "rebotado": `comms.message.status`
+faltaba es que un mensaje pudiera _llegar_ a "entregado" o "rebotado": `comms.message.status`
 nunca pasaba de `'sent'` por nuestro lado, porque nadie procesaba el aviso que manda el proveedor
 después de aceptar el envío. Esta historia agrega ese webhook para Twilio (WhatsApp/SMS, el
 adaptador real que ya existe desde `HU-054`) y, con él, que un rebote duro deje de intentarse para

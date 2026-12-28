@@ -85,6 +85,8 @@ export function Inventario({ sesion, branchId }: { sesion: Sesion; branchId: str
   }, [sesion, branchId, refresco]);
 
   useEffect(() => {
+    // `refresco` es el disparador explícito de recarga; se lee para que la dependencia sea real
+    void refresco;
     if (!branchId) return;
     let cancelado = false;
     proveedores(sesion)

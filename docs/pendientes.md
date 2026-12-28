@@ -4747,3 +4747,15 @@ Postgres de servicio. Dos cosas a resolver pronto, ambas documentadas en la hist
    Markdown en `biome.json` a propósito.
 2. **El pipeline no se vio correr de verdad en GitHub Actions todavía.** Se probó cada paso por
    separado contra un Postgres real equivalente; falta la confirmación de una corrida real.
+
+## 2026-12-28 — resuelto el punto 1 de arriba: `pnpm lint` en verde (chore, sin historia)
+
+Se corrigieron los 29 errores preexistentes con `biome check --write .` (28 automáticos) más un
+`void refresco;` manual en `apps/web/src/paginas/Inventario.tsx` (mismo guard que ya usaba
+`Ajustes.tsx` para un efecto que depende de una variable solo como disparador). Sin cambios de
+comportamiento — formato de Markdown y orden de imports. Confirmado con `pnpm verify` completo.
+Sigue pendiente el punto 2 (confirmar la primera corrida real en GitHub Actions) y, al correr esa
+suite, aparecieron dos fallos intermitentes ya presentes en `main` sin relación con este cambio
+(confirmado comparando contra `main` limpio): `scheduling.test.ts` ("alcance de cartera…", 500 en
+vez de 404) y otro test de `platform` sobre reporte de consumo mensual. No se investigaron a
+fondo — quedan anotados acá para quien retome `pnpm test` y los vea fallar de nuevo.
