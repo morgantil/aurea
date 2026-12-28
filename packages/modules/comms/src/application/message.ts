@@ -4,6 +4,7 @@
 
 import { publishEvent, type Tx, withPlatformTx, withTenantTx } from "@aurea/db";
 import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import { record } from "@aurea/module-audit";
 import { assertCanAdd } from "@aurea/module-billing";
 import { assertPatientInCartera } from "@aurea/module-crm";
 import {
@@ -55,12 +56,110 @@ export async function createTemplate(
   });
 }
 
-export async function listTemplates(context: CommsContext) {
+export async function listTemplates(
+  context: CommsContext,
+  options: { includeInactive?: boolean } = {},
+) {
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      "SELECT id, code, channel, kind, subject, body, active FROM comms.template WHERE active ORDER BY code",
+      `SELECT id, code, channel, kind, subject, body, active
+         FROM comms.template
+        WHERE ($1::boolean OR active)
+        ORDER BY code`,
+      [options.includeInactive ?? false],
     );
     return rows;
+  });
+}
+
+/**
+ * Edición general de una plantilla (HU-151): `kind`, `subject` y `body` — no `code` ni `channel`,
+ * que identifican la plantilla (`enqueueMessage` la busca por esa clave) y no se renombran una vez
+ * creada, mismo criterio que `code` en `catalog.updateService` (HU-150). Todos los campos son
+ * opcionales — se valida y se pisa solo lo que se manda.
+ */
+export async function updateTemplate(
+  context: CommsContext,
+  input: {
+    templateId: string;
+    kind?: MessageKind;
+    subject?: string | null;
+    body?: string;
+  },
+): Promise<{ templateId: string }> {
+  if (input.body !== undefined && !input.body.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "la plantilla necesita un cuerpo");
+  }
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "SELECT kind, subject, body FROM comms.template WHERE id = $1",
+      [input.templateId],
+    );
+    const anterior = rows[0];
+    if (!anterior) {
+      throw new DomainError("NOT_FOUND", "la plantilla no existe", {
+        templateId: input.templateId,
+      });
+    }
+
+    const nuevo = {
+      kind: input.kind ?? anterior.kind,
+      subject: input.subject !== undefined ? input.subject : anterior.subject,
+      body: input.body !== undefined ? input.body : anterior.body,
+    };
+
+    await tx.query(
+      `UPDATE comms.template
+          SET kind = $2, subject = $3, body = $4, updated_by = $5, updated_at = now(),
+              version = version + 1
+        WHERE id = $1`,
+      [input.templateId, nuevo.kind, nuevo.subject ?? null, nuevo.body, context.userId ?? null],
+    );
+
+    await record(tx, context, {
+      action: "comms.template.updated",
+      entityType: "comms.template",
+      entityId: input.templateId,
+      detail: {
+        before: { kind: anterior.kind, subject: anterior.subject, body: anterior.body },
+        after: nuevo,
+      },
+    });
+
+    return { templateId: input.templateId };
+  });
+}
+
+/**
+ * Da de baja o reactiva una plantilla (HU-151): no la borra, solo deja de ofrecerla — igual
+ * criterio que `listTemplates` (filtra por `active` salvo `includeInactive`) y que
+ * `catalog.changeServiceStatus`. Una plantilla dada de baja ya no la encuentra `enqueueMessage`
+ * (busca `WHERE ... AND active`), así que un mensaje que la referencie falla con `NOT_FOUND` en
+ * vez de mandarse con contenido descontinuado.
+ */
+export async function changeTemplateStatus(
+  context: CommsContext,
+  templateId: string,
+  active: boolean,
+): Promise<{ templateId: string; active: boolean }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "UPDATE comms.template SET active = $2, updated_by = $3, updated_at = now(), version = version + 1 WHERE id = $1 RETURNING active",
+      [templateId, active, context.userId ?? null],
+    );
+    if (!rows[0]) {
+      throw new DomainError("NOT_FOUND", "la plantilla no existe", { templateId });
+    }
+
+    await record(tx, context, {
+      action: "comms.template.status.changed",
+      entityType: "comms.template",
+      entityId: templateId,
+      detail: { active },
+    });
+
+    return { templateId, active };
   });
 }
 

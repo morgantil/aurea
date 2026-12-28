@@ -4675,3 +4675,17 @@ que `scheduling.professionals/:id`: `active` en el body es alta/baja, si no es e
 Usa la columna `catalog.service.active` que ya existía sin uso de escritura, mismo permiso
 `catalog.service.write` que el resto de las mutaciones del servicio, sin permiso nuevo. Detalle
 completo en `docs/historias/HU-150-catalog-service-editar-baja.md`.
+
+## 2026-12-28 — encontrado durante auditoría de calidad: plantillas de comunicación sin edición
+
+general ni baja (`HU-151`)
+
+El módulo de comunicación tenía alta y listado de plantillas, pero ningún camino para corregir
+`subject`/`body`/`kind` de una plantilla ya creada, ni para dejar de usarla sin borrarla.
+`PATCH /v1/comms/templates/:id` lo resuelve con el mismo patrón que `catalog.service/:id`
+(HU-150): `active` en el body es alta/baja, si no es edición general de `kind`/`subject`/`body`
+(no `code` ni `channel`, que identifican la plantilla). Usa la columna `comms.template.active` que
+ya existía sin uso de escritura, mismo permiso `comms.template.write` que el resto de las
+mutaciones de la plantilla, sin permiso nuevo. Se agregó `@aurea/module-audit` como dependencia
+del módulo `comms` (no la usaba hasta ahora). Detalle completo en
+`docs/historias/HU-151-comms-plantillas-editar-baja.md`.

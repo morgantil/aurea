@@ -974,3 +974,225 @@ describe("alcance de cartera en mensajería (HU-095)", () => {
     expect(ahoraPropio.statusCode, JSON.stringify(ahoraPropio.json())).toBe(201);
   });
 });
+
+describe("edición y baja de plantilla (HU-151)", () => {
+  it("edita subject, kind y body de una plantilla existente y lo audita", async () => {
+    const creada = await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: {
+        code: `edit-general-${Date.now()}`,
+        channel: "email",
+        kind: "transactional",
+        subject: "Original",
+        body: "Cuerpo original.",
+      },
+    });
+    const id = creada.json().templateId;
+
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: `/v1/comms/templates/${id}`,
+      headers,
+      payload: { kind: "marketing", subject: "Renombrado", body: "Cuerpo nuevo." },
+    });
+    expect(edicion.statusCode, edicion.body).toBe(200);
+    expect(edicion.json()).toEqual({ templateId: id });
+
+    const listado = await app.inject({ method: "GET", url: "/v1/comms/templates", headers });
+    const plantilla = listado.json().templates.find((t: { id: string }) => t.id === id);
+    expect(plantilla.kind).toBe("marketing");
+    expect(plantilla.subject).toBe("Renombrado");
+    expect(plantilla.body).toBe("Cuerpo nuevo.");
+
+    const historia = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/comms.template/${id}`,
+      headers,
+    });
+    const entrada = historia
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "comms.template.updated");
+    expect(entrada, JSON.stringify(historia.json())).toBeTruthy();
+  });
+
+  it("edita un solo campo sin tocar el resto", async () => {
+    const creada = await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: {
+        code: `edit-parcial-${Date.now()}`,
+        channel: "email",
+        subject: "Parcial",
+        body: "Cuerpo parcial.",
+      },
+    });
+    const id = creada.json().templateId;
+
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: `/v1/comms/templates/${id}`,
+      headers,
+      payload: { body: "Cuerpo actualizado." },
+    });
+    expect(edicion.statusCode, edicion.body).toBe(200);
+
+    const listado = await app.inject({ method: "GET", url: "/v1/comms/templates", headers });
+    const plantilla = listado.json().templates.find((t: { id: string }) => t.id === id);
+    expect(plantilla.subject).toBe("Parcial");
+    expect(plantilla.body).toBe("Cuerpo actualizado.");
+  });
+
+  it("rechaza un cuerpo vacío sin modificar la plantilla", async () => {
+    const creada = await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: {
+        code: `edit-invalido-${Date.now()}`,
+        channel: "email",
+        body: "Cuerpo válido.",
+      },
+    });
+    const id = creada.json().templateId;
+
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: `/v1/comms/templates/${id}`,
+      headers,
+      payload: { body: "   " },
+    });
+    expect(edicion.statusCode).toBe(400);
+
+    const listado = await app.inject({ method: "GET", url: "/v1/comms/templates", headers });
+    const plantilla = listado.json().templates.find((t: { id: string }) => t.id === id);
+    expect(plantilla.body).toBe("Cuerpo válido.");
+  });
+
+  it("rechaza nada para cambiar y un body vacío", async () => {
+    const creada = await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: {
+        code: `edit-vacio-${Date.now()}`,
+        channel: "email",
+        body: "Cuerpo.",
+      },
+    });
+    const id = creada.json().templateId;
+
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: `/v1/comms/templates/${id}`,
+      headers,
+      payload: {},
+    });
+    expect(edicion.statusCode).toBe(400);
+  });
+
+  it("responde 404 al editar o dar de baja una plantilla inexistente", async () => {
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: "/v1/comms/templates/00000000-0000-4000-8000-000000000000",
+      headers,
+      payload: { body: "No existe" },
+    });
+    expect(edicion.statusCode).toBe(404);
+
+    const baja = await app.inject({
+      method: "PATCH",
+      url: "/v1/comms/templates/00000000-0000-4000-8000-000000000000",
+      headers,
+      payload: { active: false },
+    });
+    expect(baja.statusCode).toBe(404);
+  });
+
+  it("da de baja una plantilla y deja de listarse ni de poder usarse, salvo con includeInactive", async () => {
+    const templateCode = `baja-${Date.now()}`;
+    const creada = await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: { code: templateCode, channel: "email", body: "Para dar de baja." },
+    });
+    const id = creada.json().templateId;
+
+    const baja = await app.inject({
+      method: "PATCH",
+      url: `/v1/comms/templates/${id}`,
+      headers,
+      payload: { active: false },
+    });
+    expect(baja.statusCode, baja.body).toBe(200);
+    expect(baja.json()).toEqual({ templateId: id, active: false });
+
+    const listado = await app.inject({ method: "GET", url: "/v1/comms/templates", headers });
+    expect(listado.json().templates.find((t: { id: string }) => t.id === id)).toBeUndefined();
+
+    const listadoCompleto = await app.inject({
+      method: "GET",
+      url: "/v1/comms/templates?includeInactive=true",
+      headers,
+    });
+    const plantilla = listadoCompleto.json().templates.find((t: { id: string }) => t.id === id);
+    expect(plantilla.active).toBe(false);
+
+    const historia = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/comms.template/${id}`,
+      headers,
+    });
+    const entrada = historia
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "comms.template.status.changed");
+    expect(entrada, JSON.stringify(historia.json())).toBeTruthy();
+
+    const intentoDeUso = await app.inject({
+      method: "POST",
+      url: "/v1/comms/messages",
+      headers,
+      payload: { patientId, channel: "email", templateCode },
+    });
+    expect(intentoDeUso.statusCode).toBe(404);
+
+    const reactivacion = await app.inject({
+      method: "PATCH",
+      url: `/v1/comms/templates/${id}`,
+      headers,
+      payload: { active: true },
+    });
+    expect(reactivacion.statusCode, reactivacion.body).toBe(200);
+
+    const listadoFinal = await app.inject({ method: "GET", url: "/v1/comms/templates", headers });
+    expect(listadoFinal.json().templates.find((t: { id: string }) => t.id === id)).toBeTruthy();
+  });
+
+  it("rechaza sin permiso editar o dar de baja una plantilla", async () => {
+    const creada = await app.inject({
+      method: "POST",
+      url: "/v1/comms/templates",
+      headers,
+      payload: { code: `sin-permiso-${Date.now()}`, channel: "email", body: "Sin permiso." },
+    });
+    const id = creada.json().templateId;
+
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const rechazado = await app.inject({
+      method: "PATCH",
+      url: `/v1/comms/templates/${id}`,
+      headers: sinPermiso.headers,
+      payload: { active: false },
+    });
+    expect(rechazado.statusCode).toBe(403);
+  });
+});

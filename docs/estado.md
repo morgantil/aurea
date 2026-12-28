@@ -1932,6 +1932,25 @@ y duración resueltos. Mismo permiso que el resto de las mutaciones del servicio
 `docs/cobertura-requisitos.md`. Detalle completo en
 `docs/historias/HU-150-catalog-service-editar-baja.md`.
 
+## HU-151 — edición general y baja de una plantilla de comunicación
+
+Encontrado durante auditoría de calidad: el módulo de comunicación tenía alta y listado de
+plantillas, pero ningún camino para corregir `subject`/`body`/`kind` de una plantilla ya creada, ni
+para dejar de usarla sin borrarla. `PATCH /v1/comms/templates/:id` cierra el hueco con el mismo
+patrón que `catalog.service/:id` (HU-150) y `scheduling.professionals/:id`: si el body trae
+`active`, es alta/baja; si no, es edición de `kind`/`subject`/`body` — no `code` ni `channel`, que
+identifican la plantilla (`enqueueMessage` la busca por esa clave, con `UNIQUE (tenant_id, code,
+channel)` en la tabla). La baja usa la columna `comms.template.active`, que ya existía desde
+`0015-comms.sql` sin que ningún endpoint de escritura la tocara — no hizo falta migración nueva;
+`listTemplates` suma `includeInactive`, mismo criterio que `catalog.listServices`. A diferencia de
+dar de baja un servicio del catálogo, acá sí hay efecto hacia adelante: una plantilla inactiva deja
+de ser encontrada por `enqueueMessage`, que ya filtraba por `active`. Mismo permiso que el resto de
+las mutaciones de la plantilla (`comms.template.write`), sin permiso nuevo. El módulo `comms` no
+usaba `@aurea/module-audit` hasta ahora; se agrega la dependencia (sin ciclo nuevo) para auditar
+`comms.template.updated` y `comms.template.status.changed`. No es parte de los 257 requisitos de
+paridad SIAP de `docs/cobertura-requisitos.md`. Detalle completo en
+`docs/historias/HU-151-comms-plantillas-editar-baja.md`.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

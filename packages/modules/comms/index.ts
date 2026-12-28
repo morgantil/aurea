@@ -13,6 +13,7 @@ export { conversationThread, handleTwilioInboundMessage } from "./src/applicatio
 export {
   type CommsContext,
   cancelAppointmentReminders,
+  changeTemplateStatus,
   countMessagesSent,
   createTemplate,
   dispatchDue,
@@ -24,6 +25,7 @@ export {
   patientMessages,
   purgeMessage,
   scheduleAppointmentReminder,
+  updateTemplate,
 } from "./src/application/message.ts";
 export {
   getMessagePort,

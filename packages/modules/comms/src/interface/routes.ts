@@ -13,6 +13,7 @@ import {
 import { conversationThread, handleTwilioInboundMessage } from "../application/inbox.ts";
 import {
   type CommsContext,
+  changeTemplateStatus,
   createTemplate,
   dispatchDue,
   enqueueMessage,
@@ -21,6 +22,7 @@ import {
   messageHistory,
   messageTrail,
   scheduleAppointmentReminder,
+  updateTemplate,
 } from "../application/message.ts";
 import { verifyTwilioSignature } from "../application/twilio-signature.ts";
 import type { Channel, MessageKind } from "../domain/message.ts";
@@ -145,7 +147,12 @@ export async function commsRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/comms/templates", async (request, reply) => {
     try {
-      reply.send({ templates: await listTemplates(contexto(request)) });
+      const query = request.query as { includeInactive?: string };
+      reply.send({
+        templates: await listTemplates(contexto(request), {
+          ...(query.includeInactive === "true" ? { includeInactive: true } : {}),
+        }),
+      });
     } catch (error) {
       fallo(reply, error);
     }
@@ -171,6 +178,42 @@ export async function commsRoutes(app: FastifyInstance): Promise<void> {
           ...(body.kind ? { kind: body.kind } : {}),
           ...(body.subject ? { subject: body.subject } : {}),
           body: body.body,
+        }),
+      );
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /**
+   * Edición general de una plantilla (HU-151) o alta/baja si se manda `active` — mismo patrón
+   * que `catalog.service/:id` (HU-150) y `scheduling.professionals/:id`: un solo endpoint, el
+   * body decide qué caso es.
+   */
+  app.patch("/v1/comms/templates/:id", async (request, reply) => {
+    try {
+      await requirePermission("comms.template.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as {
+        active?: boolean;
+        kind?: MessageKind;
+        subject?: string | null;
+        body?: string;
+      };
+      if (typeof body?.active === "boolean") {
+        reply.send(await changeTemplateStatus(contexto(request), id, body.active));
+        return;
+      }
+      const { active: _active, ...edicion } = body ?? {};
+      if (Object.keys(edicion).length === 0) {
+        throw new DomainError("VALIDATION_FAILED", "nada para cambiar");
+      }
+      reply.send(
+        await updateTemplate(contexto(request), {
+          templateId: id,
+          ...(edicion.kind !== undefined ? { kind: edicion.kind } : {}),
+          ...(edicion.subject !== undefined ? { subject: edicion.subject } : {}),
+          ...(edicion.body !== undefined ? { body: edicion.body } : {}),
         }),
       );
     } catch (error) {
