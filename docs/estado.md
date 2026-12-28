@@ -1970,6 +1970,15 @@ como ya hacía `scripts/forma-centros.mjs`. Ambos chequeos quedan dentro de `pnp
 parte de los 257 requisitos de paridad SIAP de `docs/cobertura-requisitos.md`. Detalle completo en
 `docs/historias/HU-152-seguridad-cabeceras-http-y-secretos-en-ci.md`.
 
+## HU-153 — `pnpm audit` dentro de `pnpm verify`
+
+Encontrado durante auditoría de seguridad: `docs/seguridad.md` daba por hecho que `pnpm audit`
+era una verificación bloqueante de CI; no corría en ningún lado. Se agregó `check:audit`
+(`pnpm audit --audit-level=high`) a `pnpm verify`. Al momento de esta historia no hay ninguna
+vulnerabilidad conocida sobre el lockfile actual, en ningún nivel de severidad — no hizo falta
+arreglar nada ni documentar una excepción. No es parte de los 257 requisitos de paridad SIAP.
+Detalle completo en `docs/historias/HU-153-seguridad-pnpm-audit-en-verify.md`.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

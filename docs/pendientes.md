@@ -4706,3 +4706,13 @@ para instalarlo) y un `check-secrets` por heurística sobre `git ls-files`. Qued
 - El resto del checklist de `docs/seguridad.md` §5 (penetración externa contratada, simulación de
   brecha, validación de esquema sistemática por ruta en los 23 módulos) sigue sin hacerse — son
   explícitamente fuera de alcance de esta ronda de seguridad, no una tarea olvidada.
+
+## 2026-12-28 — encontrado durante auditoría de seguridad: `pnpm audit` no corría en ningún lado
+
+(`HU-153`)
+
+`docs/seguridad.md` lo daba por hecho como verificación bloqueante. Resuelto agregando
+`check:audit` (`pnpm audit --audit-level=high`) a `pnpm verify`. Sin vulnerabilidades conocidas al
+momento de cerrar la historia. Pendiente: una corrida futura puede encontrar una vulnerabilidad
+nueva sobre una dependencia ya fijada hoy sin que cambie el código — es el comportamiento
+esperado, no un hallazgo nuevo a anotar acá cuando pase.
