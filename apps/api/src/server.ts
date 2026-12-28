@@ -45,6 +45,7 @@ import { schedulingRoutes } from "@aurea/module-scheduling";
 import { staffRoutes } from "@aurea/module-staff";
 import Fastify from "fastify";
 import { registrarObservabilidad } from "./observability.ts";
+import { registrarLimiteDeAutenticacion } from "./rate-limit.ts";
 
 /**
  * Rutas que resuelven su propia identidad y no pasan por el guardián de sesión de negocio:
@@ -98,6 +99,7 @@ export function buildServer() {
   const app = Fastify({ logger: false, disableRequestLogging: true, maxParamLength: 300 });
 
   registrarObservabilidad(app);
+  registrarLimiteDeAutenticacion(app);
 
   /**
    * Cabeceras de seguridad (HU-152, `docs/seguridad.md` §2.1/§3 `check-headers`).

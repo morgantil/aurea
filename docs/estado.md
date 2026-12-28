@@ -1979,6 +1979,20 @@ vulnerabilidad conocida sobre el lockfile actual, en ningún nivel de severidad 
 arreglar nada ni documentar una excepción. No es parte de los 257 requisitos de paridad SIAP.
 Detalle completo en `docs/historias/HU-153-seguridad-pnpm-audit-en-verify.md`.
 
+## HU-154 — límite de solicitudes en los endpoints de autenticación
+
+Encontrado durante auditoría de seguridad: solo existía el bloqueo de _cuenta_ tras cinco intentos
+fallidos (`iam.login`), nada que frenara a alguien probando contraseñas contra muchas cuentas
+distintas, o golpeando por volumen `password-reset`/`invite`. Se agregó
+`apps/api/src/rate-limit.ts`: 10 solicitudes por minuto, por IP y por ruta, sobre las seis rutas
+de autenticación sin sesión. `login`/`passkey/verify` solo cuentan un `401` real (contraseña o
+segundo factor equivocados), no cualquier respuesta que no sea éxito — contar también "requiere
+segundo factor" (`412`) o "cuenta ya bloqueada" (`403`) rompía la batería de aceptación existente
+sin ser, en rigor, la señal de fuerza bruta que este control tiene que frenar. Escrito a mano, no
+con `@fastify/rate-limit`, mismo motivo que `HU-152` (sin acceso de red para instalarlo). No es
+parte de los 257 requisitos de paridad SIAP. Detalle completo en
+`docs/historias/HU-154-seguridad-rate-limit-endpoints-de-autenticacion.md`.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

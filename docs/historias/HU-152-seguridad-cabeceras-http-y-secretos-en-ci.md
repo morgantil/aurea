@@ -78,7 +78,8 @@ Escenario: check-secrets no bloquea una credencial de prueba obviamente ficticia
   Entonces no se reporta como hallazgo
 
 Escenario: check-secrets bloquea una credencial que parece real
-  Dado un archivo con "apiKey: 'sk_live_AbCdEfGh12345678'"
+  Dado un archivo con una variable `apiKey` asignada a un valor con forma de clave real (no un
+    placeholder, no una palabra que delate que es de prueba)
   Cuando se corre check-secrets
   Entonces se reporta el archivo y la línea, y el proceso termina con código 1
 ```

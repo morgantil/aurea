@@ -4716,3 +4716,19 @@ para instalarlo) y un `check-secrets` por heurística sobre `git ls-files`. Qued
 momento de cerrar la historia. Pendiente: una corrida futura puede encontrar una vulnerabilidad
 nueva sobre una dependencia ya fijada hoy sin que cambie el código — es el comportamiento
 esperado, no un hallazgo nuevo a anotar acá cuando pase.
+
+## 2026-12-28 — encontrado durante auditoría de seguridad: sin límite de solicitudes en
+
+autenticación (`HU-154`)
+
+Solo existía el bloqueo de cuenta tras cinco intentos fallidos; nada frenaba probar contraseñas
+contra muchas cuentas, o el volumen puro contra `password-reset`/`invite`. Resuelto con un límite
+en memoria por IP y por ruta (`apps/api/src/rate-limit.ts`), sin `@fastify/rate-limit` por falta
+de acceso de red. Pendiente:
+
+- El límite es por proceso, no distribuido: con más de una instancia de la API detrás de un
+  balanceador, el límite real es `10 × instancias`, no 10 globales. Necesitaría un almacén
+  compartido (Redis u otro) para ser exacto con más de un proceso.
+- Reemplazar por `@fastify/rate-limit` cuando haya acceso de red — mismo contrato.
+- No se midió ni se limitó el resto de la API (rutas autenticadas): decisión deliberada, no deuda
+  — aplicar un límite sin medir ese tráfico sería optimizar sin medir (`AGENTS.md`).
