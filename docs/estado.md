@@ -1951,6 +1951,25 @@ usaba `@aurea/module-audit` hasta ahora; se agrega la dependencia (sin ciclo nue
 paridad SIAP de `docs/cobertura-requisitos.md`. Detalle completo en
 `docs/historias/HU-151-comms-plantillas-editar-baja.md`.
 
+## HU-152 — cabeceras HTTP de seguridad y detección de secretos en CI
+
+Encontrado durante auditoría de seguridad: `docs/seguridad.md` §3 listaba `check-headers` y
+`check-secrets` como verificaciones bloqueantes de CI, pero ninguna de las dos existía (ni el
+script, ni nada en la API que mandara una sola cabecera de seguridad). Se agregó un hook `onSend`
+en `apps/api/src/server.ts` que manda `X-Content-Type-Options`, `X-Frame-Options`,
+`Content-Security-Policy: default-src 'none'` (es una API JSON pura, nunca sirve HTML) y
+`Strict-Transport-Security` en toda respuesta — escrito a mano, no con `@fastify/helmet`, por
+falta de acceso de red en este entorno para instalar el paquete (ver la historia, Supuestos).
+`tools/check-headers.mjs` levanta el servidor real y lo verifica; `tools/check-secrets.mjs`
+escanea `git ls-files` buscando claves de AWS, cabeceras de clave privada, archivos `.env*`
+rastreados y credenciales "que parecen reales" asignadas a variables sospechosas, descartando los
+valores de prueba del propio repo y las credenciales de demo ya documentadas en
+`docs/runbook.md`/`docs/qa/protocolo.md`. De paso se encontró y corrigió un hallazgo real:
+`scripts/forma-detalle.mjs` tenía un token de sesión hardcodeado, ahora recibido por argumento
+como ya hacía `scripts/forma-centros.mjs`. Ambos chequeos quedan dentro de `pnpm verify`. No es
+parte de los 257 requisitos de paridad SIAP de `docs/cobertura-requisitos.md`. Detalle completo en
+`docs/historias/HU-152-seguridad-cabeceras-http-y-secretos-en-ci.md`.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

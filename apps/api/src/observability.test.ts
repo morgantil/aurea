@@ -44,6 +44,14 @@ describe("observabilidad", () => {
     expect(["ok", "falla"]).toContain(body.dependencias.base);
   });
 
+  it("manda las cabeceras de seguridad mínimas (HU-152)", async () => {
+    const response = await app.inject({ method: "GET", url: "/health" });
+    expect(response.headers["x-content-type-options"]).toBe("nosniff");
+    expect(response.headers["x-frame-options"]).toBe("DENY");
+    expect(response.headers["content-security-policy"]).toBe("default-src 'none'");
+    expect(response.headers["strict-transport-security"]).toContain("max-age=");
+  });
+
   it("las métricas no incluyen datos sensibles", async () => {
     await app.inject({
       method: "POST",

@@ -4689,3 +4689,20 @@ ya existía sin uso de escritura, mismo permiso `comms.template.write` que el re
 mutaciones de la plantilla, sin permiso nuevo. Se agregó `@aurea/module-audit` como dependencia
 del módulo `comms` (no la usaba hasta ahora). Detalle completo en
 `docs/historias/HU-151-comms-plantillas-editar-baja.md`.
+
+## 2026-12-28 — encontrado durante auditoría de seguridad: `check-headers` y `check-secrets` no
+
+existían (`HU-152`)
+
+`docs/seguridad.md` §3 decía que estas dos verificaciones bloqueaban el merge; no existía ni el
+script ni ninguna cabecera de seguridad en la API. Resuelto en `HU-152` escribiendo las cabeceras
+a mano en `apps/api/src/server.ts` (no con `@fastify/helmet`: sin acceso de red en este entorno
+para instalarlo) y un `check-secrets` por heurística sobre `git ls-files`. Queda pendiente:
+
+- Reemplazar el hook de cabeceras manual por `@fastify/helmet` cuando haya acceso de red — mismo
+  contrato, ninguna prueba debería cambiar.
+- `check-secrets` solo escanea el árbol de trabajo actual, no el historial de git. Un escaneo de
+  historial completo es un trabajo propio, más grande, y queda fuera de esta ronda.
+- El resto del checklist de `docs/seguridad.md` §5 (penetración externa contratada, simulación de
+  brecha, validación de esquema sistemática por ruta en los 23 módulos) sigue sin hacerse — son
+  explícitamente fuera de alcance de esta ronda de seguridad, no una tarea olvidada.

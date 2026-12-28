@@ -100,6 +100,25 @@ export function buildServer() {
   registrarObservabilidad(app);
 
   /**
+   * Cabeceras de seguridad (HU-152, `docs/seguridad.md` §2.1/§3 `check-headers`).
+   *
+   * Esto es una API JSON pura, nunca sirve HTML: por eso el CSP puede ser el más estricto posible
+   * (`default-src 'none'`) en vez de la lista habitual de orígenes de script/estilo que necesita
+   * una página. No se usa `@fastify/helmet` por no estar disponible sin acceso a red en este
+   * entorno — el equivalente mínimo se escribe acá a mano; si el paquete se puede instalar más
+   * adelante, reemplaza esto sin cambiar el contrato (las mismas cabeceras).
+   */
+  app.addHook("onSend", async (_request, reply, payload) => {
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Content-Security-Policy", "default-src 'none'");
+    // HSTS solo tiene efecto detrás de TLS (directo o proxy reverso), pero mandarla siempre no
+    // tiene costo ni riesgo: un cliente HTTP plano simplemente la ignora.
+    reply.header("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+    return payload;
+  });
+
+  /**
    * Guardián de sesión.
    *
    * Hasta acá, cada módulo de negocio confiaba en `x-tenant-id`/`x-user-id` como si fueran un

@@ -113,17 +113,24 @@ combinan con pruebas automáticas.
 
 ## 3. Verificaciones automáticas en CI
 
-| Comando            | Qué falla el build                                             |
-| ------------------ | -------------------------------------------------------------- |
-| `check-rls`        | tabla de negocio sin RLS o sin clave compuesta                 |
-| `check-authz`      | endpoint sin permiso declarado o sin prueba de acceso denegado |
-| `check-headers`    | falta CSP, HSTS, o cookie mal configurada                      |
-| `check-secrets`    | credencial o clave detectada en el repositorio                 |
-| `audit`            | dependencia con vulnerabilidad conocida de severidad alta      |
-| `check-boundaries` | importación entre módulos fuera de su `index.ts`               |
-| `test:isolation`   | acceso cruzado entre negocios                                  |
+| Comando            | Qué falla el build                                             | Estado real                                                                                                                              |
+| ------------------ | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `check-rls`        | tabla de negocio sin RLS o sin clave compuesta                 | real, en `pnpm verify`                                                                                                                   |
+| `check-authz`      | endpoint sin permiso declarado o sin prueba de acceso denegado | real, en `pnpm verify`                                                                                                                   |
+| `check-headers`    | falta CSP, HSTS, o cookie mal configurada                      | real desde `HU-152`, en `pnpm verify`                                                                                                    |
+| `check-secrets`    | credencial o clave detectada en el repositorio                 | real desde `HU-152`, en `pnpm verify` — escanea el árbol actual, no el historial de git                                                  |
+| `audit`            | dependencia con vulnerabilidad conocida de severidad alta      | real desde `HU-153`, en `pnpm verify` (`check:audit`)                                                                                    |
+| `check-boundaries` | importación entre módulos fuera de su `index.ts`               | real, en `pnpm verify`                                                                                                                   |
+| `test:isolation`   | acceso cruzado entre negocios                                  | real, script aparte (`pnpm test:isolation`, necesita base levantada) — corre en el pipeline de CI (`HU-154`), no dentro de `pnpm verify` |
 
-Sin estos siete en verde, no hay merge.
+Sin estos siete en verde, no hay merge. Las siete existen y corren de verdad desde `HU-152`
+(`check-headers`, `check-secrets`), `HU-153` (`audit`) y `HU-154` (el pipeline de CI que de hecho
+las ejecuta en cada push — antes de esa historia no existía ningún `.github/workflows/`, y "en
+CI" era aspiracional). `check-headers` manda las cabeceras a mano en `apps/api/src/server.ts`
+(hook `onSend`), no con `@fastify/helmet`: sin acceso de red en el entorno donde se construyó, no
+se pudo instalar el paquete — ver `HU-152`, Supuestos. El primer pipeline real en GitHub Actions
+todavía no se confirmó ejecutando (ver `HU-154`, Supuestos): "agregado y mecánicamente plausible,
+no confirmado por una corrida real".
 
 ---
 
