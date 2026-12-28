@@ -166,12 +166,12 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  /** AUD-02: búsqueda combinada por entidad, actor, acción y fecha, con paginación en servidor. */
+  /** AUD-02: búsqueda combinada por entidad, actor, acción y fecha, paginada por cursor (RT-10). */
   app.get("/v1/audit/log", async (request, reply) => {
     try {
       await requirePermission("audit.read")(request as AuthedRequest, reply);
       const context = contextOf(request);
-      const query = request.query as LogFilters & { limit?: string; offset?: string };
+      const query = request.query as LogFilters & { limit?: string; cursor?: string };
       const resultado = await searchLog(
         context,
         {
@@ -184,7 +184,7 @@ export async function auditRoutes(app: FastifyInstance): Promise<void> {
         },
         {
           ...(query.limit ? { limit: Number(query.limit) } : {}),
-          ...(query.offset ? { offset: Number(query.offset) } : {}),
+          ...(query.cursor ? { cursor: query.cursor } : {}),
         },
       );
       reply.send(resultado);

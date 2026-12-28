@@ -431,6 +431,47 @@ describe("webhooks salientes (INT-02, HU-077)", () => {
     expect(resultado.enqueued).toBe(0);
   });
 
+  it("pagina las entregas por cursor, sin repetir ni saltar (RT-10, HU-148)", async () => {
+    const { createWebhookSubscription } = await import("@aurea/module-integrations");
+    const sub = await createWebhookSubscription(
+      { tenantId: tenantId as never },
+      { url: "https://ejemplo.com/hook-cursor", eventTypes: ["prueba.cursor"] },
+    );
+
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      for (let i = 0; i < 3; i++) {
+        await tx.query(
+          `INSERT INTO integration.webhook_delivery
+             (tenant_id, subscription_id, event_type, event_id, payload, status)
+           VALUES ($1, $2, 'prueba.cursor', $3, '{}'::jsonb, 'delivered')`,
+          [tenantId, sub.subscriptionId, `evt-cursor-${i}-${Date.now()}`],
+        );
+      }
+    });
+
+    const primera = await app.inject({
+      method: "GET",
+      url: `/v1/integrations/webhooks/subscriptions/${sub.subscriptionId}/deliveries?limit=2`,
+      headers,
+    });
+    const primeraBody = primera.json();
+    expect(primeraBody.deliveries).toHaveLength(2);
+    expect(typeof primeraBody.nextCursor).toBe("string");
+
+    const segunda = await app.inject({
+      method: "GET",
+      url: `/v1/integrations/webhooks/subscriptions/${sub.subscriptionId}/deliveries?limit=2&cursor=${primeraBody.nextCursor}`,
+      headers,
+    });
+    const segundaBody = segunda.json();
+    expect(segundaBody.deliveries).toHaveLength(1);
+    expect(segundaBody.nextCursor).toBeNull();
+    const idsPrimera = primeraBody.deliveries.map((d: { id: string }) => d.id);
+    const idsSegunda = segundaBody.deliveries.map((d: { id: string }) => d.id);
+    expect(idsPrimera.some((id: string) => idsSegunda.includes(id))).toBe(false);
+  });
+
   it("sin el permiso, no se puede crear ni ver suscripciones", async () => {
     const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
     const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {

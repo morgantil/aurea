@@ -219,14 +219,13 @@ export async function integrationsRoutes(app: FastifyInstance): Promise<void> {
     try {
       await requirePermission("integrations.webhook.read")(request as AuthedRequest, reply);
       const { id } = request.params as { id: string };
-      const query = request.query as { limit?: string };
-      reply.send({
-        deliveries: await listWebhookDeliveries(
-          contexto(request),
-          id,
-          query.limit ? Number(query.limit) : 50,
-        ),
-      });
+      const query = request.query as { limit?: string; cursor?: string };
+      reply.send(
+        await listWebhookDeliveries(contexto(request), id, {
+          ...(query.limit ? { limit: Number(query.limit) } : {}),
+          ...(query.cursor ? { cursor: query.cursor } : {}),
+        }),
+      );
     } catch (error) {
       fallo(reply, error);
     }

@@ -1879,6 +1879,23 @@ devolver una venta ya anulada se rechaza con `409`. Permiso nuevo `sales.sale.re
 `cartera`, catálogo únicamente, mismo criterio que `sales.sale.cancel`). Con esto queda un solo
 requisito `🟡` parcial en todo el relevamiento: `RT-10` solamente.
 
+## HU-148 — paginación por cursor en los listados de mayor crecimiento (RT-10, continuación)
+
+Inventario de los listados restantes del sistema (fuera de `crm.patient`, resuelto por `HU-143`,
+y de `sales`, resuelto por `HU-145`): cuatro crecen sin tope natural — una fila por acción
+auditable (`audit.searchLog`), por sesión de login (`iam.listSessions`), por liquidación de
+profesional (`staff.listSettlements`), por intento de entrega de webhook
+(`integrations.listWebhookDeliveries`). Los cuatro pasan a cursor, reutilizando
+`encodeCursor`/`decodeCursor` de `HU-143`. `audit.searchLog` pierde el `total` exacto que tenía:
+calcularlo sobre una tabla sin tope es el mismo costo que `RT-10` pide evitar. Bug real encontrado
+y corregido en el camino: construir el cursor con `new Date(...).toISOString()` trunca la
+precisión de microsegundos de Postgres a milisegundos, lo que podía excluir filas con el mismo
+`created_at` (p. ej. varias filas insertadas en la misma transacción) de la página siguiente — se
+corrigió llevando el valor crudo como texto (`::text`) en vez de recodificarlo en JS. `RT-10`
+sigue `🟡`: el resto de los listados con `LIMIT` fijo (seguimientos, facturas, listas de espera,
+aprobaciones) tienen un techo natural por paciente/sucursal/período, documentados en
+`pendientes.md` como la próxima continuación, no como huecos nuevos.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

@@ -148,8 +148,13 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/staff/settlements", async (request, reply) => {
     try {
-      const query = request.query as { professionalId?: string };
-      reply.send({ settlements: await listSettlements(contexto(request), query.professionalId) });
+      const query = request.query as { professionalId?: string; limit?: string; cursor?: string };
+      reply.send(
+        await listSettlements(contexto(request), query.professionalId, {
+          ...(query.limit ? { limit: Number(query.limit) } : {}),
+          ...(query.cursor ? { cursor: query.cursor } : {}),
+        }),
+      );
     } catch (error) {
       fallo(reply, error);
     }

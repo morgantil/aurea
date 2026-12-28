@@ -4621,3 +4621,23 @@ disponible o devolver una venta ya anulada se rechaza con `409`. Permiso nuevo
 `sales.sale.cancel` — no asignado a ningún rol por defecto. Con esto queda un solo requisito `🟡`
 parcial en todo `docs/cobertura-requisitos.md`: `RT-10` (paginación por cursor, acotada a
 clientes), nada más.
+
+## 2026-12-27 — `RT-10` avanza: cursor en los listados de mayor crecimiento (`HU-148`)
+
+Cuatro listados con crecimiento sin tope natural pasan de `LIMIT`/`OFFSET` (o sin paginación) a
+cursor: `audit.searchLog` (una fila por acción auditable; pierde el `total` exacto — recalcularlo
+sobre una tabla sin tope es el mismo costo que `RT-10` evita), `iam.listSessions` (una fila por
+sesión de login, sin tope de expiración automática), `staff.listSettlements` (una fila por
+liquidación de profesional) e `integrations.listWebhookDeliveries` (una fila por intento de
+entrega). Bug real encontrado durante las pruebas: `new Date(...).toISOString()` trunca la
+precisión de microsegundos de Postgres a milisegundos al construir el cursor — con varias filas
+insertadas en la misma transacción (mismo `now()`, idéntico `created_at`), la truncación hacía que
+la comparación `(created_at, id) < (cursor)` excluyera esas filas de la página siguiente. Se
+corrigió llevando el valor crudo como texto (`created_at::text`) en vez de recodificarlo en JS —
+el texto de un `timestamptz` conserva la precisión completa y se puede volver a castear sin
+pérdida. El resto de los listados del sistema con `LIMIT` fijo (seguimientos de `engagement`,
+facturas de `billing`, listas de espera/turnos sin asignar de `scheduling`, aprobaciones de `iam`)
+tienen un techo natural por paciente/sucursal/período — no es el riesgo de "50.000 filas" que
+`RT-10` señala, quedan como la próxima continuación si se decide perseguir la letra completa del
+requisito ("todos los listados"). `RT-10` sigue `🟡` por eso: es el único requisito parcial que
+queda en todo el relevamiento.

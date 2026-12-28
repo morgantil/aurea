@@ -245,7 +245,13 @@ export async function iamRoutes(app: FastifyInstance): Promise<void> {
     try {
       const userId = await requireSession(request as AuthedRequest);
       const token = bearer(request);
-      reply.send({ sessions: await listSessions({ tenantId: tenantOf(request) }, userId, token) });
+      const query = request.query as { limit?: string; cursor?: string };
+      reply.send(
+        await listSessions({ tenantId: tenantOf(request) }, userId, token, {
+          ...(query.limit ? { limit: Number(query.limit) } : {}),
+          ...(query.cursor ? { cursor: query.cursor } : {}),
+        }),
+      );
     } catch (error) {
       fail(reply, error);
     }

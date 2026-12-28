@@ -7,7 +7,7 @@
  */
 import { createHmac, randomBytes } from "node:crypto";
 import { type Tx, withTenantTx } from "@aurea/db";
-import { DomainError, uuidv7 } from "@aurea/kernel";
+import { DomainError, decodeCursor, encodeCursor, uuidv7 } from "@aurea/kernel";
 import { assertEventTypes, assertWebhookUrl, nextDeliveryState } from "../domain/webhook.ts";
 import type { IntegrationContext } from "./integration.ts";
 
@@ -205,19 +205,32 @@ export interface WebhookDeliverySummary {
   deliveredAt: string | null;
 }
 
+interface DeliveryCursor {
+  [key: string]: string;
+  t: string; // created_at de la última fila de la página anterior
+  i: string; // id, desempate de `created_at` repetido
+}
+
+/** Intentos de entrega de una suscripción, paginados por cursor (RT-10, HU-148). */
 export async function listWebhookDeliveries(
   context: IntegrationContext,
   subscriptionId: string,
-  limit = 50,
-): Promise<WebhookDeliverySummary[]> {
+  page: { limit?: number; cursor?: string } = {},
+): Promise<{ deliveries: WebhookDeliverySummary[]; nextCursor: string | null }> {
+  const limit = Math.min(Math.max(page.limit ?? 50, 1), 200);
+  const desde = page.cursor ? decodeCursor<DeliveryCursor>(page.cursor) : null;
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT id, event_type, status, attempts, last_error, created_at, delivered_at
-         FROM integration.webhook_delivery WHERE subscription_id = $1
-        ORDER BY created_at DESC LIMIT $2`,
-      [subscriptionId, Math.min(limit, 200)],
+      `SELECT id, event_type, status, attempts, last_error, created_at, delivered_at,
+              created_at::text AS created_at_cursor
+         FROM integration.webhook_delivery
+        WHERE subscription_id = $1
+          AND ($3::text IS NULL OR (created_at, id) < ($3::timestamptz, $4::uuid))
+        ORDER BY created_at DESC, id DESC
+        LIMIT $2`,
+      [subscriptionId, limit, desde?.t ?? null, desde?.i ?? null],
     );
-    return rows.map((r: Record<string, unknown>) => ({
+    const deliveries = rows.map((r: Record<string, unknown>) => ({
       id: r.id as string,
       eventType: r.event_type as string,
       status: r.status as string,
@@ -226,5 +239,11 @@ export async function listWebhookDeliveries(
       createdAt: new Date(r.created_at as string).toISOString(),
       deliveredAt: r.delivered_at ? new Date(r.delivered_at as string).toISOString() : null,
     }));
+    const ultima = rows.at(-1) as { created_at_cursor: string; id: string } | undefined;
+    const nextCursor =
+      rows.length === limit && ultima
+        ? encodeCursor({ t: ultima.created_at_cursor, i: ultima.id })
+        : null;
+    return { deliveries, nextCursor };
   });
 }

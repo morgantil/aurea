@@ -176,7 +176,7 @@ describe("búsqueda y exportación de la bitácora (AUD-02, AUD-08)", () => {
     });
   });
 
-  it("filtra por entidad y pagina", async () => {
+  it("filtra por entidad y pagina por cursor (RT-10, HU-148)", async () => {
     const response = await app.inject({
       method: "GET",
       url: `/v1/audit/log?entityType=patient&entityId=${entityId}&limit=2`,
@@ -185,8 +185,20 @@ describe("búsqueda y exportación de la bitácora (AUD-02, AUD-08)", () => {
     expect(response.statusCode, JSON.stringify(response.json())).toBe(200);
     const body = response.json();
     expect(body.rows).toHaveLength(2);
-    expect(body.total).toBe(3);
+    expect(typeof body.nextCursor).toBe("string");
     expect(body.rows.every((row: { entity_id: string }) => row.entity_id === entityId)).toBe(true);
+
+    const siguiente = await app.inject({
+      method: "GET",
+      url: `/v1/audit/log?entityType=patient&entityId=${entityId}&limit=2&cursor=${body.nextCursor}`,
+      headers: headersExport,
+    });
+    const siguienteBody = siguiente.json();
+    expect(siguienteBody.rows).toHaveLength(1);
+    expect(siguienteBody.nextCursor).toBeNull();
+    const idsPrimera = body.rows.map((row: { id: string }) => row.id);
+    const idsSegunda = siguienteBody.rows.map((row: { id: string }) => row.id);
+    expect(idsPrimera.some((id: string) => idsSegunda.includes(id))).toBe(false);
   });
 
   it("la exportación trae exactamente lo mismo que la consulta en pantalla para el mismo filtro", async () => {
@@ -218,7 +230,7 @@ describe("búsqueda y exportación de la bitácora (AUD-02, AUD-08)", () => {
       url: "/v1/audit/log?action=audit.export",
       headers: headersExport,
     });
-    expect(bitacora.json().total).toBeGreaterThan(0);
+    expect(bitacora.json().rows.length).toBeGreaterThan(0);
   });
 });
 

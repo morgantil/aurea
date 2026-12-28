@@ -4,7 +4,15 @@
 
 import type { Tx } from "@aurea/db";
 import { publishEvent, withTenantTx } from "@aurea/db";
-import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  createEvent,
+  DomainError,
+  decodeCursor,
+  encodeCursor,
+  type TenantId,
+  type UserId,
+  uuidv7,
+} from "@aurea/kernel";
 import { branchCashCode, ensureAccount, postJournal } from "@aurea/module-finance";
 import {
   type AccrualRow,
@@ -584,7 +592,20 @@ export async function settle(
   });
 }
 
-export async function listSettlements(context: StaffContext, professionalId?: string) {
+interface SettlementCursor {
+  [key: string]: string;
+  p: string; // period_start de la última fila de la página anterior
+  i: string; // id, desempate de `period_start` repetido
+}
+
+/** Liquidaciones de un profesional (o todas), paginadas por cursor (RT-10, HU-148). */
+export async function listSettlements(
+  context: StaffContext,
+  professionalId?: string,
+  page: { limit?: number; cursor?: string } = {},
+) {
+  const limit = Math.min(Math.max(page.limit ?? 50, 1), 200);
+  const desde = page.cursor ? decodeCursor<SettlementCursor>(page.cursor) : null;
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
       `SELECT s.id, s.professional_id, s.period_start::text AS period_start,
@@ -595,13 +616,21 @@ export async function listSettlements(context: StaffContext, professionalId?: st
          LEFT JOIN staff.settlement_payment sp
            ON sp.tenant_id = s.tenant_id AND sp.settlement_id = s.id
         WHERE ($1::uuid IS NULL OR s.professional_id = $1::uuid)
-        ORDER BY s.period_start DESC LIMIT 50`,
-      [professionalId ?? null],
+          AND ($3::text IS NULL OR (s.period_start, s.id) < ($3::date, $4::uuid))
+        ORDER BY s.period_start DESC, s.id DESC
+        LIMIT $2`,
+      [professionalId ?? null, limit, desde?.p ?? null, desde?.i ?? null],
     );
-    return rows.map((row: { total_minor: string }) => ({
+    const settlements = rows.map((row: { total_minor: string }) => ({
       ...row,
       totalMinor: String(row.total_minor),
     }));
+    const ultima = rows.at(-1) as { period_start: string; id: string } | undefined;
+    const nextCursor =
+      rows.length === limit && ultima
+        ? encodeCursor({ p: ultima.period_start, i: ultima.id })
+        : null;
+    return { settlements, nextCursor };
   });
 }
 

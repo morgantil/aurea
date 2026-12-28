@@ -114,6 +114,47 @@ describe("sesiones y dispositivos (IAM-05, HU-040)", () => {
     expect(intento.statusCode).toBe(404);
   });
 
+  it("pagina las sesiones por cursor, sin repetir ni saltar (RT-10, HU-148)", async () => {
+    const emailCursor = `sesiones-cursor-${Date.now()}@test.aurea`;
+    const passwordCursor = "Pr#ueba-cursor-12345";
+    await app.inject({
+      method: "POST",
+      url: "/v1/iam/users",
+      headers: { ...headers, authorization: `Bearer ${tokenA}` },
+      payload: { email: emailCursor, fullName: "Cursor Prueba", password: passwordCursor },
+    });
+    let tokenCursor = "";
+    for (let i = 0; i < 4; i++) {
+      const login = await app.inject({
+        method: "POST",
+        url: "/v1/auth/login",
+        headers,
+        payload: { email: emailCursor, password: passwordCursor },
+      });
+      tokenCursor = login.json().token;
+    }
+
+    const primera = await app.inject({
+      method: "GET",
+      url: "/v1/iam/sessions?limit=2",
+      headers: { ...headers, authorization: `Bearer ${tokenCursor}` },
+    });
+    const primeraBody = primera.json();
+    expect(primeraBody.sessions).toHaveLength(2);
+    expect(typeof primeraBody.nextCursor).toBe("string");
+
+    const segunda = await app.inject({
+      method: "GET",
+      url: `/v1/iam/sessions?limit=2&cursor=${primeraBody.nextCursor}`,
+      headers: { ...headers, authorization: `Bearer ${tokenCursor}` },
+    });
+    const segundaBody = segunda.json();
+    expect(segundaBody.sessions).toHaveLength(2);
+    const idsPrimera = primeraBody.sessions.map((s: { id: string }) => s.id);
+    const idsSegunda = segundaBody.sessions.map((s: { id: string }) => s.id);
+    expect(idsPrimera.some((id: string) => idsSegunda.includes(id))).toBe(false);
+  });
+
   it("revocar todas nunca revoca la que hizo el pedido", async () => {
     const tercerLogin = await app.inject({
       method: "POST",

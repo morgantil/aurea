@@ -201,6 +201,41 @@ describe("comisiones", () => {
     expect(response.statusCode, JSON.stringify(response.json())).toBe(409);
   });
 
+  it("pagina las liquidaciones por cursor, sin repetir ni saltar (RT-10, HU-148)", async () => {
+    const profesionalCursor = "57aff000-4444-4444-8444-57aff000cccc";
+    const { withTenantTx } = await import("@aurea/db");
+    await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      for (let i = 0; i < 3; i++) {
+        await tx.query(
+          `INSERT INTO staff.settlement (tenant_id, professional_id, period_start, period_end, total_minor)
+           VALUES ($1, $2, $3::date, ($3::date + interval '14 days')::date, 10000)`,
+          [tenantId, profesionalCursor, `2025-0${i + 1}-01`],
+        );
+      }
+    });
+
+    const primera = await app.inject({
+      method: "GET",
+      url: `/v1/staff/settlements?professionalId=${profesionalCursor}&limit=2`,
+      headers,
+    });
+    const primeraBody = primera.json();
+    expect(primeraBody.settlements).toHaveLength(2);
+    expect(typeof primeraBody.nextCursor).toBe("string");
+
+    const segunda = await app.inject({
+      method: "GET",
+      url: `/v1/staff/settlements?professionalId=${profesionalCursor}&limit=2&cursor=${primeraBody.nextCursor}`,
+      headers,
+    });
+    const segundaBody = segunda.json();
+    expect(segundaBody.settlements).toHaveLength(1);
+    expect(segundaBody.nextCursor).toBeNull();
+    const idsPrimera = primeraBody.settlements.map((s: { id: string }) => s.id);
+    const idsSegunda = segundaBody.settlements.map((s: { id: string }) => s.id);
+    expect(idsPrimera.some((id: string) => idsSegunda.includes(id))).toBe(false);
+  });
+
   it("si un turno se corrige después de liquidar, se rechaza en vez de duplicar la liquidación", async () => {
     const { settlementPeriod } = await import("@aurea/module-staff");
     const mes = fecha.slice(0, 7);

@@ -5,7 +5,14 @@
  */
 
 import { type Tx, withTenantTx } from "@aurea/db";
-import { DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  DomainError,
+  decodeCursor,
+  encodeCursor,
+  type TenantId,
+  type UserId,
+  uuidv7,
+} from "@aurea/kernel";
 import { toCsv } from "../domain/export.ts";
 import {
   type ChainedRow,
@@ -234,30 +241,54 @@ function buildLogWhere(filters: LogFilters): { clause: string; values: unknown[]
   };
 }
 
+interface LogCursor {
+  [key: string]: string;
+  t: string; // created_at de la última fila de la página anterior
+  i: string; // id, desempate de `created_at` repetido
+}
+
 /**
  * Búsqueda combinada de la bitácora (AUD-02): por entidad, actor, acción y fecha, con paginación
- * en servidor. No filtra por sucursal: `audit.log` no guarda esa columna hoy — es un hueco de
- * `AUD-02` que esta historia no reabre, ver `pendientes.md`.
+ * por cursor (RT-10, HU-148) — no por `offset`: un `count(*)` exacto sobre una tabla que crece una
+ * fila por cada acción auditable del sistema es exactamente el costo que `RT-10` pide evitar, por
+ * eso no hay `total`. No filtra por sucursal: `audit.log` no guarda esa columna hoy — es un hueco
+ * de `AUD-02` que esta historia no reabre, ver `pendientes.md`.
  */
 export async function searchLog(
   context: AuditContext,
   filters: LogFilters = {},
-  page: { limit?: number; offset?: number } = {},
-): Promise<{ rows: AuditRow[]; total: number }> {
+  page: { limit?: number; cursor?: string } = {},
+): Promise<{ rows: AuditRow[]; nextCursor: string | null }> {
   return withTenantTx(context, async (tx) => {
     const { clause, values } = buildLogWhere(filters);
     const limit = Math.min(Math.max(page.limit ?? 100, 1), 500);
-    const offset = Math.max(page.offset ?? 0, 0);
+    const desde = page.cursor ? decodeCursor<LogCursor>(page.cursor) : null;
 
-    const total = await tx.query(`SELECT count(*)::int AS n FROM audit.log ${clause}`, values);
+    const condiciones = clause ? [clause.slice("WHERE ".length)] : [];
+    if (desde) {
+      values.push(desde.t, desde.i);
+      condiciones.push(
+        `(created_at, id) < ($${values.length - 1}::timestamptz, $${values.length}::uuid)`,
+      );
+    }
+    const whereFinal = condiciones.length > 0 ? `WHERE ${condiciones.join(" AND ")}` : "";
+
     const { rows } = await tx.query(
-      `SELECT id, actor_user_id, impersonated_by, action, entity_type, entity_id, outcome, detail, created_at
-         FROM audit.log ${clause}
-        ORDER BY created_at DESC
-        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
-      [...values, limit, offset],
+      `SELECT id, actor_user_id, impersonated_by, action, entity_type, entity_id, outcome, detail,
+              created_at, created_at::text AS created_at_cursor
+         FROM audit.log ${whereFinal}
+        ORDER BY created_at DESC, id DESC
+        LIMIT $${values.length + 1}`,
+      [...values, limit],
     );
-    return { rows, total: Number(total.rows[0].n) };
+
+    const ultima = rows.at(-1) as { created_at_cursor: string; id: string } | undefined;
+    const nextCursor =
+      rows.length === limit && ultima
+        ? encodeCursor({ t: ultima.created_at_cursor, i: ultima.id })
+        : null;
+    for (const row of rows as unknown as Record<string, unknown>[]) delete row.created_at_cursor;
+    return { rows, nextCursor };
   });
 }
 

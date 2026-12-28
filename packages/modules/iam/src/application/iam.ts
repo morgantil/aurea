@@ -9,7 +9,15 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { publishEvent, type Tx, withTenantTx } from "@aurea/db";
-import { createEvent, DomainError, type TenantId, type UserId, uuidv7 } from "@aurea/kernel";
+import {
+  createEvent,
+  DomainError,
+  decodeCursor,
+  encodeCursor,
+  type TenantId,
+  type UserId,
+  uuidv7,
+} from "@aurea/kernel";
 import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
 import { authenticator } from "otplib";
 import {
@@ -786,22 +794,45 @@ export interface SessionListItem {
   current: boolean;
 }
 
-/** Sesiones activas del usuario, con cuál de todas es la que está haciendo el pedido. */
+interface SessionCursor {
+  [key: string]: string;
+  v: string; // last_seen_at de la última fila de la página anterior
+  i: string; // id, desempate de `last_seen_at` repetido
+}
+
+/**
+ * Sesiones activas del usuario, con cuál de todas es la que está haciendo el pedido. Paginada por
+ * cursor (RT-10, HU-148): sin un tope de expiración automática, una sesión que nunca se cierra
+ * explícitamente queda `revoked_at IS NULL` indefinidamente — la lista puede crecer sin techo.
+ */
 export async function listSessions(
   context: IamContext,
   userId: string,
   currentToken?: string,
-): Promise<SessionListItem[]> {
+  page: { limit?: number; cursor?: string } = {},
+): Promise<{ sessions: SessionListItem[]; nextCursor: string | null }> {
   const currentHash = currentToken ? hashToken(currentToken) : null;
+  const limit = Math.min(Math.max(page.limit ?? 50, 1), 200);
+  const desde = page.cursor ? decodeCursor<SessionCursor>(page.cursor) : null;
   return withTenantTx(context, async (tx) => {
     const { rows } = await tx.query(
-      `SELECT id, ip, user_agent, created_at, last_seen_at, (token_hash = $2) AS current
+      `SELECT id, ip, user_agent, created_at, last_seen_at, (token_hash = $2) AS current,
+              last_seen_at::text AS last_seen_at_cursor
          FROM iam.session
         WHERE user_id = $1 AND revoked_at IS NULL
-        ORDER BY last_seen_at DESC`,
-      [userId, currentHash],
+          AND ($4::text IS NULL OR (last_seen_at, id) < ($4::timestamptz, $5::uuid))
+        ORDER BY last_seen_at DESC, id DESC
+        LIMIT $3`,
+      [userId, currentHash, limit, desde?.v ?? null, desde?.i ?? null],
     );
-    return rows;
+
+    const ultima = rows.at(-1) as { last_seen_at_cursor: string; id: string } | undefined;
+    const nextCursor =
+      rows.length === limit && ultima
+        ? encodeCursor({ v: ultima.last_seen_at_cursor, i: ultima.id })
+        : null;
+    for (const row of rows as unknown as Record<string, unknown>[]) delete row.last_seen_at_cursor;
+    return { sessions: rows, nextCursor };
   });
 }
 
