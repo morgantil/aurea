@@ -782,3 +782,106 @@ describe("reembolso de un cobro y última caja cerrada (HU-131)", () => {
     expect(ultima.json().closedAt).toBeTruthy();
   });
 });
+
+describe("moneda del negocio en la capa de aplicación, no un literal (HU-149)", () => {
+  // `x-tenant-currency` la resuelve en producción el `preHandler` de `apps/api/src/server.ts`
+  // contra `app.setting` (HU-127); como este tenant no tiene esa configuración, el hook no toca
+  // la cabecera y queda la que manda la prueba — exactamente lo que necesitamos para simular un
+  // negocio que no factura en ARS sin tocar la lista blanca de `org` (ADR: solo ARS soportado hoy).
+  const SUCURSAL = "eeeeeeee-0000-4000-8000-00000000000e";
+  let headersUsd: Record<string, string>;
+  let pacienteId = "";
+  let saleId = "";
+
+  async function monedaDeLaCuenta(code: string): Promise<string | undefined> {
+    const { withTenantTx } = await import("@aurea/db");
+    return withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query("SELECT currency FROM finance.account WHERE code = $1", [
+        code,
+      ]);
+      return rows[0]?.currency as string | undefined;
+    });
+  }
+
+  beforeAll(async () => {
+    // `headers` recién existe cuando corre el `beforeAll` del módulo: acá, no al evaluar el
+    // cuerpo de este `describe` (que vitest ejecuta antes, al registrar las pruebas).
+    headersUsd = { ...headers, "x-tenant-currency": "USD" };
+    await app.inject({
+      method: "POST",
+      url: "/v1/finance/cash/open",
+      headers: headersUsd,
+      payload: { branchId: SUCURSAL, opening: "0.00" },
+    });
+    const paciente = await app.inject({
+      method: "POST",
+      url: "/v1/crm/patients",
+      headers,
+      payload: { fullName: "Moneda Prueba", document: `MD${Date.now().toString().slice(-7)}` },
+    });
+    pacienteId = paciente.json().patientId;
+    saleId = "22222222-2222-4222-8222-222222222222";
+  });
+
+  it("un cargo con la moneda del negocio en USD no cae en ARS", async () => {
+    const cargo = await app.inject({
+      method: "POST",
+      url: "/v1/finance/charges",
+      headers: headersUsd,
+      payload: { saleId, patientId: pacienteId, amount: "80.00" },
+    });
+    expect(cargo.statusCode, JSON.stringify(cargo.json())).toBe(201);
+    expect(await monedaDeLaCuenta(`patient:${pacienteId}:USD`)).toBe("USD");
+    // nunca se creó la cuenta del hardcodeo que esta historia corrige
+    expect(await monedaDeLaCuenta(`patient:${pacienteId}:ARS`)).toBeUndefined();
+  });
+
+  it("un cobro en USD usa la misma cuenta del cliente que el cargo, no una partida en ARS", async () => {
+    const pago = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers: headersUsd,
+      payload: { patientId: pacienteId, branchId: SUCURSAL, method: "cash", amount: "30.00" },
+    });
+    expect(pago.statusCode, JSON.stringify(pago.json())).toBe(201);
+
+    const { withTenantTx } = await import("@aurea/db");
+    const pagoRow = await withTenantTx({ tenantId: tenantId as never }, async (tx) => {
+      const { rows } = await tx.query("SELECT currency FROM finance.payment WHERE id = $1", [
+        pago.json().paymentId,
+      ]);
+      return rows[0];
+    });
+    expect(pagoRow?.currency).toBe("USD");
+
+    const cuenta = await app.inject({
+      method: "GET",
+      url: `/v1/finance/patients/${pacienteId}/account`,
+      headers: headersUsd,
+    });
+    // el saldo neta el cargo (8000) y el cobro (3000) en una única cuenta: si el cobro hubiera
+    // caído en una cuenta "ARS" aparte, el cargo original seguiría intacto en 8000
+    expect(cuenta.json().balanceMinor).toBe("5000");
+  });
+
+  it("el reembolso de ese cobro usa la moneda con la que se registró, no la del header actual", async () => {
+    const pago = await app.inject({
+      method: "POST",
+      url: "/v1/finance/payments",
+      headers: headersUsd,
+      payload: { patientId: pacienteId, branchId: SUCURSAL, method: "cash", amount: "10.00" },
+    });
+    const paymentId = pago.json().paymentId;
+
+    // el header cambia después del cobro: el reembolso tiene que seguir cerrando en USD, la
+    // moneda real del pago, no la que diga la cabecera en este momento.
+    const reembolso = await app.inject({
+      method: "POST",
+      url: `/v1/finance/payments/${paymentId}/refund`,
+      headers,
+      payload: { amount: "10.00", reason: "prueba HU-149" },
+    });
+    expect(reembolso.statusCode, JSON.stringify(reembolso.json())).toBe(200);
+    expect(await monedaDeLaCuenta(`cash:${SUCURSAL}:USD`)).toBe("USD");
+  });
+});

@@ -112,12 +112,18 @@ export function assertCashOpen(status: "open" | "closed"): void {
   }
 }
 
-/** Código de cuenta de un cliente: una por cliente y moneda. */
-export function patientAccountCode(patientId: string, currency = "ARS"): string {
+/**
+ * Código de cuenta de un cliente: una por cliente y moneda.
+ *
+ * `currency` es obligatoria (HU-149, `AGENTS.md`: nada de hardcodear configuración de negocio) —
+ * antes tenía un valor por defecto `"ARS"` que un llamador sin la moneda real terminaba usando en
+ * silencio, partiendo en dos la cuenta corriente del mismo cliente si el negocio no fuera ARS.
+ */
+export function patientAccountCode(patientId: string, currency: string): string {
   return `patient:${patientId}:${currency}`;
 }
 
-export function branchCashCode(branchId: string, currency = "ARS"): string {
+export function branchCashCode(branchId: string, currency: string): string {
   return `cash:${branchId}:${currency}`;
 }
 

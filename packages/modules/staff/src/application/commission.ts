@@ -691,7 +691,7 @@ export async function paySettlement(
     });
     const contrapartida = await ensureAccount(tx, context.tenantId, {
       kind: input.method === "cash" ? "cash" : "bank",
-      code: input.method === "cash" ? branchCashCode(branchId) : `bank:${input.method}`,
+      code: input.method === "cash" ? branchCashCode(branchId, currency) : `bank:${input.method}`,
       branchId,
       currency,
     });

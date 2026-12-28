@@ -631,6 +631,7 @@ describe("listado de centros con plan y último acceso (HU-005.1)", () => {
         code: `plan-listado-${Date.now().toString(36)}`,
         name: "Plan del listado",
         priceMinor: "999",
+        currency: "ARS",
       },
     });
     const planId = planNuevo.json().id;
@@ -736,6 +737,7 @@ describe("catálogo de planes (HU-005.5)", () => {
         code,
         name: "Plan de prueba",
         priceMinor: "15000",
+        currency: "ARS",
         limits: [{ metric: "seats", value: 3 }],
       },
     });
@@ -756,13 +758,13 @@ describe("catálogo de planes (HU-005.5)", () => {
       method: "POST",
       url: "/v1/platform/plans",
       headers: auth,
-      payload: { code, name: "Uno", priceMinor: "1000" },
+      payload: { code, name: "Uno", priceMinor: "1000", currency: "ARS" },
     });
     const repetido = await app.inject({
       method: "POST",
       url: "/v1/platform/plans",
       headers: auth,
-      payload: { code, name: "Dos", priceMinor: "2000" },
+      payload: { code, name: "Dos", priceMinor: "2000", currency: "ARS" },
     });
     expect(repetido.statusCode).toBe(409);
 
@@ -774,6 +776,7 @@ describe("catálogo de planes (HU-005.5)", () => {
         code: `otro-${Date.now().toString(36)}`,
         name: "Otro",
         priceMinor: "1000",
+        currency: "ARS",
         limits: [{ metric: "no-existe", value: 1 }],
       },
     });
@@ -787,7 +790,7 @@ describe("catálogo de planes (HU-005.5)", () => {
       method: "POST",
       url: "/v1/platform/plans",
       headers: auth,
-      payload: { code, name: "Plan en uso", priceMinor: "500" },
+      payload: { code, name: "Plan en uso", priceMinor: "500", currency: "ARS" },
     });
     const planId = crear.json().id;
 

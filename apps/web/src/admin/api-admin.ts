@@ -162,7 +162,7 @@ export interface ResumenNegocio {
   altasDelMes: number;
   enRiesgo: number;
   mrrMinor: string;
-  moneda: string;
+  moneda: string | null;
 }
 
 export function resumenNegocio(token: string): Promise<ResumenNegocio> {
@@ -191,6 +191,7 @@ export function crearPlan(
     code: string;
     name: string;
     priceMinor: string;
+    currency: string;
     limits?: { metric: string; value: number | null }[];
   },
 ): Promise<{ id: string }> {

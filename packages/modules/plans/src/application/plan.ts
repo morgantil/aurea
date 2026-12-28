@@ -25,6 +25,15 @@ import {
 export interface PlansContext {
   tenantId: TenantId;
   userId?: UserId;
+  /**
+   * Moneda del negocio (HU-149): `plans.plan` no tiene columna de moneda propia (PLN-02 nunca la
+   * necesitó hasta ahora, porque todo lo que mueve son unidades, no importes) y la única vez que
+   * hace falta un importe es acá, al cargar la penalidad de un consumo sin saldo. La resuelve la
+   * interfaz igual que el resto de los módulos (`monedaDelTenant(request.headers)`); si no llega
+   * (por ejemplo, un test que arma el contexto a mano), se asume "ARS", mismo criterio documentado
+   * en `monedaDelTenant`.
+   */
+  currency?: string;
 }
 
 export interface IssuePlanInput {
@@ -369,6 +378,7 @@ export async function consumeSession(
     sourceId: resultado.movementId,
     patientId: resultado.patientId,
     amountMinor: resultado.unitValueMinor,
+    currency: context.currency ?? "ARS",
     memo: "Consumo de plan sin saldo disponible (excepción autorizada)",
   });
 

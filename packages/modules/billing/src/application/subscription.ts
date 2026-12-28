@@ -97,15 +97,16 @@ export async function subscribe(
     priceMinor: bigint;
     seats?: number;
     trial?: boolean;
-    currency?: string;
   },
 ): Promise<{ subscriptionId: string; cycle: Cycle }> {
   if (!input.planCode?.trim()) {
     throw new DomainError("VALIDATION_FAILED", "planCode es obligatorio");
   }
 
+  // la moneda de la suscripción es la del plan (HU-149): no hay un input separado que pueda
+  // quedar sin pasarse y caer, en silencio, en un literal `"ARS"`.
   const plan = await withPlatformTx(async (tx) => {
-    const { rows } = await tx.query("SELECT code FROM platform.plan WHERE code = $1", [
+    const { rows } = await tx.query("SELECT code, currency FROM platform.plan WHERE code = $1", [
       input.planCode,
     ]);
     return rows[0] ?? null;
@@ -136,7 +137,7 @@ export async function subscribe(
         input.planCode,
         estado,
         input.priceMinor,
-        input.currency ?? "ARS",
+        plan.currency,
         input.seats ?? 1,
         ciclo.start,
         ciclo.end,

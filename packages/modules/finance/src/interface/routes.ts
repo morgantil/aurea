@@ -129,6 +129,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           saleId: body.saleId,
           patientId: body.patientId,
           totalMinor: parse(body.amount, monedaDelTenant(request.headers)).amount,
+          currency: monedaDelTenant(request.headers),
         }),
       );
     } catch (error) {
@@ -208,6 +209,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           branchId: body.branchId,
           method: body.method,
           amountMinor: parse(body.amount, monedaDelTenant(request.headers)).amount,
+          currency: monedaDelTenant(request.headers),
           ...(body.idempotencyKey ? { idempotencyKey: body.idempotencyKey } : {}),
         }),
       );

@@ -23,7 +23,12 @@ export interface ResumenNegocio {
   altasDelMes: number;
   enRiesgo: number;
   mrrMinor: string;
-  moneda: string;
+  /**
+   * `null` cuando ningún centro activo tiene un plan asignado (HU-149): sin un plan no hay moneda
+   * que informar, y asumir "ARS" sería el mismo hardcodeo de configuración de negocio que esta
+   * historia corrige — se muestra el vacío tal cual es.
+   */
+  moneda: string | null;
 }
 
 export async function resumenNegocio(): Promise<ResumenNegocio> {
@@ -46,7 +51,7 @@ export async function resumenNegocio(): Promise<ResumenNegocio> {
            )
          )::int AS en_riesgo,
          COALESCE(sum(p.price_minor) FILTER (WHERE t.status = 'active'), 0)::text AS mrr,
-         COALESCE(max(p.currency), 'ARS') AS moneda
+         max(p.currency) AS moneda
        FROM platform.tenant t
        LEFT JOIN platform.plan p ON p.id = t.plan_id AND p.active
        LEFT JOIN (
@@ -64,7 +69,7 @@ export async function resumenNegocio(): Promise<ResumenNegocio> {
       altasDelMes: Number(fila.altas_del_mes ?? 0),
       enRiesgo: Number(fila.en_riesgo ?? 0),
       mrrMinor: String(fila.mrr ?? "0"),
-      moneda: String(fila.moneda ?? "ARS"),
+      moneda: fila.moneda === null || fila.moneda === undefined ? null : String(fila.moneda),
     };
   });
 }

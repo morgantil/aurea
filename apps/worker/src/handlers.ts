@@ -9,12 +9,23 @@ import { cancelAppointmentReminders, enqueueMessage, getMessagePort } from "@aur
 import { sendSatisfactionSurvey } from "@aurea/module-engagement";
 import { chargePenalty } from "@aurea/module-finance";
 import { consumeForAppointment } from "@aurea/module-inventory";
+import { resolveSettingsAnonimo } from "@aurea/module-org";
 import {
   getAppointmentSlot,
   resolveCancellationPolicy,
   waitlistMatches,
 } from "@aurea/module-scheduling";
 import { accrueForAppointment } from "@aurea/module-staff";
+
+/**
+ * Moneda del negocio (HU-149, `AGENTS.md`): este trabajador corre sin `request.headers` — no hay
+ * `monedaDelTenant` que resolver — así que se consulta `app.setting` directo, igual mecanismo que
+ * el resto, sin usuario autenticado (mismo criterio que el webhook de pagos).
+ */
+async function monedaDelNegocio(tenantId: TenantId): Promise<string> {
+  const [resuelto] = await resolveSettingsAnonimo(tenantId, ["finance.currency"]);
+  return typeof resuelto?.value === "string" ? resuelto.value : "ARS";
+}
 
 /**
  * Base de los enlaces de invitación y recuperación (IAM-08/09, HU-081). Sin pantalla propia
@@ -137,6 +148,7 @@ async function applyCancellationPenalty(
     sourceId: appointmentId,
     patientId: turno.patientId,
     amountMinor: politica.penaltyMinor,
+    currency: await monedaDelNegocio(context.tenantId),
     memo: `Penalidad por cancelación fuera de plazo: ${turno.serviceName}`,
   });
   return { charged: true, amountMinor: politica.penaltyMinor.toString() };

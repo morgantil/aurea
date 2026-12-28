@@ -1,7 +1,7 @@
 /**
  * Rutas de planes emitidos: alta, detalle, movimientos, consumo y reversa (PLN-02 a 06, 09).
  */
-import { DomainError, type TenantId, toProblem, type UserId } from "@aurea/kernel";
+import { DomainError, monedaDelTenant, type TenantId, toProblem, type UserId } from "@aurea/kernel";
 import { type AuthedRequest, requirePermission } from "@aurea/module-iam";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -22,6 +22,7 @@ function contexto(request: FastifyRequest): PlansContext {
   }
   return {
     tenantId: tenantId as TenantId,
+    currency: monedaDelTenant(request.headers),
     ...(typeof userId === "string" && userId ? { userId: userId as UserId } : {}),
   };
 }

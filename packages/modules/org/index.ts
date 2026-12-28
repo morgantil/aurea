@@ -18,6 +18,7 @@ export {
   provisionOrg,
   removeHoliday,
   resolveSettings,
+  resolveSettingsAnonimo,
   setCertificateExpiry,
   setSetting,
   setTerminology,

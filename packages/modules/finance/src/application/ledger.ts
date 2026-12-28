@@ -27,11 +27,17 @@ export interface FinanceContext {
   userId?: UserId;
 }
 
-/** Busca o crea una cuenta. Las cuentas son un catálogo estable, no datos de movimiento. */
+/**
+ * Busca o crea una cuenta. Las cuentas son un catálogo estable, no datos de movimiento.
+ *
+ * `currency` es obligatoria (HU-149): la columna tiene un valor por defecto `'ARS'` en la base
+ * (migración ya aplicada, no se toca), pero esta función nunca confía en ese default — siempre
+ * escribe la moneda que le llegó explícita.
+ */
 export async function ensureAccount(
   tx: Tx,
   tenantId: TenantId,
-  input: { kind: string; code: string; patientId?: string; branchId?: string; currency?: string },
+  input: { kind: string; code: string; patientId?: string; branchId?: string; currency: string },
 ): Promise<string> {
   const existente = await tx.query("SELECT id FROM finance.account WHERE kind = $1 AND code = $2", [
     input.kind,
@@ -50,7 +56,7 @@ export async function ensureAccount(
       input.code,
       input.patientId ?? null,
       input.branchId ?? null,
-      input.currency ?? "ARS",
+      input.currency,
     ],
   );
   return id;
@@ -68,7 +74,7 @@ export async function postJournal(
     sourceType?: string;
     sourceId?: string;
     occurredAt?: string;
-    currency?: string;
+    currency: string;
     memo?: string;
     reversalOf?: string;
     idempotencyKey?: string;
@@ -97,7 +103,7 @@ export async function postJournal(
       input.sourceType ?? null,
       input.sourceId ?? null,
       input.occurredAt ?? new Date().toISOString(),
-      input.currency ?? "ARS",
+      input.currency,
       input.memo ?? null,
       input.reversalOf ?? null,
       input.idempotencyKey ?? null,
@@ -118,9 +124,9 @@ export async function postJournal(
 /** Cargo al cliente por una venta: debita su cuenta y acredita ingresos. */
 export async function chargeForSale(
   context: FinanceContext,
-  input: { saleId: string; patientId: string; totalMinor: bigint; currency?: string },
+  input: { saleId: string; patientId: string; totalMinor: bigint; currency: string },
 ): Promise<{ entryId: string }> {
-  const currency = input.currency ?? "ARS";
+  const { currency } = input;
   return withTenantTx(context, async (tx) => {
     const paciente = await ensureAccount(tx, context.tenantId, {
       kind: "patient",
@@ -163,10 +169,10 @@ export async function chargePenalty(
     patientId: string;
     amountMinor: bigint;
     memo: string;
-    currency?: string;
+    currency: string;
   },
 ): Promise<{ entryId: string }> {
-  const currency = input.currency ?? "ARS";
+  const { currency } = input;
   return withTenantTx(context, async (tx) => {
     const paciente = await ensureAccount(tx, context.tenantId, {
       kind: "patient",
@@ -204,6 +210,7 @@ export async function registerPayment(
     branchId: string;
     method: "cash" | "card" | "transfer" | "other" | "online";
     amountMinor: bigint;
+    currency: string;
     idempotencyKey?: string;
   },
 ): Promise<{ paymentId: string; entryId: string; costMinor: string }> {
@@ -246,22 +253,26 @@ export async function registerPayment(
       cajaId = rows[0].id as string;
     }
 
+    const { currency } = input;
     const paciente = await ensureAccount(tx, context.tenantId, {
       kind: "patient",
-      code: patientAccountCode(input.patientId),
+      code: patientAccountCode(input.patientId, currency),
       patientId: input.patientId,
+      currency,
     });
     const contrapartida = await ensureAccount(tx, context.tenantId, {
       kind: input.method === "cash" ? "cash" : "bank",
-      code: input.method === "cash" ? branchCashCode(input.branchId) : `bank:${input.method}`,
+      code:
+        input.method === "cash" ? branchCashCode(input.branchId, currency) : `bank:${input.method}`,
       branchId: input.branchId,
+      currency,
     });
 
     const paymentId = uuidv7();
     await tx.query(
       `INSERT INTO finance.payment
-         (tenant_id, id, patient_id, branch_id, cash_session_id, method, amount_minor, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+         (tenant_id, id, patient_id, branch_id, cash_session_id, method, amount_minor, currency, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [
         context.tenantId,
         paymentId,
@@ -270,6 +281,7 @@ export async function registerPayment(
         cajaId,
         input.method,
         input.amountMinor,
+        currency,
         context.userId ?? null,
       ],
     );
@@ -278,6 +290,7 @@ export async function registerPayment(
       kind: "payment",
       sourceType: "payment",
       sourceId: paymentId,
+      currency,
       memo: `Cobro ${input.method}`,
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
       lines: [
@@ -298,11 +311,13 @@ export async function registerPayment(
       const cuentaCosto = await ensureAccount(tx, context.tenantId, {
         kind: "fee",
         code: feeAccountCode(input.method),
+        currency,
       });
       await postJournal(tx, context.tenantId, {
         kind: "fee",
         sourceType: "payment",
         sourceId: paymentId,
+        currency,
         memo: `Costo financiero ${input.method}`,
         lines: [
           { accountId: cuentaCosto, debitMinor: costMinor, creditMinor: 0n },
@@ -349,30 +364,39 @@ export async function refundPayment(
 
   return withTenantTx(context, async (tx) => {
     const pago = await tx.query(
-      "SELECT patient_id, branch_id, method FROM finance.payment WHERE id = $1",
+      "SELECT patient_id, branch_id, method, currency FROM finance.payment WHERE id = $1",
       [input.paymentId],
     );
     const fila = pago.rows[0];
     if (!fila) {
       throw new DomainError("NOT_FOUND", "el pago no existe", { paymentId: input.paymentId });
     }
+    // la moneda del reembolso es la del pago original (HU-149): no se vuelve a resolver la del
+    // tenant — si cambió desde entonces, este asiento igual tiene que cerrar con la cuenta en la
+    // que se cargó el cobro.
+    const currency = fila.currency as string;
 
     const paciente = await ensureAccount(tx, context.tenantId, {
       kind: "patient",
-      code: patientAccountCode(fila.patient_id as string),
+      code: patientAccountCode(fila.patient_id as string, currency),
       patientId: fila.patient_id as string,
+      currency,
     });
     const contrapartida = await ensureAccount(tx, context.tenantId, {
       kind: fila.method === "cash" ? "cash" : "bank",
       code:
-        fila.method === "cash" ? branchCashCode(fila.branch_id as string) : `bank:${fila.method}`,
+        fila.method === "cash"
+          ? branchCashCode(fila.branch_id as string, currency)
+          : `bank:${fila.method}`,
       branchId: fila.branch_id as string,
+      currency,
     });
 
     const { entryId } = await postJournal(tx, context.tenantId, {
       kind: "refund",
       sourceType: "payment",
       sourceId: input.paymentId,
+      currency,
       memo: `Reembolso: ${input.reason}`,
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
       lines: [

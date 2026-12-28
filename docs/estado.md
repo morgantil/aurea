@@ -1896,6 +1896,25 @@ sigue `🟡`: el resto de los listados con `LIMIT` fijo (seguimientos, facturas,
 aprobaciones) tienen un techo natural por paciente/sucursal/período, documentados en
 `pendientes.md` como la próxima continuación, no como huecos nuevos.
 
+## HU-149 — moneda del negocio en la capa de aplicación, no un literal
+
+Encontrado durante auditoría de calidad: `HU-127` había resuelto el hardcodeo de moneda solo en la
+capa de interfaz (`monedaDelTenant(request.headers)`); la capa de aplicación, más abajo, seguía
+cayendo en un literal `"ARS"` vía `?? "ARS"` (o, en `payments`, directamente sin mirar el
+parámetro). El riesgo real: un cargo y un cobro del mismo cliente podían terminar en dos cuentas
+corrientes distintas (`patient:<id>:USD` vs. `patient:<id>:ARS`) si el negocio no fuera ARS. Se
+sacaron todos los valores por default de `finance` (`ensureAccount`, `postJournal`,
+`chargeForSale`, `chargePenalty`, `registerPayment`, `patientAccountCode`, `branchCashCode`,
+`collections.reversePayment`) — `currency` pasa a ser obligatoria y se traza desde cada llamador.
+Dos llamadores no tienen `request.headers` (webhook de Mercado Pago, portal del paciente, y
+también el trabajo de penalidad por cancelación del worker): se agregó
+`resolveSettingsAnonimo` en `org` (misma lectura de `app.setting` que `resolveSettings`, sin exigir
+usuario autenticado) para esos casos. `billing.subscribe` y `platform.crearPlan` también
+perdieron su fallback a `"ARS"` — el primero ahora usa la moneda del plan, el segundo la exige
+como campo obligatorio (el panel de super admin ya la pide). No es parte de los 257 requisitos de
+paridad SIAP de `docs/cobertura-requisitos.md` — es una corrección de una regla ya vigente de
+`AGENTS.md`, no un requisito nuevo.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

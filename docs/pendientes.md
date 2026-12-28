@@ -4641,3 +4641,24 @@ tienen un techo natural por paciente/sucursal/período — no es el riesgo de "5
 `RT-10` señala, quedan como la próxima continuación si se decide perseguir la letra completa del
 requisito ("todos los listados"). `RT-10` sigue `🟡` por eso: es el único requisito parcial que
 queda en todo el relevamiento.
+
+## 2026-12-28 — encontrado durante auditoría de calidad: moneda hardcodeada en la capa de
+aplicación (`HU-149`)
+
+`HU-127` había corregido el hardcodeo de moneda solo en la capa de interfaz
+(`monedaDelTenant(request.headers)`); la capa de aplicación de `finance`, `payments`, `billing` y
+`platform` seguía con literales `"ARS"` (`?? "ARS"`, y en `payments` directamente sin mirar el
+parámetro). Riesgo real verificado, no hipotético: con el negocio configurado en una moneda
+distinta de ARS, un cargo y un cobro del mismo cliente podían quedar en dos cuentas corrientes
+distintas (`patient:<id>:USD` vs. `patient:<id>:ARS`), cada una con un saldo que nunca cierra con
+el otro. Corregido sacando todos los valores por default de `finance` (`ensureAccount`,
+`postJournal`, `chargeForSale`, `chargePenalty`, `registerPayment`, `patientAccountCode`,
+`branchCashCode`, `collections.reversePayment`) y agregando `resolveSettingsAnonimo` en `org` para
+los dos llamadores sin `request.headers` (webhook de Mercado Pago, portal del paciente, penalidad
+de cancelación del worker). Detalle completo en `docs/historias/HU-149-moneda-en-la-capa-de-aplicacion.md`.
+
+Quedó fuera de esta historia, documentado en sus Supuestos: `finance.cash_session.currency` sigue
+sin setearse explícitamente en `openCashSession` (usa el default `'ARS'` de la columna) — no parte
+ninguna cuenta en dos porque `openCashSession` no construye códigos de cuenta con la moneda, es
+solo un campo informativo en `cashSummary`, pero es la misma clase de bug y alguien debería
+cerrarlo si se habilita una segunda moneda real.

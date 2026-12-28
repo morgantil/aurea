@@ -176,15 +176,18 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
         currency?: string;
         limits?: { metric: string; value: number | null }[];
       };
-      if (!body?.code || !body?.name || body.priceMinor === undefined) {
-        throw new DomainError("VALIDATION_FAILED", "code, name y priceMinor son obligatorios");
+      if (!body?.code || !body?.name || body.priceMinor === undefined || !body?.currency) {
+        throw new DomainError(
+          "VALIDATION_FAILED",
+          "code, name, priceMinor y currency son obligatorios",
+        );
       }
       reply.code(201).send(
         await crearPlan({
           code: body.code,
           name: body.name,
           priceMinor: BigInt(body.priceMinor),
-          ...(body.currency ? { currency: body.currency } : {}),
+          currency: body.currency,
           ...(body.limits ? { limits: body.limits } : {}),
         }),
       );

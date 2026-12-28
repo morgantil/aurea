@@ -8,6 +8,7 @@ import {
   refundPayment as postRefundEntry,
   registerPayment,
 } from "@aurea/module-finance";
+import { resolveSettingsAnonimo } from "@aurea/module-org";
 import { assertHasBalance, type PaymentPort, type ProviderPayment } from "../domain/payment.ts";
 import { allActiveCredentials, resolveActiveCredential } from "./credential.ts";
 import { getPaymentPort, paymentPortForToken } from "./port.ts";
@@ -15,6 +16,22 @@ import { getPaymentPort, paymentPortForToken } from "./port.ts";
 export interface PaymentsContext {
   tenantId: TenantId;
   userId?: UserId;
+}
+
+/**
+ * Moneda del negocio (HU-149, `AGENTS.md`: nada de hardcodear configuración de negocio).
+ *
+ * Esta función existe porque, a diferencia del resto de los módulos (que la resuelven en la
+ * interfaz con `monedaDelTenant(request.headers)`, HU-127), acá hay dos llamadores sin esa
+ * cabecera: el webhook de Mercado Pago (lo llama el proveedor, no hay request de nuestro
+ * frontend) y el pago desde el portal del paciente (se autentica con un token propio, no con
+ * `x-tenant-id`/`x-user-id`). Se resuelve igual contra `app.setting`, pero sin exigir un usuario
+ * autenticado — no hay a quién auditarle una lectura. Sin configuración, "ARS": mismo criterio
+ * documentado en `monedaDelTenant`.
+ */
+async function monedaDelNegocio(tenantId: TenantId): Promise<string> {
+  const [resuelto] = await resolveSettingsAnonimo(tenantId, ["finance.currency"]);
+  return typeof resuelto?.value === "string" ? resuelto.value : "ARS";
 }
 
 /**
@@ -94,7 +111,7 @@ export async function createBalancePayment(
   const preferencia = await puerto.createPreference({
     externalReference: id,
     amountMinor: balanceMinor,
-    currency: "ARS",
+    currency: await monedaDelNegocio(context.tenantId),
     description: "Saldo de cuenta — AUREA",
     notificationUrl: `${process.env.API_PUBLIC_URL ?? ""}/v1/payments/webhooks/mercadopago`,
   });
@@ -145,7 +162,7 @@ export async function createDepositPayment(
   const preferencia = await puerto.createPreference({
     externalReference: id,
     amountMinor: input.amountMinor,
-    currency: "ARS",
+    currency: await monedaDelNegocio(context.tenantId),
     description: "Seña de turno — AUREA",
     notificationUrl: `${process.env.API_PUBLIC_URL ?? ""}/v1/payments/webhooks/mercadopago`,
   });
@@ -224,6 +241,7 @@ export async function handleMercadoPagoWebhook(payload: {
         branchId: intento.branch_id as string,
         method: "online",
         amountMinor: BigInt(intento.amount_minor as string),
+        currency: await monedaDelNegocio(tenantId),
         idempotencyKey: `payment-intent:${intento.id}`,
       },
     );

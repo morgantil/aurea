@@ -77,7 +77,7 @@ export async function crearPlan(input: {
   code: string;
   name: string;
   priceMinor: bigint;
-  currency?: string;
+  currency: string;
   limits?: { metric: string; value: number | null }[];
 }): Promise<{ id: string }> {
   if (!/^[a-z0-9_-]{2,40}$/.test(input.code)) {
@@ -108,7 +108,7 @@ export async function crearPlan(input: {
     await tx.query(
       `INSERT INTO platform.plan (id, code, name, price_minor, currency, active)
        VALUES ($1, $2, $3, $4, $5, true)`,
-      [id, input.code, input.name.trim(), input.priceMinor, input.currency ?? "ARS"],
+      [id, input.code, input.name.trim(), input.priceMinor, input.currency],
     );
     for (const limite of input.limits ?? []) {
       await tx.query(

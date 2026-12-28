@@ -122,7 +122,10 @@ export async function emitirFacturasDelPeriodo(
           inicio,
           fin,
           precio.toString(),
-          fila.currency ?? "ARS",
+          // `fila.currency` viene de `platform.plan` (NOT NULL): si llegamos acá, `fila.precio`
+          // ya descartó el caso sin plan (LEFT JOIN), así que la moneda siempre está (HU-149: sin
+          // fallback a un literal).
+          fila.currency,
         ],
       );
       emitidas += 1;

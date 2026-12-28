@@ -258,7 +258,7 @@ export async function reversePayment(
 
   return withTenantTx(context, async (tx) => {
     const pago = await tx.query(
-      "SELECT status, amount_minor, patient_id, branch_id, method FROM finance.payment WHERE id = $1 FOR UPDATE",
+      "SELECT status, amount_minor, patient_id, branch_id, method, currency FROM finance.payment WHERE id = $1 FOR UPDATE",
       [paymentId],
     );
     const fila = pago.rows[0];
@@ -271,16 +271,24 @@ export async function reversePayment(
     );
     await tx.query("DELETE FROM finance.payment_allocation WHERE payment_id = $1", [paymentId]);
 
+    // moneda del pago original (HU-149), no la del tenant hoy: la reversa tiene que cerrar con
+    // la misma cuenta en la que se registró el cobro.
+    const currency = fila.currency as string;
+
     const paciente = await ensureAccount(tx, context.tenantId, {
       kind: "patient",
-      code: patientAccountCode(fila.patient_id as string),
+      code: patientAccountCode(fila.patient_id as string, currency),
       patientId: fila.patient_id as string,
+      currency,
     });
     const contrapartida = await ensureAccount(tx, context.tenantId, {
       kind: fila.method === "cash" ? "cash" : "bank",
       code:
-        fila.method === "cash" ? branchCashCode(fila.branch_id as string) : `bank:${fila.method}`,
+        fila.method === "cash"
+          ? branchCashCode(fila.branch_id as string, currency)
+          : `bank:${fila.method}`,
       branchId: fila.branch_id as string,
+      currency,
     });
     const amountMinor = BigInt(fila.amount_minor);
 
@@ -288,6 +296,7 @@ export async function reversePayment(
       kind: "payment_reversal",
       sourceType: "payment",
       sourceId: paymentId,
+      currency,
       memo: `Anulación de cobro: ${reason}`,
       lines: [
         { accountId: paciente, debitMinor: amountMinor, creditMinor: 0n },
@@ -309,6 +318,7 @@ export async function reversePayment(
         kind: "fee_reversal",
         sourceType: "payment",
         sourceId: paymentId,
+        currency,
         memo: `Anulación del costo financiero: ${reason}`,
         lines: [
           { accountId: contrapartida, debitMinor: costMinor, creditMinor: 0n },

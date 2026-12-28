@@ -300,9 +300,8 @@ export async function setSetting(
   });
 }
 
-/** Resuelve una o varias claves en cascada, devolviendo valor y origen. */
-export async function resolveSettings(
-  context: OrgContext,
+async function resolveSettingsPara(
+  context: { tenantId: TenantId; userId?: UserId },
   keys: string[],
   branchId?: string,
 ): Promise<{ key: string; value: unknown; source: string }[]> {
@@ -328,6 +327,29 @@ export async function resolveSettings(
       }
     });
   });
+}
+
+/** Resuelve una o varias claves en cascada, devolviendo valor y origen. */
+export async function resolveSettings(
+  context: OrgContext,
+  keys: string[],
+  branchId?: string,
+): Promise<{ key: string; value: unknown; source: string }[]> {
+  return resolveSettingsPara(context, keys, branchId);
+}
+
+/**
+ * Igual que `resolveSettings`, pero para un llamador que conoce el negocio y no a un usuario
+ * autenticado (HU-149): el webhook de un proveedor de pagos o el portal del paciente. No hay a
+ * quién auditarle la lectura — es eso, una lectura de `app.setting`, no una escritura — así que no
+ * exige `userId` como el resto de las operaciones de este módulo.
+ */
+export async function resolveSettingsAnonimo(
+  tenantId: TenantId,
+  keys: string[],
+  branchId?: string,
+): Promise<{ key: string; value: unknown; source: string }[]> {
+  return resolveSettingsPara({ tenantId }, keys, branchId);
 }
 
 // ---------------------------------------------------------------- terminología

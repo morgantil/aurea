@@ -394,6 +394,9 @@ importers:
       '@aurea/module-inventory':
         specifier: workspace:*
         version: link:../../packages/modules/inventory
+      '@aurea/module-org':
+        specifier: workspace:*
+        version: link:../../packages/modules/org
       '@aurea/module-payments':
         specifier: workspace:*
         version: link:../../packages/modules/payments
@@ -683,6 +686,9 @@ importers:
       '@aurea/module-iam':
         specifier: workspace:*
         version: link:../iam
+      '@aurea/module-org':
+        specifier: workspace:*
+        version: link:../org
       '@aurea/module-platform':
         specifier: workspace:*
         version: link:../platform

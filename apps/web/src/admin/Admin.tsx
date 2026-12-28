@@ -768,6 +768,7 @@ function FormaPlan({
   const [code, setCode] = useState("");
   const [nombre, setNombre] = useState("");
   const [precio, setPrecio] = useState("");
+  const [moneda, setMoneda] = useState("ARS");
   const [seats, setSeats] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
@@ -780,6 +781,7 @@ function FormaPlan({
         code: code.trim(),
         name: nombre.trim(),
         priceMinor: String(Math.round(Number(precio) * 100)),
+        currency: moneda,
         ...(seats.trim() ? { limits: [{ metric: "seats", value: Number(seats) }] } : {}),
       });
       onCreado(`Plan «${nombre.trim()}» creado.`);
@@ -829,6 +831,21 @@ function FormaPlan({
           placeholder="15000"
           required
         />
+      </div>
+      <div className="campo">
+        <label htmlFor="plan-moneda">Moneda</label>
+        <select
+          id="plan-moneda"
+          value={moneda}
+          onChange={(evento) => setMoneda(evento.target.value)}
+        >
+          <option value="ARS">ARS</option>
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
+          <option value="BRL">BRL</option>
+          <option value="CLP">CLP</option>
+          <option value="UYU">UYU</option>
+        </select>
       </div>
       <div className="campo">
         <label htmlFor="plan-seats">Límite de usuarios (opcional)</label>
