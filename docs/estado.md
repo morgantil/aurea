@@ -1915,6 +1915,23 @@ como campo obligatorio (el panel de super admin ya la pide). No es parte de los 
 paridad SIAP de `docs/cobertura-requisitos.md` — es una corrección de una regla ya vigente de
 `AGENTS.md`, no un requisito nuevo.
 
+## HU-150 — edición general y baja de un procedimiento del catálogo
+
+Encontrado durante auditoría de calidad: el módulo de catálogo tenía alta de procedimiento, edición
+de precio, de costos/comisiones y de disponibilidad por sucursal, pero ningún camino para corregir
+el nombre o la duración de un procedimiento ya creado, ni para dejar de ofrecerlo sin borrarlo.
+`PATCH /v1/catalog/services/:id` cierra el hueco con el mismo patrón que
+`scheduling.professionals/:id` (RRH-01/RRH-08): si el body trae `active`, es alta/baja; si no, es
+edición de `name`/`durationMinutes`/`categoryId` (los mismos campos editables de `createService`
+menos los que ya tienen su propia pantalla: código, precio, costos y sucursales). La baja usa la
+columna `catalog.service.active`, que ya existía desde `0008-catalog.sql` sin que ningún endpoint
+de escritura la usara — no hizo falta migración nueva. A diferencia de dar de baja a un
+profesional, dar de baja un servicio no desvincula turnos ya agendados: el turno ya tiene su precio
+y duración resueltos. Mismo permiso que el resto de las mutaciones del servicio
+(`catalog.service.write`), sin permiso nuevo. No es parte de los 257 requisitos de paridad SIAP de
+`docs/cobertura-requisitos.md`. Detalle completo en
+`docs/historias/HU-150-catalog-service-editar-baja.md`.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.

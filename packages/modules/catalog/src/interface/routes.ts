@@ -18,6 +18,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   applyPriceUpdate,
   type CatalogContext,
+  changeServiceStatus,
   createCategory,
   createPackage,
   createService,
@@ -31,6 +32,7 @@ import {
   previewPriceUpdate,
   setPrice,
   updatePackage,
+  updateService,
   updateServiceCosts,
 } from "../application/catalog.ts";
 
@@ -136,6 +138,43 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         ...costosDesdeBody(body ?? {}, monedaDelTenant(request.headers)),
       });
       reply.code(204).send();
+    } catch (error) {
+      fallo(reply, error);
+    }
+  });
+
+  /**
+   * Edición general del procedimiento (HU-150) o alta/baja si se manda `active` — mismo patrón
+   * que `scheduling.professionals/:id`: un solo endpoint, el body decide qué caso es.
+   */
+  app.patch("/v1/catalog/services/:id", async (request, reply) => {
+    try {
+      await requirePermission("catalog.service.write")(request as AuthedRequest, reply);
+      const { id } = request.params as { id: string };
+      const body = request.body as {
+        active?: boolean;
+        name?: string;
+        durationMinutes?: number;
+        categoryId?: string | null;
+      };
+      if (typeof body?.active === "boolean") {
+        reply.send(await changeServiceStatus(contexto(request), id, body.active));
+        return;
+      }
+      const { active: _active, ...edicion } = body ?? {};
+      if (Object.keys(edicion).length === 0) {
+        throw new DomainError("VALIDATION_FAILED", "nada para cambiar");
+      }
+      reply.send(
+        await updateService(contexto(request), {
+          serviceId: id,
+          ...(edicion.name !== undefined ? { name: edicion.name } : {}),
+          ...(edicion.durationMinutes !== undefined
+            ? { durationMinutes: Number(edicion.durationMinutes) }
+            : {}),
+          ...(edicion.categoryId !== undefined ? { categoryId: edicion.categoryId } : {}),
+        }),
+      );
     } catch (error) {
       fallo(reply, error);
     }

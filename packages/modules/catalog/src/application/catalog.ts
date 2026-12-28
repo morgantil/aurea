@@ -20,6 +20,7 @@ import {
   assertCategoryInput,
   assertPackageInput,
   assertServiceCostsInput,
+  assertServiceEditInput,
   assertServiceInput,
   type CategoryInput,
   closingDateFor,
@@ -28,6 +29,7 @@ import {
   type PriceRow,
   resolvePrice,
   type ServiceCostsInput,
+  type ServiceEditInput,
   type ServiceInput,
 } from "../domain/catalog.ts";
 
@@ -276,6 +278,99 @@ export async function updateServiceCosts(
         },
       },
     });
+  });
+}
+
+/**
+ * Edita los datos generales de un procedimiento (HU-150): nombre, duración y categoría. El código
+ * no se edita (identifica al servicio en integraciones y reportes) y precio, costos y sucursales
+ * tienen su propia pantalla — no se duplican acá.
+ */
+export async function updateService(
+  context: CatalogContext,
+  input: { serviceId: string } & ServiceEditInput,
+): Promise<{ serviceId: string }> {
+  assertServiceEditInput(input);
+
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT name, duration_minutes, category_id FROM catalog.service WHERE id = $1`,
+      [input.serviceId],
+    );
+    const anterior = rows[0];
+    if (!anterior) {
+      throw new DomainError("NOT_FOUND", "el procedimiento no existe", {
+        serviceId: input.serviceId,
+      });
+    }
+
+    const nuevo = {
+      name: input.name !== undefined ? input.name.trim() : anterior.name,
+      durationMinutes: input.durationMinutes ?? anterior.duration_minutes,
+      categoryId: input.categoryId !== undefined ? input.categoryId : anterior.category_id,
+    };
+
+    await tx.query(
+      `UPDATE catalog.service
+          SET name = $2, duration_minutes = $3, category_id = $4,
+              updated_by = $5, updated_at = now(), version = version + 1
+        WHERE id = $1`,
+      [
+        input.serviceId,
+        nuevo.name,
+        nuevo.durationMinutes,
+        nuevo.categoryId ?? null,
+        context.userId ?? null,
+      ],
+    );
+
+    await record(tx, context, {
+      action: "catalog.service.updated",
+      entityType: "catalog.service",
+      entityId: input.serviceId,
+      detail: {
+        before: {
+          name: anterior.name,
+          durationMinutes: anterior.duration_minutes,
+          categoryId: anterior.category_id,
+        },
+        after: nuevo,
+      },
+    });
+
+    return { serviceId: input.serviceId };
+  });
+}
+
+/**
+ * Da de baja o reactiva un procedimiento (HU-150): la baja no borra nada, solo deja de ofrecerlo
+ * — igual criterio que `listServices` (filtra por `active` salvo `includeInactive`) y que
+ * `scheduling.changeProfessionalStatus`. A diferencia de un profesional, dar de baja un servicio
+ * no desvincula turnos ya agendados: el turno ya tiene su propio precio y detalle resueltos, no
+ * depende de que el servicio siga activo en el catálogo.
+ */
+export async function changeServiceStatus(
+  context: CatalogContext,
+  serviceId: string,
+  active: boolean,
+): Promise<{ serviceId: string; active: boolean }> {
+  return withTenantTx(context, async (tx) => {
+    const { rows } = await tx.query(
+      "UPDATE catalog.service SET active = $2, updated_by = $3, updated_at = now(), version = version + 1 WHERE id = $1 RETURNING active",
+      [serviceId, active, context.userId ?? null],
+    );
+    if (!rows[0]) {
+      throw new DomainError("NOT_FOUND", "el procedimiento no existe", { serviceId });
+    }
+
+    await record(tx, context, {
+      action: "catalog.service.status.changed",
+      entityType: "catalog.service",
+      entityId: serviceId,
+      detail: { active },
+    });
+
+    return { serviceId, active };
   });
 }
 

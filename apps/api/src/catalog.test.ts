@@ -871,3 +871,188 @@ describe("costos y comisiones de procedimiento (CAT-07)", () => {
     expect(servicio.costs.commissionPercent).toBe(0);
   });
 });
+
+describe("edición y baja de procedimiento (HU-150)", () => {
+  it("edita nombre y duración de un procedimiento existente y lo audita", async () => {
+    const creado = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: { code: `edit-general-${Date.now()}`, name: "Original", durationMinutes: 30 },
+    });
+    const id = creado.json().serviceId;
+
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: `/v1/catalog/services/${id}`,
+      headers,
+      payload: { name: "Renombrado", durationMinutes: 45 },
+    });
+    expect(edicion.statusCode, edicion.body).toBe(200);
+    expect(edicion.json()).toEqual({ serviceId: id });
+
+    const listado = await app.inject({ method: "GET", url: "/v1/catalog/services", headers });
+    const servicio = listado.json().services.find((s: { id: string }) => s.id === id);
+    expect(servicio.name).toBe("Renombrado");
+    expect(servicio.duration_minutes).toBe(45);
+
+    const historia = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/catalog.service/${id}`,
+      headers,
+    });
+    const entrada = historia
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "catalog.service.updated");
+    expect(entrada, JSON.stringify(historia.json())).toBeTruthy();
+  });
+
+  it("edita un solo campo sin tocar el resto", async () => {
+    const creado = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: { code: `edit-parcial-${Date.now()}`, name: "Parcial", durationMinutes: 20 },
+    });
+    const id = creado.json().serviceId;
+
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: `/v1/catalog/services/${id}`,
+      headers,
+      payload: { durationMinutes: 50 },
+    });
+    expect(edicion.statusCode, edicion.body).toBe(200);
+
+    const listado = await app.inject({ method: "GET", url: "/v1/catalog/services", headers });
+    const servicio = listado.json().services.find((s: { id: string }) => s.id === id);
+    expect(servicio.name).toBe("Parcial");
+    expect(servicio.duration_minutes).toBe(50);
+  });
+
+  it("rechaza una duración inválida sin modificar el procedimiento", async () => {
+    const creado = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: { code: `edit-invalido-${Date.now()}`, name: "Invalido", durationMinutes: 20 },
+    });
+    const id = creado.json().serviceId;
+
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: `/v1/catalog/services/${id}`,
+      headers,
+      payload: { durationMinutes: 0 },
+    });
+    expect(edicion.statusCode).toBe(400);
+
+    const listado = await app.inject({ method: "GET", url: "/v1/catalog/services", headers });
+    const servicio = listado.json().services.find((s: { id: string }) => s.id === id);
+    expect(servicio.duration_minutes).toBe(20);
+  });
+
+  it("rechaza nada para cambiar y un body vacío", async () => {
+    const creado = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: { code: `edit-vacio-${Date.now()}`, name: "Vacio", durationMinutes: 20 },
+    });
+    const id = creado.json().serviceId;
+
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: `/v1/catalog/services/${id}`,
+      headers,
+      payload: {},
+    });
+    expect(edicion.statusCode).toBe(400);
+  });
+
+  it("responde 404 al editar un procedimiento inexistente", async () => {
+    const edicion = await app.inject({
+      method: "PATCH",
+      url: "/v1/catalog/services/00000000-0000-4000-8000-000000000000",
+      headers,
+      payload: { name: "No existe" },
+    });
+    expect(edicion.statusCode).toBe(404);
+  });
+
+  it("da de baja un procedimiento y deja de listarse salvo con includeInactive", async () => {
+    const creado = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: { code: `baja-${Date.now()}`, name: "Para dar de baja", durationMinutes: 20 },
+    });
+    const id = creado.json().serviceId;
+
+    const baja = await app.inject({
+      method: "PATCH",
+      url: `/v1/catalog/services/${id}`,
+      headers,
+      payload: { active: false },
+    });
+    expect(baja.statusCode, baja.body).toBe(200);
+    expect(baja.json()).toEqual({ serviceId: id, active: false });
+
+    const listado = await app.inject({ method: "GET", url: "/v1/catalog/services", headers });
+    expect(listado.json().services.find((s: { id: string }) => s.id === id)).toBeUndefined();
+
+    const listadoCompleto = await app.inject({
+      method: "GET",
+      url: "/v1/catalog/services?includeInactive=true",
+      headers,
+    });
+    const servicio = listadoCompleto.json().services.find((s: { id: string }) => s.id === id);
+    expect(servicio.active).toBe(false);
+
+    const historia = await app.inject({
+      method: "GET",
+      url: `/v1/audit/entity/catalog.service/${id}`,
+      headers,
+    });
+    const entrada = historia
+      .json()
+      .history.find((fila: { action: string }) => fila.action === "catalog.service.status.changed");
+    expect(entrada, JSON.stringify(historia.json())).toBeTruthy();
+
+    const reactivacion = await app.inject({
+      method: "PATCH",
+      url: `/v1/catalog/services/${id}`,
+      headers,
+      payload: { active: true },
+    });
+    expect(reactivacion.statusCode, reactivacion.body).toBe(200);
+
+    const listadoFinal = await app.inject({ method: "GET", url: "/v1/catalog/services", headers });
+    expect(listadoFinal.json().services.find((s: { id: string }) => s.id === id)).toBeTruthy();
+  });
+
+  it("rechaza sin permiso editar o dar de baja un procedimiento", async () => {
+    const creado = await app.inject({
+      method: "POST",
+      url: "/v1/catalog/services",
+      headers,
+      payload: { code: `sin-permiso-${Date.now()}`, name: "Sin permiso", durationMinutes: 20 },
+    });
+    const id = creado.json().serviceId;
+
+    const { crearUsuarioSinPermisos } = await import("./test-helpers.ts");
+    const sinPermiso = await crearUsuarioSinPermisos(app, tenantId, {
+      tenantId,
+      userId: "",
+      token: "",
+      headers: headers as { "x-tenant-id": string; "x-user-id": string; authorization: string },
+    });
+    const rechazado = await app.inject({
+      method: "PATCH",
+      url: `/v1/catalog/services/${id}`,
+      headers: sinPermiso.headers,
+      payload: { active: false },
+    });
+    expect(rechazado.statusCode).toBe(403);
+  });
+});

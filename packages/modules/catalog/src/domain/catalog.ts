@@ -35,6 +35,33 @@ export function assertServiceInput(input: ServiceInput): void {
   }
 }
 
+/**
+ * Edición del procedimiento (HU-150): mismos campos que el alta, salvo `code` (no se renombra una
+ * vez creado) y los que ya tienen su propia pantalla/endpoint (precio, costos, sucursales). Todos
+ * los campos son opcionales — se valida solo lo que se manda.
+ */
+export interface ServiceEditInput {
+  name?: string;
+  durationMinutes?: number;
+  categoryId?: string | null;
+}
+
+export function assertServiceEditInput(input: ServiceEditInput): void {
+  if (input.name !== undefined && !input.name.trim()) {
+    throw new DomainError("VALIDATION_FAILED", "el servicio necesita un nombre");
+  }
+  if (input.durationMinutes !== undefined) {
+    if (!Number.isInteger(input.durationMinutes) || input.durationMinutes <= 0) {
+      throw new DomainError("VALIDATION_FAILED", "la duración debe ser mayor que cero", {
+        durationMinutes: input.durationMinutes,
+      });
+    }
+    if (input.durationMinutes > 1440) {
+      throw new DomainError("VALIDATION_FAILED", "la duración no puede superar 24 horas");
+    }
+  }
+}
+
 export interface PriceRow {
   branchId: string;
   amountMinor: bigint;

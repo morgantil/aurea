@@ -4643,6 +4643,7 @@ requisito ("todos los listados"). `RT-10` sigue `🟡` por eso: es el único req
 queda en todo el relevamiento.
 
 ## 2026-12-28 — encontrado durante auditoría de calidad: moneda hardcodeada en la capa de
+
 aplicación (`HU-149`)
 
 `HU-127` había corregido el hardcodeo de moneda solo en la capa de interfaz
@@ -4662,3 +4663,15 @@ sin setearse explícitamente en `openCashSession` (usa el default `'ARS'` de la 
 ninguna cuenta en dos porque `openCashSession` no construye códigos de cuenta con la moneda, es
 solo un campo informativo en `cashSummary`, pero es la misma clase de bug y alguien debería
 cerrarlo si se habilita una segunda moneda real.
+
+## 2026-12-28 — encontrado durante auditoría de calidad: catálogo sin edición general ni baja de
+
+procedimiento (`HU-150`)
+
+El módulo de catálogo tenía alta, edición de precio, edición de costos/comisiones y disponibilidad
+por sucursal de un procedimiento, pero ningún camino para corregir nombre/duración ya cargados ni
+para discontinuarlo sin borrarlo. `PATCH /v1/catalog/services/:id` lo resuelve con el mismo patrón
+que `scheduling.professionals/:id`: `active` en el body es alta/baja, si no es edición general.
+Usa la columna `catalog.service.active` que ya existía sin uso de escritura, mismo permiso
+`catalog.service.write` que el resto de las mutaciones del servicio, sin permiso nuevo. Detalle
+completo en `docs/historias/HU-150-catalog-service-editar-baja.md`.
