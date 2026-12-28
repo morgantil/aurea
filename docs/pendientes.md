@@ -4732,3 +4732,18 @@ de acceso de red. Pendiente:
 - Reemplazar por `@fastify/rate-limit` cuando haya acceso de red — mismo contrato.
 - No se midió ni se limitó el resto de la API (rutas autenticadas): decisión deliberada, no deuda
   — aplicar un límite sin medir ese tráfico sería optimizar sin medir (`AGENTS.md`).
+
+## 2026-12-28 — agregado el pipeline de CI (`HU-155`), con dos pendientes importantes
+
+`.github/workflows/verify.yml` corre `pnpm verify` completo en cada push/pull request, con un
+Postgres de servicio. Dos cosas a resolver pronto, ambas documentadas en la historia:
+
+1. **Prioridad alta — `pnpm lint` tiene 29 errores preexistentes, ajenos a esta ronda de
+   seguridad.** Son de formato de tablas Markdown en historias viejas (`HU-002`, `HU-026`,
+   `HU-027`, `HU-029`, entre otras — confirmado corriendo `pnpm lint` sobre `main` antes de tocar
+   nada de `HU-152`-`HU-155`). Esto deja el pipeline nuevo prácticamente inútil (sale rojo desde
+   el primer push) hasta que alguien corra `biome check --write` sobre esos archivos y revise que
+   el resultado siga siendo legible, o se decida excluir `docs/historias` del formateador de
+   Markdown en `biome.json` a propósito.
+2. **El pipeline no se vio correr de verdad en GitHub Actions todavía.** Se probó cada paso por
+   separado contra un Postgres real equivalente; falta la confirmación de una corrida real.

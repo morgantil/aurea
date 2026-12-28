@@ -1,0 +1,62 @@
+name: verify
+
+# HU-155 (docs/seguridad.md §3): hasta esta historia no existía ningún pipeline de CI real — todo
+# corría manual, "en CI" era aspiracional. Corre `pnpm verify` completo en cada push y cada pull
+# request, con una base Postgres real (AGENTS.md: las pruebas necesitan una base levantada, no un
+# mock).
+#
+# Nota para quien lea esto después de la primera corrida real en GitHub Actions: este archivo se
+# escribió y se probó reproduciendo cada paso en una terminal local (mismo Postgres 17-alpine,
+# mismas variables, mismo orden), pero nadie vio todavía una corrida real en GitHub Actions — ver
+# `docs/historias/HU-155-seguridad-pipeline-de-ci.md`, Supuestos.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: aurea
+          POSTGRES_USER: aurea_migrator
+          POSTGRES_PASSWORD: dev_migrator_cambiar
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aurea_migrator -d aurea"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - name: Clonar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Preparar Node (versión fijada en .node-version)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Habilitar pnpm (versión fijada en package.json#packageManager)
+        run: corepack enable
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Inicializar extensiones y roles de la base (infra/postgres/init.sql)
+        env:
+          PGPASSWORD: dev_migrator_cambiar
+        run: |
+          psql -h 127.0.0.1 -p 5432 -U aurea_migrator -d aurea -f infra/postgres/init.sql
+
+      - name: Migrar el esquema al día
+        run: pnpm db:migrate
+
+      - name: "Verificación completa (lint, typecheck, fronteras, pruebas, RLS, authz, historias, cabeceras, secretos, audit)"
+        run: pnpm verify

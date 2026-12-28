@@ -1993,6 +1993,22 @@ con `@fastify/rate-limit`, mismo motivo que `HU-152` (sin acceso de red para ins
 parte de los 257 requisitos de paridad SIAP. Detalle completo en
 `docs/historias/HU-154-seguridad-rate-limit-endpoints-de-autenticacion.md`.
 
+## HU-155 — pipeline de CI real (GitHub Actions)
+
+Encontrado durante auditoría de seguridad: `docs/seguridad.md` hablaba de verificaciones que
+"bloquean el merge" sin que existiera ningún `.github/workflows/` — todo corría manual. Se agregó
+`.github/workflows/verify.yml`: un job con Postgres 17-alpine de servicio, que inicializa
+extensiones/roles (`infra/postgres/init.sql`), migra el esquema y corre `pnpm verify` completo, en
+cada push a `main` y cada pull request. Cada paso se probó por separado contra un Postgres real en
+este entorno, pero **la corrida completa dentro de GitHub Actions todavía no se confirmó** —
+revisar la primera corrida real antes de confiar en que este pipeline protege algo (detalle en la
+historia, Supuestos). Hallazgo colateral importante: validando esto se encontró que `pnpm lint`
+(`biome check .`) ya tenía **29 errores preexistentes**, ajenos a toda esta ronda de seguridad
+(formato de tablas Markdown en historias viejas) — esto casi garantiza que la primera corrida del
+pipeline nuevo salga roja por una razón que no tiene nada que ver con `HU-152`-`HU-155`. No se
+corrigió acá (sería otra historia, con sus propios archivos). No es parte de los 257 requisitos de
+paridad SIAP. Detalle completo en `docs/historias/HU-155-seguridad-pipeline-de-ci.md`.
+
 ## Próximos pasos
 
 1. **Pruebas de extremo a extremo** — hoy las pantallas se verificaron a mano en el navegador.
