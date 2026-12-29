@@ -35,6 +35,41 @@ export interface DetalleCentro {
   plan_id: string | null;
 }
 
+export interface ModuloCatalogo {
+  key: string;
+  dependsOn: string[];
+}
+
+/** Detalle del centro junto con sus módulos habilitados (`tenant_module`). */
+export async function detalleCentroCompleto(
+  token: string,
+  id: string,
+): Promise<{ tenant: DetalleCentro; modules: string[] }> {
+  return pedir<{ tenant: DetalleCentro; modules: string[] }>(token, `/v1/platform/tenants/${id}`);
+}
+
+/** Catálogo completo de módulos con sus dependencias (HU-156). */
+export function catalogoModulos(token: string): Promise<{ modules: ModuloCatalogo[] }> {
+  return pedir<{ modules: ModuloCatalogo[] }>(token, "/v1/platform/modules");
+}
+
+/** Activa o desactiva un módulo para todo el negocio (sin distinguir sucursal). */
+export function alternarModulo(
+  token: string,
+  tenantId: string,
+  moduleKey: string,
+  enabled: boolean,
+): Promise<{ moduleKey: string; enabled: boolean }> {
+  return pedir<{ moduleKey: string; enabled: boolean }>(
+    token,
+    `/v1/platform/tenants/${tenantId}/modules`,
+    {
+      method: "POST",
+      body: JSON.stringify({ module: moduleKey, enabled }),
+    },
+  );
+}
+
 export interface ResumenCentro {
   tenants: number;
   activos: number;

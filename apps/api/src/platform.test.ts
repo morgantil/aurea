@@ -192,6 +192,24 @@ describe("plataforma", () => {
     expect(one.json().modules).toContain("scheduling");
   });
 
+  it("expone el catálogo de módulos para que el panel arme los toggles (HU-156)", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/v1/platform/modules",
+      headers: auth,
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(Array.isArray(body.modules)).toBe(true);
+    const scheduling = body.modules.find((m: { key: string }) => m.key === "scheduling");
+    expect(scheduling.dependsOn).toEqual(["crm", "catalog"]);
+  });
+
+  it("rechaza el catálogo de módulos sin token", async () => {
+    const response = await app.inject({ method: "GET", url: "/v1/platform/modules" });
+    expect(response.statusCode).toBe(401);
+  });
+
   it("un negocio suspendido rechaza solicitudes", async () => {
     const suspendido = await app.inject({
       method: "POST",

@@ -35,6 +35,7 @@ import { abrirSoporte, cerrarSoporte } from "../application/support.ts";
 import { listarCentros, type OrdenCentros } from "../application/tenant-listing.ts";
 import { usageReport } from "../application/usage-report.ts";
 import type { TenantStatus } from "../domain/tenant.ts";
+import { MODULE_CATALOG } from "../domain/tenant.ts";
 
 /**
  * Resuelve el token a un superadmin concreto.
@@ -381,6 +382,19 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
       await requireOperator(request);
       const { id } = request.params as { id: string };
       reply.send(await exportTenantData(id));
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /**
+   * Catálogo de módulos con sus dependencias (HU-156): lo necesita el panel para armar los
+   * toggles de activación sin que el cliente web tenga que conocer `MODULE_CATALOG` a mano.
+   */
+  app.get("/v1/platform/modules", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      reply.send({ modules: MODULE_CATALOG });
     } catch (error) {
       fail(reply, error);
     }

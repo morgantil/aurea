@@ -4759,3 +4759,12 @@ suite, aparecieron dos fallos intermitentes ya presentes en `main` sin relación
 (confirmado comparando contra `main` limpio): `scheduling.test.ts` ("alcance de cartera…", 500 en
 vez de 404) y otro test de `platform` sobre reporte de consumo mensual. No se investigaron a
 fondo — quedan anotados acá para quien retome `pnpm test` y los vea fallar de nuevo.
+
+## 2026-12-28 — panel de administración: módulos por negocio ya tiene pantalla (`HU-156`)
+
+Resuelto: la consola no tenía forma de activar/desactivar módulos de un negocio aunque la API ya
+lo permitía. Pendiente real que queda:
+
+- El toggle del panel es por todo el negocio, no por sucursal — la API soporta `branchId`, el
+  panel de superadmin no tiene hoy ningún otro control por sucursal para justificar agregarlo acá
+  solo.

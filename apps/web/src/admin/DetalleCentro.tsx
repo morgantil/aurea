@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { pesos } from "../api.ts";
 import {
   abrirSoporte,
+  alternarModulo,
   asignarPlan,
   type Centro,
   cambiarEstado,
+  catalogoModulos,
   cerrarSoporte,
   type DetalleCentro as Detalle,
-  detalleCentro,
+  detalleCentroCompleto,
+  type ModuloCatalogo,
   type PlanPlataforma,
   type ProrrateoCambioPlan,
   planes,
@@ -46,6 +49,9 @@ export function DetalleCentro({
   const [motivoSoporte, setMotivoSoporte] = useState("");
   const [minutos, setMinutos] = useState(30);
   const [sesion, setSesion] = useState<SesionSoporte | null>(null);
+  const [catalogoModulosLista, setCatalogoModulosLista] = useState<ModuloCatalogo[]>([]);
+  const [modulosHabilitados, setModulosHabilitados] = useState<string[]>([]);
+  const [moduloOcupado, setModuloOcupado] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelado = false;
@@ -88,11 +94,12 @@ export function DetalleCentro({
     setMotivo("");
     setError(null);
     setAviso(null);
-    detalleCentro(token, centro.id)
+    detalleCentroCompleto(token, centro.id)
       .then((datos) => {
         if (!cancelado) {
-          setDetalle(datos);
-          setEstado(datos.status);
+          setDetalle(datos.tenant);
+          setEstado(datos.tenant.status);
+          setModulosHabilitados(datos.modules);
         }
       })
       .catch((fallo: unknown) => {
@@ -103,6 +110,20 @@ export function DetalleCentro({
       cancelado = true;
     };
   }, [token, centro.id]);
+
+  useEffect(() => {
+    let cancelado = false;
+    catalogoModulos(token)
+      .then((datos) => {
+        if (!cancelado) setCatalogoModulosLista(datos.modules);
+      })
+      .catch(() => {
+        if (!cancelado) setCatalogoModulosLista([]);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [token]);
 
   const actual = estado;
   const suspendido = actual === "suspended";
@@ -172,13 +193,32 @@ export function DetalleCentro({
           ? `Plan asignado. ${textoProrrateo(resultado.prorated)}`
           : "Plan asignado. La facturación mensual ya lo cuenta.",
       );
-      const datos = await detalleCentro(token, centro.id);
-      setDetalle(datos);
+      const datos = await detalleCentroCompleto(token, centro.id);
+      setDetalle(datos.tenant);
+      setModulosHabilitados(datos.modules);
       onCambio();
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos asignar el plan.");
     } finally {
       setOcupado(false);
+    }
+  }
+
+  /** Activa o desactiva un módulo. Si falta una dependencia, la API rechaza con `PRECONDITION_FAILED`. */
+  async function alternar(moduloKey: string, habilitarA: boolean) {
+    setModuloOcupado(moduloKey);
+    setError(null);
+    setAviso(null);
+    try {
+      await alternarModulo(token, centro.id, moduloKey, habilitarA);
+      setModulosHabilitados((actual) =>
+        habilitarA ? [...actual, moduloKey] : actual.filter((m) => m !== moduloKey),
+      );
+      setAviso(`Módulo «${moduloKey}» ${habilitarA ? "activado" : "desactivado"}.`);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos cambiar el módulo.");
+    } finally {
+      setModuloOcupado(null);
     }
   }
 
@@ -269,6 +309,57 @@ export function DetalleCentro({
           Asignar plan
         </button>
       </div>
+
+      <h3 className="titulo-seccion">Módulos</h3>
+      {catalogoModulosLista.length === 0 ? (
+        <p className="ayuda">No pudimos leer el catálogo de módulos.</p>
+      ) : (
+        <div className="tabla-envoltura">
+          <table>
+            <caption>Módulos habilitados para este negocio</caption>
+            <thead>
+              <tr>
+                <th scope="col">Módulo</th>
+                <th scope="col">Depende de</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              {catalogoModulosLista.map((modulo) => {
+                const habilitado = modulosHabilitados.includes(modulo.key);
+                return (
+                  <tr key={modulo.key}>
+                    <th scope="row">{modulo.key}</th>
+                    <td data-etiqueta="Depende de">
+                      {modulo.dependsOn.length > 0 ? modulo.dependsOn.join(", ") : "ninguno"}
+                    </td>
+                    <td data-etiqueta="Estado">{habilitado ? "Activo" : "Inactivo"}</td>
+                    <td data-etiqueta="Acción">
+                      <button
+                        type="button"
+                        className="chico secundario"
+                        onClick={() => void alternar(modulo.key, !habilitado)}
+                        disabled={moduloOcupado !== null}
+                      >
+                        {moduloOcupado === modulo.key
+                          ? "Guardando…"
+                          : habilitado
+                            ? "Desactivar"
+                            : "Activar"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="ayuda">
+        Activar un módulo exige que sus dependencias ya estén activas; desactivar uno del que
+        depende otro módulo activo se rechaza hasta que se desactive el que depende primero.
+      </p>
 
       <h3 className="titulo-seccion">Soporte</h3>
       {sesion ? (

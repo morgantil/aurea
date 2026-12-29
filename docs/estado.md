@@ -2042,3 +2042,13 @@ de este cambio — confirmado corriendo la misma suite en `main` limpio).
    edición (solo creación). Deuda detectada durante `HU-130`.
 9. **Siguiente ítem del backlog** — revisar `docs/backlog-siap/pendientes-priorizados.md` para el
    próximo módulo.
+
+## HU-156 — activar/desactivar módulos de un negocio desde el panel (PLT-06)
+
+Encontrado durante auditoría del panel de administración: `POST /v1/platform/tenants/:id/modules`
+ya existía y estaba probado, pero la consola no tenía pantalla para llamarlo. Se agregó
+`GET /v1/platform/modules` (exponía `MODULE_CATALOG`, que solo vivía en el dominio) y una sección
+"Módulos" en `DetalleCentro.tsx` con un toggle por módulo del catálogo, mismo patrón de
+carga/error/aviso que el resto de esa pantalla. No es parte de los 257 requisitos de paridad SIAP
+de `docs/cobertura-requisitos.md`. Detalle completo en
+`docs/historias/HU-156-panel-activar-desactivar-modulos.md`.
