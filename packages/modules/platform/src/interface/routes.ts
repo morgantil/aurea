@@ -15,7 +15,7 @@ import {
   emitirFacturasDelPeriodo,
   listarFacturas,
 } from "../application/invoices.ts";
-import { enabledModules, setFlag, toggleModule } from "../application/modules.ts";
+import { enabledModules, listFlags, setFlag, toggleModule } from "../application/modules.ts";
 import {
   authenticateOperator,
   loginOperator,
@@ -415,6 +415,16 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
         ...(body.branchId ? { branchId: body.branchId } : {}),
       });
       reply.send(result);
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Lista todos los flags, globales y por negocio (HU-157). */
+  app.get("/v1/platform/flags", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      reply.send({ flags: await listFlags() });
     } catch (error) {
       fail(reply, error);
     }

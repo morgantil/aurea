@@ -9,11 +9,14 @@ import {
   cambiarEstadoPlan,
   cancelarAlta,
   centros,
+  crearFlag,
   crearPlan,
   ErrorAdmin,
   emitirFacturas,
   type FacturaSaaS,
+  type FeatureFlag,
   facturasDelSaas,
+  flags,
   guardarToken,
   leerToken,
   loginOperador,
@@ -43,6 +46,8 @@ export function Admin() {
   const [resumen, setResumen] = useState<ResumenNegocio | null>(null);
   const [catalogo, setCatalogo] = useState<PlanPlataforma[]>([]);
   const [facturas, setFacturas] = useState<FacturaSaaS[]>([]);
+  const [listaFlags, setListaFlags] = useState<FeatureFlag[]>([]);
+  const [flagAbierto, setFlagAbierto] = useState(false);
   const [motivoAnulacion, setMotivoAnulacion] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -67,6 +72,8 @@ export function Admin() {
         setCatalogo(planesDatos.planes);
         const facturasDatos = await facturasDelSaas(clave).catch(() => ({ facturas: [] }));
         setFacturas(facturasDatos.facturas);
+        const flagsDatos = await flags(clave).catch(() => ({ flags: [] }));
+        setListaFlags(flagsDatos.flags);
       } catch (fallo) {
         if (fallo instanceof ErrorAdmin && fallo.status === 401) {
           olvidarToken();
@@ -151,6 +158,23 @@ export function Admin() {
       await cargar(token);
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos cambiar el plan.");
+    }
+  }
+
+  async function alternarFlag(flag: FeatureFlag) {
+    if (!token) return;
+    setError(null);
+    setAviso(null);
+    try {
+      await crearFlag(token, {
+        key: flag.key,
+        enabled: !flag.enabled,
+        ...(flag.tenantId ? { tenantId: flag.tenantId } : {}),
+      });
+      setAviso(`Flag «${flag.key}» ${flag.enabled ? "desactivado" : "activado"}.`);
+      await cargar(token);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos cambiar el flag.");
     }
   }
 
@@ -511,6 +535,73 @@ export function Admin() {
           )}
         </section>
 
+        <section className="tarjeta" aria-labelledby="flags-titulo">
+          <h2 id="flags-titulo" className="titulo-seccion">
+            Feature flags
+          </h2>
+          {listaFlags.length === 0 ? (
+            <p className="ayuda">Todavía no hay flags creados.</p>
+          ) : (
+            <div className="tabla-envoltura">
+              <table>
+                <caption>Flags del sistema</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Clave</th>
+                    <th scope="col">Alcance</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col">Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {listaFlags.map((flag) => (
+                    <tr key={`${flag.key}-${flag.tenantId ?? "global"}`}>
+                      <th scope="row">{flag.key}</th>
+                      <td data-etiqueta="Alcance">
+                        {flag.tenantId
+                          ? (lista.find((c) => c.id === flag.tenantId)?.name ?? flag.tenantId)
+                          : "Global"}
+                      </td>
+                      <td data-etiqueta="Estado">{flag.enabled ? "Activo" : "Desactivado"}</td>
+                      <td data-etiqueta="Acción">
+                        <button
+                          type="button"
+                          className="chico secundario"
+                          onClick={() => void alternarFlag(flag)}
+                        >
+                          {flag.enabled ? "Desactivar" : "Activar"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="ayuda">
+            Un flag con alcance "Global" aplica a todos los negocios salvo que tengan uno propio con
+            la misma clave: el de negocio gana por encima del global.
+          </p>
+
+          {flagAbierto ? (
+            <FormaFlag
+              token={token}
+              centros={lista}
+              onCreado={(mensaje) => {
+                setAviso(mensaje);
+                setFlagAbierto(false);
+                void cargar(token);
+              }}
+              onCancelar={() => setFlagAbierto(false)}
+              onError={setError}
+            />
+          ) : (
+            <button type="button" className="secundario" onClick={() => setFlagAbierto(true)}>
+              Nuevo flag
+            </button>
+          )}
+        </section>
+
         <section className="tarjeta" aria-labelledby="alta-centro">
           <h2 id="alta-centro" className="titulo-seccion">
             Dar de alta un centro
@@ -745,6 +836,98 @@ function FormaAlta({
           }
         >
           {ocupado ? "Creando…" : "Crear centro"}
+        </button>
+        <button type="button" className="secundario" onClick={onCancelar}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function FormaFlag({
+  token,
+  centros: centrosDisponibles,
+  onCreado,
+  onCancelar,
+  onError,
+}: {
+  token: string;
+  centros: Centro[];
+  onCreado: (mensaje: string) => void;
+  onCancelar: () => void;
+  onError: (mensaje: string | null) => void;
+}) {
+  const [key, setKey] = useState("");
+  const [tenantId, setTenantId] = useState("");
+  const [enabled, setEnabled] = useState(true);
+  const [ocupado, setOcupado] = useState(false);
+
+  async function enviar(evento: React.FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    setOcupado(true);
+    onError(null);
+    try {
+      await crearFlag(token, {
+        key: key.trim(),
+        enabled,
+        ...(tenantId ? { tenantId } : {}),
+      });
+      onCreado(`Flag «${key.trim()}» creado.`);
+    } catch (fallo) {
+      onError(fallo instanceof Error ? fallo.message : "No pudimos crear el flag.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <form onSubmit={enviar}>
+      <div className="campo">
+        <label htmlFor="flag-key">Clave</label>
+        <input
+          id="flag-key"
+          value={key}
+          onChange={(evento) => setKey(evento.target.value)}
+          placeholder="nueva-agenda"
+          pattern="[a-z0-9_-]{2,60}"
+          aria-describedby="flag-key-ayuda"
+          required
+        />
+        <p id="flag-key-ayuda" className="ayuda">
+          Minúsculas, números, guiones o guion bajo. Si ya existe con el mismo alcance, se actualiza
+          en vez de duplicarse.
+        </p>
+      </div>
+      <div className="campo">
+        <label htmlFor="flag-tenant">Alcance</label>
+        <select
+          id="flag-tenant"
+          value={tenantId}
+          onChange={(evento) => setTenantId(evento.target.value)}
+        >
+          <option value="">Global (todos los negocios)</option>
+          {centrosDisponibles.map((centro) => (
+            <option key={centro.id} value={centro.id}>
+              {centro.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="campo campo-inline">
+        <label htmlFor="flag-enabled">Valor</label>
+        <select
+          id="flag-enabled"
+          value={enabled ? "on" : "off"}
+          onChange={(evento) => setEnabled(evento.target.value === "on")}
+        >
+          <option value="on">Activado</option>
+          <option value="off">Desactivado</option>
+        </select>
+      </div>
+      <div className="accesos">
+        <button type="submit" disabled={ocupado || key.trim().length < 2}>
+          {ocupado ? "Guardando…" : "Guardar flag"}
         </button>
         <button type="button" className="secundario" onClick={onCancelar}>
           Cancelar

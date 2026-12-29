@@ -1378,3 +1378,73 @@ describe("resolución del negocio por host (PLT-03, HU-144)", () => {
     }).catch(() => undefined);
   });
 });
+
+describe("feature flags desde el panel (PLT-07, HU-157)", () => {
+  const claveGlobal = `panel-flag-global-${Date.now().toString(36)}`;
+  const claveTenant = `panel-flag-tenant-${Date.now().toString(36)}`;
+
+  afterAll(async () => {
+    const { withPlatformTx } = await import("@aurea/db");
+    await withPlatformTx(async (tx) => {
+      await tx.query("DELETE FROM platform.feature_flag WHERE key = $1 OR key = $2", [
+        claveGlobal,
+        claveTenant,
+      ]);
+    }).catch(() => undefined);
+  });
+
+  it("crea un flag global y lo lista", async () => {
+    const crear = await app.inject({
+      method: "POST",
+      url: "/v1/platform/flags",
+      headers: auth,
+      payload: { key: claveGlobal, enabled: true },
+    });
+    expect(crear.statusCode, JSON.stringify(crear.json())).toBe(200);
+
+    const listar = await app.inject({ method: "GET", url: "/v1/platform/flags", headers: auth });
+    expect(listar.statusCode).toBe(200);
+    const flags = listar.json().flags as { key: string; enabled: boolean; tenantId: string | null }[];
+    const encontrado = flags.find((f) => f.key === claveGlobal);
+    expect(encontrado?.enabled).toBe(true);
+    expect(encontrado?.tenantId).toBeNull();
+  });
+
+  it("crea un flag por negocio, distinto del global del mismo nombre", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/v1/platform/flags",
+      headers: auth,
+      payload: { key: claveTenant, enabled: false, tenantId },
+    });
+    const listar = await app.inject({ method: "GET", url: "/v1/platform/flags", headers: auth });
+    const flags = listar.json().flags as { key: string; enabled: boolean; tenantId: string | null }[];
+    const encontrado = flags.find((f) => f.key === claveTenant && f.tenantId === tenantId);
+    expect(encontrado?.enabled).toBe(false);
+  });
+
+  it("volver a setear el mismo flag lo actualiza, no crea un duplicado", async () => {
+    await app.inject({
+      method: "POST",
+      url: "/v1/platform/flags",
+      headers: auth,
+      payload: { key: claveGlobal, enabled: false },
+    });
+    const listar = await app.inject({ method: "GET", url: "/v1/platform/flags", headers: auth });
+    const flags = listar.json().flags as { key: string; enabled: boolean; tenantId: string | null }[];
+    const coincidencias = flags.filter((f) => f.key === claveGlobal);
+    expect(coincidencias).toHaveLength(1);
+    expect(coincidencias[0]?.enabled).toBe(false);
+  });
+
+  it("rechaza listar y crear flags sin token", async () => {
+    const listar = await app.inject({ method: "GET", url: "/v1/platform/flags" });
+    expect(listar.statusCode).toBe(401);
+    const crear = await app.inject({
+      method: "POST",
+      url: "/v1/platform/flags",
+      payload: { key: claveGlobal, enabled: true },
+    });
+    expect(crear.statusCode).toBe(401);
+  });
+});

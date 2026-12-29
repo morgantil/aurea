@@ -2052,3 +2052,13 @@ ya existía y estaba probado, pero la consola no tenía pantalla para llamarlo. 
 carga/error/aviso que el resto de esa pantalla. No es parte de los 257 requisitos de paridad SIAP
 de `docs/cobertura-requisitos.md`. Detalle completo en
 `docs/historias/HU-156-panel-activar-desactivar-modulos.md`.
+
+## HU-157 — feature flags desde el panel (PLT-07)
+
+Encontrado durante auditoría del panel: la API de flags estaba menos terminada de lo que parecía.
+No existía `GET /v1/platform/flags` (no había forma de listar lo cargado) y `setFlag` insertaba
+sin `ON CONFLICT`, así que volver a setear el mismo flag violaba la unicidad de
+`(key, tenant_id)` en vez de actualizarlo. Se corrigieron los dos huecos y se agregó la pantalla:
+tabla de flags (alternar) + alta con alcance global o por negocio. No es parte de los 257
+requisitos de paridad SIAP. Detalle completo en
+`docs/historias/HU-157-panel-feature-flags.md`.

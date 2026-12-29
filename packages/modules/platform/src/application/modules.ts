@@ -115,6 +115,14 @@ export function createFeatureFlags(): FeatureFlagClient {
   };
 }
 
+/**
+ * Crea o actualiza un flag (HU-157).
+ *
+ * `feature_flag_key_tenant_idx` es único por `(key, tenant_id)`: setear un flag que ya existe
+ * para ese negocio (o global, si no se manda `tenantId`) lo actualiza en el lugar, no inserta un
+ * duplicado — antes de esta historia el `INSERT` sin `ON CONFLICT` reventaba con una violación de
+ * unicidad al segundo intento de cambiar el mismo flag.
+ */
 export async function setFlag(input: {
   key: string;
   enabled: boolean;
@@ -123,8 +131,31 @@ export async function setFlag(input: {
   await withPlatformTx(async (tx) => {
     await tx.query(
       `INSERT INTO platform.feature_flag (id, key, tenant_id, enabled)
-       VALUES ($1, $2, $3, $4)`,
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (key, COALESCE(tenant_id, '00000000-0000-0000-0000-000000000000'))
+       DO UPDATE SET enabled = EXCLUDED.enabled`,
       [uuidv7(), input.key, input.tenantId ?? null, input.enabled],
     );
+  });
+}
+
+export interface FeatureFlagRow {
+  key: string;
+  enabled: boolean;
+  tenantId: string | null;
+}
+
+/** Lista todos los flags, globales y por negocio (HU-157): lo necesita el panel para mostrarlos. */
+export async function listFlags(): Promise<FeatureFlagRow[]> {
+  return withPlatformTx(async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT key, enabled, tenant_id FROM platform.feature_flag
+        ORDER BY key, tenant_id NULLS FIRST`,
+    );
+    return rows.map((row: { key: string; enabled: boolean; tenant_id: string | null }) => ({
+      key: row.key,
+      enabled: row.enabled,
+      tenantId: row.tenant_id,
+    }));
   });
 }

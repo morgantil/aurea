@@ -19,7 +19,9 @@ export {
   createFeatureFlags,
   enabledModules,
   type FeatureFlagClient,
+  type FeatureFlagRow,
   type FlagContext,
+  listFlags,
   setFlag,
   toggleModule,
 } from "./src/application/modules.ts";

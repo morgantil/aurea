@@ -360,6 +360,28 @@ export function cambiarEstado(
   });
 }
 
+export interface FeatureFlag {
+  key: string;
+  enabled: boolean;
+  tenantId: string | null;
+}
+
+/** Catálogo completo de flags, globales y por negocio (HU-157). */
+export function flags(token: string): Promise<{ flags: FeatureFlag[] }> {
+  return pedir<{ flags: FeatureFlag[] }>(token, "/v1/platform/flags");
+}
+
+/** Crea o actualiza un flag: global si no se manda `tenantId`. */
+export function crearFlag(
+  token: string,
+  input: { key: string; enabled: boolean; tenantId?: string },
+): Promise<{ key: string; enabled: boolean }> {
+  return pedir<{ key: string; enabled: boolean }>(token, "/v1/platform/flags", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export function textoEstado(status: string): string {
   const mapa: Record<string, string> = {
     active: "Activo",

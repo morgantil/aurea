@@ -4768,3 +4768,12 @@ lo permitía. Pendiente real que queda:
 - El toggle del panel es por todo el negocio, no por sucursal — la API soporta `branchId`, el
   panel de superadmin no tiene hoy ningún otro control por sucursal para justificar agregarlo acá
   solo.
+
+## 2026-12-28 — feature flags: faltaba `GET` y `setFlag` no era upsert (`HU-157`)
+
+Resuelto: se agregó `listFlags`/`GET /v1/platform/flags` y se corrigió `setFlag` para actualizar
+en vez de violar la unicidad `(key, tenant_id)`. Pendiente real que queda:
+
+- No hay forma de borrar un flag (ni API ni panel) — desactivarlo es la vía equivalente hoy.
+- No hay catálogo cerrado de claves conocidas por el código: cualquier texto válido por patrón es
+  una clave aceptada, con o sin efecto real en algún módulo.
