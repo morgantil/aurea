@@ -4787,3 +4787,12 @@ real que queda:
   que ya tenía la API desde `HU-037`.
 - Pedir o cancelar un cierre no dispara ningún correo al negocio: `comms` no tiene suscriptor para
   ese evento todavía.
+
+## 2026-12-28 — listado de errores por negocio: ya existe (`HU-159`)
+
+Resuelto: `platform.error_log` solo tenía inserción y conteo agregado, sin forma de leer errores
+individuales. Se agregó `listErrors`/`GET /v1/platform/tenants/:id/errors`, paginado por cursor
+igual criterio que `HU-148`, y la pantalla en el panel. Pendiente real que queda:
+
+- No hay filtro por ruta, código o fecha desde el panel — la función ya acepta `cursor`/`limit`,
+  agregar filtros es una extensión futura si se necesita diagnosticar algo puntual.

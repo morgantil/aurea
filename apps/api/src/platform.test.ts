@@ -626,6 +626,68 @@ describe("registro de errores por negocio (PLT-09, ADR-020, HU-116)", () => {
   });
 });
 
+describe("listado de errores de un negocio (PLT-09, HU-159)", () => {
+  const tenantIdErrores = `159a0000-1111-4111-8111-${Date.now().toString().slice(-12)}`;
+
+  beforeAll(async () => {
+    const { withTenantTx } = await import("@aurea/db");
+    // tres filas con timestamps bien separados: el orden de la bitácora depende de ellos, no
+    // basta con el orden de inserción si corrieran en el mismo instante.
+    for (let i = 0; i < 3; i++) {
+      await withTenantTx({ tenantId: tenantIdErrores as never }, async (tx) => {
+        await tx.query(
+          `INSERT INTO platform.error_log (tenant_id, occurred_at, method, route, status, code, message)
+           VALUES ($1, now() - ($2 || ' minutes')::interval, 'GET', $3, 500, 'INTERNAL', $4)`,
+          [tenantIdErrores, (2 - i) * 10, `/v1/ruta-${i}`, `fallo número ${i}`],
+        );
+      });
+    }
+  });
+
+  it("pagina por cursor, el más reciente primero", async () => {
+    const primera = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${tenantIdErrores}/errors?limit=2`,
+      headers: auth,
+    });
+    expect(primera.statusCode, JSON.stringify(primera.json())).toBe(200);
+    const bodyPrimera = primera.json();
+    expect(bodyPrimera.rows).toHaveLength(2);
+    expect(bodyPrimera.rows[0].route).toBe("/v1/ruta-2");
+    expect(bodyPrimera.rows[1].route).toBe("/v1/ruta-1");
+    expect(typeof bodyPrimera.nextCursor).toBe("string");
+
+    const segunda = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${tenantIdErrores}/errors?limit=2&cursor=${bodyPrimera.nextCursor}`,
+      headers: auth,
+    });
+    const bodySegunda = segunda.json();
+    expect(bodySegunda.rows).toHaveLength(1);
+    expect(bodySegunda.rows[0].route).toBe("/v1/ruta-0");
+    expect(bodySegunda.nextCursor).toBeNull();
+  });
+
+  it("no mezcla errores de otro negocio", async () => {
+    const otroTenant = `159b0000-2222-4222-8222-${Date.now().toString().slice(-12)}`;
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${otroTenant}/errors`,
+      headers: auth,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().rows).toHaveLength(0);
+  });
+
+  it("rechaza sin token", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${tenantIdErrores}/errors`,
+    });
+    expect(response.statusCode).toBe(401);
+  });
+});
+
 describe("listado de centros con plan y último acceso (HU-005.1)", () => {
   let tenantIdPropio = "";
 

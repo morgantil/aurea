@@ -411,6 +411,30 @@ export function exportarCentro(
   return pedir(token, `/v1/platform/tenants/${tenantId}/export`);
 }
 
+export interface ErrorDeNegocio {
+  id: string;
+  occurredAt: string;
+  method: string;
+  route: string;
+  status: number;
+  code: string;
+  message: string | null;
+  requestId: string | null;
+}
+
+/** Errores (5xx) de un negocio, paginados por cursor (PLT-09, HU-159). */
+export function erroresDeCentro(
+  token: string,
+  tenantId: string,
+  opciones: { limit?: number; cursor?: string } = {},
+): Promise<{ rows: ErrorDeNegocio[]; nextCursor: string | null }> {
+  const parametros = new URLSearchParams();
+  if (opciones.limit) parametros.set("limit", String(opciones.limit));
+  if (opciones.cursor) parametros.set("cursor", opciones.cursor);
+  const cadena = parametros.toString();
+  return pedir(token, `/v1/platform/tenants/${tenantId}/errors${cadena ? `?${cadena}` : ""}`);
+}
+
 export function textoEstado(status: string): string {
   const mapa: Record<string, string> = {
     active: "Activo",

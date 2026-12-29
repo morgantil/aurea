@@ -11,6 +11,8 @@ import {
   cerrarSoporte,
   type DetalleCentro as Detalle,
   detalleCentroCompleto,
+  type ErrorDeNegocio,
+  erroresDeCentro,
   exportarCentro,
   type ModuloCatalogo,
   type PlanPlataforma,
@@ -59,6 +61,9 @@ export function DetalleCentro({
   const [confirmacionCierre, setConfirmacionCierre] = useState("");
   const [graceDays, setGraceDays] = useState(30);
   const [confirmacionExportar, setConfirmacionExportar] = useState(false);
+  const [errores, setErrores] = useState<ErrorDeNegocio[]>([]);
+  const [cursorErrores, setCursorErrores] = useState<string | null>(null);
+  const [cargandoErrores, setCargandoErrores] = useState(false);
 
   useEffect(() => {
     let cancelado = false;
@@ -132,6 +137,40 @@ export function DetalleCentro({
       cancelado = true;
     };
   }, [token]);
+
+  useEffect(() => {
+    let cancelado = false;
+    setErrores([]);
+    setCursorErrores(null);
+    erroresDeCentro(token, centro.id, { limit: 20 })
+      .then((datos) => {
+        if (!cancelado) {
+          setErrores(datos.rows);
+          setCursorErrores(datos.nextCursor);
+        }
+      })
+      .catch(() => {
+        if (!cancelado) setErrores([]);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [token, centro.id]);
+
+  /** Trae la página siguiente de errores y la agrega a la que ya se ve, sin recargar la lista. */
+  async function masErrores() {
+    if (!cursorErrores) return;
+    setCargandoErrores(true);
+    try {
+      const datos = await erroresDeCentro(token, centro.id, { limit: 20, cursor: cursorErrores });
+      setErrores((actual) => [...actual, ...datos.rows]);
+      setCursorErrores(datos.nextCursor);
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos traer más errores.");
+    } finally {
+      setCargandoErrores(false);
+    }
+  }
 
   const actual = estado;
   const suspendido = actual === "suspended";
@@ -433,6 +472,56 @@ export function DetalleCentro({
         Activar un módulo exige que sus dependencias ya estén activas; desactivar uno del que
         depende otro módulo activo se rechaza hasta que se desactive el que depende primero.
       </p>
+
+      <h3 className="titulo-seccion">Errores</h3>
+      {errores.length === 0 ? (
+        <p className="ayuda">Sin errores registrados para este negocio.</p>
+      ) : (
+        <div className="tabla-envoltura">
+          <table>
+            <caption>Errores (5xx) del negocio, el más reciente primero</caption>
+            <thead>
+              <tr>
+                <th scope="col">Cuándo</th>
+                <th scope="col">Ruta</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Código</th>
+                <th scope="col">Mensaje</th>
+              </tr>
+            </thead>
+            <tbody>
+              {errores.map((fila) => (
+                <tr key={fila.id}>
+                  <th scope="row">
+                    {new Date(fila.occurredAt).toLocaleString("es-AR", {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
+                  </th>
+                  <td data-etiqueta="Ruta">
+                    {fila.method} {fila.route}
+                  </td>
+                  <td data-etiqueta="Estado">{fila.status}</td>
+                  <td data-etiqueta="Código">{fila.code}</td>
+                  <td data-etiqueta="Mensaje">{fila.message ?? "sin mensaje"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {cursorErrores ? (
+        <div className="accesos">
+          <button
+            type="button"
+            className="secundario chico"
+            onClick={() => void masErrores()}
+            disabled={cargandoErrores}
+          >
+            {cargandoErrores ? "Cargando…" : "Ver más errores"}
+          </button>
+        </div>
+      ) : null}
 
       <h3 className="titulo-seccion">Soporte</h3>
       {sesion ? (

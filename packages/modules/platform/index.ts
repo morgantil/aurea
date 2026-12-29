@@ -6,7 +6,12 @@
  */
 
 export { cancelClosure, finalizeClosures, requestClosure } from "./src/application/closure.ts";
-export { type ErrorLogInput, recordError } from "./src/application/error-log.ts";
+export {
+  type ErrorLogInput,
+  type ErrorLogRow,
+  listErrors,
+  recordError,
+} from "./src/application/error-log.ts";
 export { exportTenantData, type TenantExport } from "./src/application/export-tenant.ts";
 export {
   cambiarEstadoFactura,

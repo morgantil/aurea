@@ -2072,3 +2072,14 @@ cierre, sin confirmación para cancelarlo (deshace, no destruye) y con checkbox 
 para exportar (descarga un `.json`). Único cambio de backend: `GET /v1/platform/tenants/:id` ahora
 también devuelve `closes_at`. No es parte de los 257 requisitos de paridad SIAP. Detalle completo
 en `docs/historias/HU-158-panel-cierre-exportacion.md`.
+
+## HU-159 — listar errores individuales por negocio desde el panel (PLT-09)
+
+Encontrado durante auditoría del panel: `platform.error_log` solo tenía `recordError` (insertar) y
+`countErrors` (agregado para el reporte de consumo) — no había forma de ver cuáles fueron los
+errores, solo cuántos. Se agregó `listErrors` con paginación por cursor sobre
+`(occurred_at, id)` DESC (mismo patrón que `audit.searchLog`, `HU-148`: timestamp también
+`::text` en el cursor para no perder precisión), `GET /v1/platform/tenants/:id/errors`
+(`requireOperator`) y una sección "Errores" en el detalle del negocio con "Ver más errores". No es
+parte de los 257 requisitos de paridad SIAP. Detalle completo en
+`docs/historias/HU-159-panel-errores-por-negocio.md`.

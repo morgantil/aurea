@@ -9,6 +9,7 @@ import { withPlatformTx } from "@aurea/db";
 import { DomainError, type TenantId, toProblem } from "@aurea/kernel";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { cancelClosure, requestClosure } from "../application/closure.ts";
+import { listErrors } from "../application/error-log.ts";
 import { exportTenantData } from "../application/export-tenant.ts";
 import {
   cambiarEstadoFactura,
@@ -334,6 +335,23 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
         await usageReport(id as TenantId, {
           ...(query.from ? { from: query.from } : {}),
           ...(query.to ? { to: query.to } : {}),
+        }),
+      );
+    } catch (error) {
+      fail(reply, error);
+    }
+  });
+
+  /** Errores (5xx) de un negocio, paginados por cursor (PLT-09, HU-159). */
+  app.get("/v1/platform/tenants/:id/errors", async (request, reply) => {
+    try {
+      await requireOperator(request);
+      const { id } = request.params as { id: string };
+      const query = request.query as { limit?: string; cursor?: string };
+      reply.send(
+        await listErrors(id as TenantId, {
+          ...(query.limit ? { limit: Number(query.limit) } : {}),
+          ...(query.cursor ? { cursor: query.cursor } : {}),
         }),
       );
     } catch (error) {
