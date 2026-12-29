@@ -4777,3 +4777,13 @@ en vez de violar la unicidad `(key, tenant_id)`. Pendiente real que queda:
 - No hay forma de borrar un flag (ni API ni panel) — desactivarlo es la vía equivalente hoy.
 - No hay catálogo cerrado de claves conocidas por el código: cualquier texto válido por patrón es
   una clave aceptada, con o sin efecto real en algún módulo.
+
+## 2026-12-28 — cierre de cuenta y exportación: ya tienen pantalla (`HU-158`)
+
+Resuelto: el panel ya podía pedir cierre, cancelarlo y exportar los datos de un negocio. Pendiente
+real que queda:
+
+- No se puede elegir una fecha de cierre a mano, solo "días de gracia desde hoy" — igual límite
+  que ya tenía la API desde `HU-037`.
+- Pedir o cancelar un cierre no dispara ningún correo al negocio: `comms` no tiene suscriptor para
+  ese evento todavía.

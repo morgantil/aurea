@@ -309,7 +309,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
       const { id } = request.params as { id: string };
       const tenant = await withPlatformTx(async (tx) => {
         const { rows } = await tx.query(
-          `SELECT t.id, t.name, t.status, t.plan_id, r.host
+          `SELECT t.id, t.name, t.status, t.plan_id, t.closes_at, r.host
              FROM platform.tenant t
              LEFT JOIN platform.tenant_route r ON r.tenant_id = t.id
             WHERE t.id = $1`,

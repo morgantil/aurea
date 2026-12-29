@@ -2062,3 +2062,13 @@ sin `ON CONFLICT`, así que volver a setear el mismo flag violaba la unicidad de
 tabla de flags (alternar) + alta con alcance global o por negocio. No es parte de los 257
 requisitos de paridad SIAP. Detalle completo en
 `docs/historias/HU-157-panel-feature-flags.md`.
+
+## HU-158 — cierre de cuenta y exportación desde el panel (PLT-11, Should)
+
+Encontrado durante auditoría del panel: `request-closure`, `cancel-closure` y `export` (PLT-11,
+`HU-037`) ya existían y estaban probados contra la API, sin pantalla. Se agregó una sección en el
+detalle del negocio con confirmación escrita (escribir el nombre del centro) para pedir el
+cierre, sin confirmación para cancelarlo (deshace, no destruye) y con checkbox de confirmación
+para exportar (descarga un `.json`). Único cambio de backend: `GET /v1/platform/tenants/:id` ahora
+también devuelve `closes_at`. No es parte de los 257 requisitos de paridad SIAP. Detalle completo
+en `docs/historias/HU-158-panel-cierre-exportacion.md`.

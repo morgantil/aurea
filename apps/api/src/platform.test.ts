@@ -344,6 +344,18 @@ describe("cierre de cuenta con período de gracia y exportación (PLT-11, HU-037
     expect(new Date(response.json().closesAt).getTime()).toBeGreaterThan(Date.now());
   });
 
+  it("el detalle del negocio muestra la fecha de cierre mientras está en closing (HU-158)", async () => {
+    const detalle = await app.inject({
+      method: "GET",
+      url: `/v1/platform/tenants/${tenantId}`,
+      headers: auth,
+    });
+    expect(detalle.statusCode).toBe(200);
+    expect(detalle.json().tenant.status).toBe("closing");
+    expect(detalle.json().tenant.closes_at).not.toBeNull();
+    expect(new Date(detalle.json().tenant.closes_at).getTime()).toBeGreaterThan(Date.now());
+  });
+
   it("cancelar el cierre dentro del plazo vuelve a activo", async () => {
     const response = await app.inject({
       method: "POST",
@@ -1404,7 +1416,11 @@ describe("feature flags desde el panel (PLT-07, HU-157)", () => {
 
     const listar = await app.inject({ method: "GET", url: "/v1/platform/flags", headers: auth });
     expect(listar.statusCode).toBe(200);
-    const flags = listar.json().flags as { key: string; enabled: boolean; tenantId: string | null }[];
+    const flags = listar.json().flags as {
+      key: string;
+      enabled: boolean;
+      tenantId: string | null;
+    }[];
     const encontrado = flags.find((f) => f.key === claveGlobal);
     expect(encontrado?.enabled).toBe(true);
     expect(encontrado?.tenantId).toBeNull();
@@ -1418,7 +1434,11 @@ describe("feature flags desde el panel (PLT-07, HU-157)", () => {
       payload: { key: claveTenant, enabled: false, tenantId },
     });
     const listar = await app.inject({ method: "GET", url: "/v1/platform/flags", headers: auth });
-    const flags = listar.json().flags as { key: string; enabled: boolean; tenantId: string | null }[];
+    const flags = listar.json().flags as {
+      key: string;
+      enabled: boolean;
+      tenantId: string | null;
+    }[];
     const encontrado = flags.find((f) => f.key === claveTenant && f.tenantId === tenantId);
     expect(encontrado?.enabled).toBe(false);
   });
@@ -1431,7 +1451,11 @@ describe("feature flags desde el panel (PLT-07, HU-157)", () => {
       payload: { key: claveGlobal, enabled: false },
     });
     const listar = await app.inject({ method: "GET", url: "/v1/platform/flags", headers: auth });
-    const flags = listar.json().flags as { key: string; enabled: boolean; tenantId: string | null }[];
+    const flags = listar.json().flags as {
+      key: string;
+      enabled: boolean;
+      tenantId: string | null;
+    }[];
     const coincidencias = flags.filter((f) => f.key === claveGlobal);
     expect(coincidencias).toHaveLength(1);
     expect(coincidencias[0]?.enabled).toBe(false);

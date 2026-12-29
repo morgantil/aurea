@@ -6,16 +6,19 @@ import {
   asignarPlan,
   type Centro,
   cambiarEstado,
+  cancelarCierre,
   catalogoModulos,
   cerrarSoporte,
   type DetalleCentro as Detalle,
   detalleCentroCompleto,
+  exportarCentro,
   type ModuloCatalogo,
   type PlanPlataforma,
   type ProrrateoCambioPlan,
   planes,
   previsualizarCambioPlan,
   type SesionSoporte,
+  solicitarCierre,
   textoEstado,
 } from "./api-admin.ts";
 
@@ -52,6 +55,10 @@ export function DetalleCentro({
   const [catalogoModulosLista, setCatalogoModulosLista] = useState<ModuloCatalogo[]>([]);
   const [modulosHabilitados, setModulosHabilitados] = useState<string[]>([]);
   const [moduloOcupado, setModuloOcupado] = useState<string | null>(null);
+  const [closesAt, setClosesAt] = useState<string | null>(null);
+  const [confirmacionCierre, setConfirmacionCierre] = useState("");
+  const [graceDays, setGraceDays] = useState(30);
+  const [confirmacionExportar, setConfirmacionExportar] = useState(false);
 
   useEffect(() => {
     let cancelado = false;
@@ -100,6 +107,7 @@ export function DetalleCentro({
           setDetalle(datos.tenant);
           setEstado(datos.tenant.status);
           setModulosHabilitados(datos.modules);
+          setClosesAt(datos.tenant.closes_at ?? null);
         }
       })
       .catch((fallo: unknown) => {
@@ -145,6 +153,71 @@ export function DetalleCentro({
       onCambio();
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : "No pudimos cambiar el estado.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  /**
+   * Pide el cierre de cuenta (PLT-11): exige escribir el nombre exacto del centro, igual
+   * criterio de confirmación escrita que ya usa la suspensión con su motivo obligatorio — nadie
+   * dispara esto por error de doble clic.
+   */
+  async function pedirCierre() {
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      const resultado = await solicitarCierre(token, centro.id, graceDays);
+      setEstado(resultado.status);
+      setClosesAt(resultado.closesAt);
+      setConfirmacionCierre("");
+      setAviso(
+        `Cierre solicitado. El negocio se cierra el ${new Date(resultado.closesAt).toLocaleDateString("es-AR")} salvo que se cancele antes.`,
+      );
+      onCambio();
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos pedir el cierre.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function cancelarCierrePedido() {
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      const resultado = await cancelarCierre(token, centro.id);
+      setEstado(resultado.status);
+      setClosesAt(null);
+      setAviso("Cierre cancelado. El negocio sigue activo.");
+      onCambio();
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos cancelar el cierre.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  /** Descarga la exportación completa como un archivo JSON, sin pasar por el servidor de nuevo. */
+  async function exportar() {
+    setOcupado(true);
+    setError(null);
+    setAviso(null);
+    try {
+      const datos = await exportarCentro(token, centro.id);
+      const blob = new Blob([JSON.stringify(datos, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = `${centro.name}-export-${datos.exportedAt.slice(0, 10)}.json`;
+      enlace.click();
+      URL.revokeObjectURL(url);
+      setConfirmacionExportar(false);
+      setAviso("Exportación descargada.");
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : "No pudimos exportar los datos.");
     } finally {
       setOcupado(false);
     }
@@ -465,6 +538,88 @@ export function DetalleCentro({
           Suspender no borra datos: el cliente deja de poder entrar hasta que se reactive.
         </p>
       )}
+
+      <h3 className="titulo-seccion">Cierre de cuenta y exportación</h3>
+
+      {actual === "closing" ? (
+        <>
+          <p className="ayuda" role="status">
+            Cierre pedido. Se cierra el{" "}
+            {closesAt ? new Date(closesAt).toLocaleDateString("es-AR") : "una fecha ya confirmada"}{" "}
+            salvo que se cancele antes de esa fecha.
+          </p>
+          <div className="accesos">
+            <button
+              type="button"
+              className="secundario"
+              onClick={() => void cancelarCierrePedido()}
+              disabled={ocupado}
+            >
+              Cancelar cierre
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="campo campo-inline">
+            <label htmlFor="dias-gracia">Días de gracia</label>
+            <input
+              id="dias-gracia"
+              type="number"
+              min={0}
+              value={graceDays}
+              onChange={(evento) => setGraceDays(Number(evento.target.value))}
+            />
+          </div>
+          <div className="campo">
+            <label htmlFor="confirmar-cierre">
+              Escribí <strong>{centro.name}</strong> para confirmar
+            </label>
+            <input
+              id="confirmar-cierre"
+              type="text"
+              value={confirmacionCierre}
+              onChange={(evento) => setConfirmacionCierre(evento.target.value)}
+              aria-describedby="confirmar-cierre-ayuda"
+            />
+            <p id="confirmar-cierre-ayuda" className="ayuda">
+              El negocio no se cierra de una: queda en período de gracia y se puede cancelar en
+              cualquier momento antes de que se cumpla el plazo.
+            </p>
+          </div>
+          <div className="accesos">
+            <button
+              type="button"
+              onClick={() => void pedirCierre()}
+              disabled={ocupado || confirmacionCierre.trim() !== centro.name}
+            >
+              Solicitar cierre de cuenta
+            </button>
+          </div>
+        </>
+      )}
+
+      <div className="campo campo-inline">
+        <label htmlFor="confirmar-exportar">
+          <input
+            id="confirmar-exportar"
+            type="checkbox"
+            checked={confirmacionExportar}
+            onChange={(evento) => setConfirmacionExportar(evento.target.checked)}
+          />{" "}
+          Entiendo que esto descarga todos los datos del negocio
+        </label>
+      </div>
+      <div className="accesos">
+        <button
+          type="button"
+          className="secundario"
+          onClick={() => void exportar()}
+          disabled={ocupado || !confirmacionExportar}
+        >
+          Exportar datos del negocio
+        </button>
+      </div>
     </section>
   );
 }

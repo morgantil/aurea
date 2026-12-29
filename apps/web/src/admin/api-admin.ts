@@ -33,6 +33,7 @@ export interface DetalleCentro {
   status: string;
   host: string | null;
   plan_id: string | null;
+  closes_at?: string | null;
 }
 
 export interface ModuloCatalogo {
@@ -380,6 +381,34 @@ export function crearFlag(
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+/** Pide el cierre de cuenta con período de gracia (PLT-11, HU-037): nunca cierra de una. */
+export function solicitarCierre(
+  token: string,
+  tenantId: string,
+  graceDays?: number,
+): Promise<{ tenantId: string; status: "closing"; closesAt: string }> {
+  return pedir(token, `/v1/platform/tenants/${tenantId}/request-closure`, {
+    method: "POST",
+    body: JSON.stringify(graceDays !== undefined ? { graceDays } : {}),
+  });
+}
+
+/** Cancela un cierre pedido mientras sigue dentro del plazo de gracia. */
+export function cancelarCierre(
+  token: string,
+  tenantId: string,
+): Promise<{ tenantId: string; status: "active" }> {
+  return pedir(token, `/v1/platform/tenants/${tenantId}/cancel-closure`, { method: "POST" });
+}
+
+/** Descarga la exportación completa de los datos del negocio (PLT-11), en formato abierto. */
+export function exportarCentro(
+  token: string,
+  tenantId: string,
+): Promise<{ tenantId: string; exportedAt: string; tables: Record<string, unknown[]> }> {
+  return pedir(token, `/v1/platform/tenants/${tenantId}/export`);
 }
 
 export function textoEstado(status: string): string {
